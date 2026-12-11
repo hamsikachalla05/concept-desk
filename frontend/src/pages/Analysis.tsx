@@ -60,7 +60,7 @@ export default function Analysis() {
     return (
       <StateCard
         title={error.status === 404 ? 'We could not find that report.' : 'The desk is out of reach.'}
-        body={error.status === 404 ? 'It may have been deleted, or it belongs to another browser. Reports are kept per browser.' : error.message}
+        body={error.status === 404 ? 'It may have been deleted (reports are removed automatically after a while), or it belongs to another browser. Reports are linked to the browser that ran them.' : error.message}
       >
         <Link to="/desk" className="btn-secondary">Go to my desk</Link>
       </StateCard>

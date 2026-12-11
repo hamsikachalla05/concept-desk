@@ -2,17 +2,24 @@
 
 Base URL: `http://localhost:8000` locally. Interactive OpenAPI docs: `/docs` and `/openapi.json`.
 
-All analysis endpoints require the header `X-Desk-Id: <random version 4 UUID>`, an
-anonymous per-browser id (the web app makes it). Anything else gets `400`. Requests only see their own desk.
+Analysis endpoints belong to an anonymous **session**: the API sets an `HttpOnly`, `SameSite=Lax` cookie
+(`__Host-cd_session` in production, `cd_session` in development) holding a random token, on the first request that needs one,
+and renews it on every request. Only the token's SHA-256 hash is stored. Requests only see their own desk; a missing or malformed
+cookie simply starts a new, empty desk. Browsers must send requests with credentials (`fetch(..., { credentials: 'include' })`).
+
+`POST`, `PATCH` and `DELETE` requests whose `Origin` (or `Referer`) is not in `CORS_ORIGINS`, or that a browser marks
+`Sec-Fetch-Site: cross-site`, are refused with `403`. Every `/api` answer carries `Content-Security-Policy: default-src 'none'`.
 
 | Method | Path | Description |
 |---|---|---|
+| POST | `/api/session` | Start or renew this browser's session → `{ "migrated": 0, "retention_days": 180 }`. In development only, an `X-Desk-Id` header naming an old browser-made desk id moves that desk to the cookie, once |
+| DELETE | `/api/desk` | Delete every idea and report of this session, stop its running research, forget its saved model answers and clear the cookie → `{ "ideas": n, "analyses": n }` |
 | GET | `/api/health` | Status and which integrations are configured (`capabilities[]`; `llm_providers[]` lists each language model provider) |
-| POST | `/api/analyses` | Submit an idea (`IdeaIn`, plus optional `force_refresh`). If this desk already has the same idea queued or running, that analysis is returned instead. Returns `202` + `AnalysisOut` (status `queued`). Rate limited per desk (default 6/hour) and per network (five times that → `429` with `Retry-After`) |
+| POST | `/api/analyses` | Submit an idea (`IdeaIn`, plus optional `force_refresh`). If this desk already has the same idea queued or running, that analysis is returned instead. Returns `202` + `AnalysisOut` (status `queued`). Rate limited per desk (default 6/hour) and per network (five times that, not used behind the Vercel forward → `429` with `Retry-After`) |
 | GET | `/api/analyses?q=&bookmarked=&limit=` | List `AnalysisSummary[]`, newest first; `q` searches title and description |
 | GET | `/api/analyses/{id}` | `AnalysisOut` with `progress[]`, `error`, and `report` when completed |
 | POST | `/api/analyses/{id}/rerun` | Re-research the same idea as a new analysis (`202`), or return the one already running. Optional body `{ "force_refresh": true }` |
-| DELETE | `/api/analyses/{id}` | Delete an analysis (and its idea if no analyses remain) → `204` |
+| DELETE | `/api/analyses/{id}` | Delete an analysis (and its idea if no analyses remain), stopping it if it is still running → `204` |
 | PATCH | `/api/ideas/{idea_id}/bookmark` | Body `{ "bookmarked": true }` → latest `AnalysisSummary` |
 | GET | `/api/analyses/{id}/pdf` | Branded PDF (`409` until completed) |
 | GET | `/api/demo/report` | The DEMO DATA report (`is_demo: true`, `mode: "demo"`) |

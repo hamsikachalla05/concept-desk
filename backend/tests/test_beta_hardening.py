@@ -23,7 +23,7 @@ from app.research.text import core_terms
 from app.llm.client import LLMClient
 from app.schemas import METHODOLOGY, Claim
 
-from .factories import IDEA, adapters
+from .factories import IDEA, adapters, desk_cookie
 from .test_api import client, wait_done  # noqa: F401
 from .test_api import DESK, IDEA as BODY, OTHER
 
@@ -279,7 +279,7 @@ def test_browser_id_resets_hit_the_hourly_network_limit(client, monkeypatch):  #
     from app.ratelimit import RateLimiter
     from app.routers import analyses
     monkeypatch.setattr(analyses, "_ip_limiter", RateLimiter(3, 3600))
-    codes = [client.post("/api/analyses", json=BODY, headers={"X-Desk-Id": str(uuid.uuid4())}).status_code for _ in range(5)]
+    codes = [client.post("/api/analyses", json=BODY, headers=desk_cookie()).status_code for _ in range(5)]
     assert codes == [202, 202, 202, 429, 429]
 
 
@@ -345,31 +345,40 @@ def test_no_endpoint_shows_or_changes_another_desks_work(client):  # noqa: F811
     assert client.get(f"/api/analyses/{aid}", headers=DESK).json()["bookmarked"] is False
 
 
-def test_every_private_endpoint_needs_a_desk_id(client):  # noqa: F811
+def test_every_private_endpoint_needs_a_desk_session(client):  # noqa: F811
     """Fails if somebody adds an endpoint without protecting it."""
+    from fastapi.routing import APIRoute
+
     from app.main import app
+    from app.routers import analyses
+    from app.session import desk_session
+
+    def uses(dep, target):
+        return any(d.call is target or uses(d, target) for d in dep.dependencies)
+
     public = {"/api/health", "/api/demo/report", "/api/demo/report/pdf"}
-    paths = {p: ops for p, ops in app.openapi()["paths"].items() if p.startswith("/api/")}
-    assert public < set(paths)
-    for path, ops in paths.items():
-        if path in public:
-            continue
-        for op in ops.values():
-            assert any(p["name"].lower() == "x-desk-id" and p["required"] for p in op["parameters"]), path
+    routes = [r for r in [*app.routes, *analyses.router.routes] if isinstance(r, APIRoute) and r.path.startswith("/api/")]
+    assert len(routes) > len(public) + 5
+    assert public < {r.path for r in routes}
+    for r in routes:
+        if r.path not in public:
+            assert uses(r.dependant, desk_session), r.path
 
 
-@pytest.mark.parametrize("bad", ["1", "desk-test-0001", "00000000-0000-4000-8000-000000000000", "11111111-1111-4111-8111-111111111111",
-                                 "3f2b8c1e-9a4d-1e7b-8c61-5d0a92f7b314", "3f2b8c1e-9a4d-4e7b-8c61-5d0a92f7b314x", "3f2b8c1e-9a4d-4e7b-8c61-5d0a92f7b314\n"])
-def test_guessable_desk_ids_are_refused(bad):
-    from app.routers.analyses import desk_id
-    with pytest.raises(HTTPException):
-        desk_id(bad)
+@pytest.mark.parametrize("bad", ["1", "desk-test-0001", "3f2b8c1e-9a4d-1e7b-8c61-5d0a92f7b314", "x" * 42, "x" * 44, "a" * 42 + "!"])
+def test_made_up_session_cookies_get_a_new_desk(bad):
+    from app.session import desk_of, desk_session
+    r = Request({"type": "http", "headers": [(b"cookie", f"cd_session={bad}".encode())]})
+    assert desk_session(r) == desk_of(r.state.session_token) and r.state.session_token != bad
 
 
-def test_browser_made_ids_are_accepted():
-    from app.routers.analyses import desk_id
+def test_old_desk_ids_are_checked_before_moving():
+    from app.routers.analyses import legacy_desk_id
+    for bad in ["1", "00000000-0000-4000-8000-000000000000", "11111111-1111-4111-8111-111111111111",
+                "3f2b8c1e-9a4d-1e7b-8c61-5d0a92f7b314", "3f2b8c1e-9a4d-4e7b-8c61-5d0a92f7b314x"]:
+        assert legacy_desk_id(bad) is None
     for _ in range(500):
-        assert desk_id(str(uuid.uuid4()).upper())
+        assert legacy_desk_id(str(uuid.uuid4()).upper())
 
 
 def test_private_answers_are_not_kept_by_browsers_or_proxies(client):  # noqa: F811

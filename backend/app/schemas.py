@@ -363,6 +363,16 @@ class BookmarkIn(BaseModel):
     bookmarked: bool
 
 
+class SessionOut(BaseModel):
+    migrated: int = Field(0, description="analyses moved here from an old browser-made desk id (development only)")
+    retention_days: int = Field(description="ideas and reports are deleted this many days after they were made; 0 means never")
+
+
+class DeskDeletedOut(BaseModel):
+    ideas: int
+    analyses: int
+
+
 class CapabilityOut(BaseModel):
     provider: str
     label: str

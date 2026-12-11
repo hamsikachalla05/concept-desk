@@ -2,7 +2,8 @@
 
 Three limits on reports (one browser, one internet address, everyone together) and one on
 language-model tokens. The address limit is generous because a whole college or office can
-share one address. Addresses are stored only as a hash that changes every day.
+share one address, and it is skipped when the website forwards /api to us, because every
+request then comes from the forwarder. Addresses are stored only as a hash that changes every day.
 """
 
 from __future__ import annotations
@@ -106,11 +107,11 @@ def take_report(db: Session, desk: str, request: Request) -> None:
     log.info("report requested: forwarded-for entries=%d trusted_proxy_hops=%d", len(forwarded_chain(request)), s.trusted_proxy_hops)
     db.execute(delete(UsageRow).where(UsageRow.key < (utcnow().date() - timedelta(days=2)).isoformat()))
     retry = _seconds_to_midnight()
-    for limit, key, message in (
-        (s.limit_reports_per_desk_per_day, _key("desk", desk), "You have used today's reports."),
-        (s.limit_reports_per_ip_per_day, _key("ip", client_ip(request)), "Too many reports have been started from your network today."),
-        (s.limit_reports_total_per_day, _key("all"), "Concept Desk has reached its limit of reports for today."),
-    ):
+    checks = [(s.limit_reports_per_desk_per_day, _key("desk", desk), "You have used today's reports.")]
+    if s.network_limits_on:
+        checks.append((s.limit_reports_per_ip_per_day, _key("ip", client_ip(request)), "Too many reports have been started from your network today."))
+    checks.append((s.limit_reports_total_per_day, _key("all"), "Concept Desk has reached its limit of reports for today."))
+    for limit, key, message in checks:
         if limit > 0 and not _add(db, key, 1, limit):
             db.rollback()  # gives back the places already taken
             _refuse(message, retry)

@@ -1,17 +1,50 @@
 import type { AnalysisOut, AnalysisSummary, Health, IdeaIn } from './types'
 
 const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ?? ''
-const DESK_KEY = 'concept-desk:desk-id'
 const HISTORY_KEY = 'concept-desk:search-history'
+/** Where older versions of the site kept a browser-made desk id. Read once, then removed. */
+const LEGACY_DESK_KEY = 'concept-desk:desk-id'
 
-/** An anonymous id that scopes analyses to this browser. Not authentication. */
-export function deskId(): string {
-  let id = localStorage.getItem(DESK_KEY)
-  if (!id) {
-    id = crypto.randomUUID()
-    localStorage.setItem(DESK_KEY, id)
+export type SessionInfo = { migrated: number; retention_days: number }
+
+let session: Promise<SessionInfo | null> | null = null
+
+/**
+ * Start (or keep alive) this browser's anonymous session. The server keeps the session in an
+ * HttpOnly cookie that page scripts cannot read; nothing identifying is stored here. A desk id
+ * left by an older version of the site is offered to the server once (it is only accepted in
+ * development) and then removed.
+ */
+export function ensureSession(): Promise<SessionInfo | null> {
+  if (!session) {
+    session = (async () => {
+      let legacy: string | null = null
+      try {
+        legacy = localStorage.getItem(LEGACY_DESK_KEY)
+      } catch {
+        /* storage blocked */
+      }
+      try {
+        const res = await fetch(`${BASE}/api/session`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: legacy ? { 'X-Desk-Id': legacy } : {},
+        })
+        if (legacy) {
+          try {
+            localStorage.removeItem(LEGACY_DESK_KEY)
+          } catch {
+            /* storage blocked */
+          }
+        }
+        return res.ok ? ((await res.json()) as SessionInfo) : null
+      } catch {
+        session = null // the server was not reachable: try again with the next request
+        return null
+      }
+    })()
   }
-  return id
+  return session
 }
 
 export class ApiError extends Error {
@@ -32,12 +65,14 @@ function describe(detail: unknown): string {
   return 'Something went wrong.'
 }
 
-async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function req<T>(path: string, init: RequestInit = {}, needsSession = true): Promise<T> {
+  if (needsSession) await ensureSession()
   let res: Response
   try {
     res = await fetch(`${BASE}${path}`, {
       ...init,
-      headers: { 'Content-Type': 'application/json', 'X-Desk-Id': deskId(), ...(init.headers ?? {}) },
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', ...(init.headers ?? {}) },
     })
   } catch {
     throw new ApiError(0, 'Could not reach the Concept Desk server. Is the API running?')
@@ -56,7 +91,7 @@ async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
-  health: () => req<Health>('/api/health'),
+  health: () => req<Health>('/api/health', {}, false),
   create: (idea: IdeaIn) => req<AnalysisOut>('/api/analyses', { method: 'POST', body: JSON.stringify(idea) }),
   list: (params: { q?: string; bookmarked?: boolean } = {}) => {
     const qs = new URLSearchParams()
@@ -67,11 +102,18 @@ export const api = {
   get: (id: string) => req<AnalysisOut>(`/api/analyses/${id}`),
   rerun: (id: string) => req<AnalysisOut>(`/api/analyses/${id}/rerun`, { method: 'POST' }),
   remove: (id: string) => req<void>(`/api/analyses/${id}`, { method: 'DELETE' }),
+  /** Delete every idea and report of this browser and end its session. */
+  async removeEverything() {
+    const out = await req<{ ideas: number; analyses: number }>('/api/desk', { method: 'DELETE' })
+    session = null // the server ended the session; the next request starts a new one
+    return out
+  },
   bookmark: (ideaId: string, bookmarked: boolean) =>
     req<AnalysisSummary | null>(`/api/ideas/${ideaId}/bookmark`, { method: 'PATCH', body: JSON.stringify({ bookmarked }) }),
   async downloadPdf(id: string | 'demo', filename: string) {
     const path = id === 'demo' ? '/api/demo/report/pdf' : `/api/analyses/${id}/pdf`
-    const res = await fetch(`${BASE}${path}`, { headers: { 'X-Desk-Id': deskId() } }).catch(() => null)
+    if (id !== 'demo') await ensureSession()
+    const res = await fetch(`${BASE}${path}`, { credentials: 'include' }).catch(() => null)
     if (!res || !res.ok) throw new ApiError(res?.status ?? 0, 'The PDF could not be generated. Is the API running?')
     const blob = await res.blob()
     const a = document.createElement('a')

@@ -585,7 +585,7 @@ async def test_empty_searches_and_test_doubles_are_not_cached(caching):
 
 # ------------------------------------------------------------------ API
 
-DESK = {"X-Desk-Id": "e7403ad9-6b1f-4c28-a5d7-19f8c2e06b43"}
+DESK = {"Cookie": "cd_session=e7403ad96b1f4c28a5d719f8c2e06b43e7403ad96b1"}
 BODY = {"title": "Dup Test Planner", "description": "A study schedule planner for university students with exam reminders.", "category": "software"}
 
 
@@ -628,7 +628,7 @@ def test_double_submit_returns_the_analysis_already_running(api):
     c, seen = api
     a = c.post("/api/analyses", json=BODY, headers=DESK)
     b = c.post("/api/analyses", json={**BODY, "title": "  dup test   PLANNER"}, headers=DESK)
-    other = c.post("/api/analyses", json=BODY, headers={"X-Desk-Id": "0b96d7e1-53ac-4f08-8d2b-e41c7a95f630"})
+    other = c.post("/api/analyses", json=BODY, headers={"Cookie": "cd_session=0b96d7e153ac4f088d2be41c7a95f6300b96d7e153a"})
     assert a.status_code == b.status_code == 202
     assert a.json()["id"] == b.json()["id"] != other.json()["id"]
     finish(c, a.json()["id"])

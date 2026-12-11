@@ -205,7 +205,7 @@ One report at a time per browser. How each way round is closed:
 
 | Attempt | What happens |
 |---|---|
-| New browser ids | The network limit (hourly and daily) and the overall limit still count them |
+| New browser cookies | The network limit (hourly and daily) and the overall limit still count them; behind the Vercel forward only the overall limit |
 | Many requests at once | Each place is taken by one database statement, so the last one cannot be taken twice |
 | Forged `X-Forwarded-For` | Ignored, or only the entry our own proxy added is read (`TRUSTED_PROXY_HOPS`) |
 | Changing networks (phones, VPNs) | Not preventable without accounts; the overall limit is the backstop |
@@ -218,7 +218,7 @@ Hosting settings this depends on are in [DEPLOYMENT.md](DEPLOYMENT.md#limits-and
 | Decision | Why |
 |---|---|
 | In-process background tasks + polling | No extra infrastructure for an MVP. Runs interrupted by a restart are marked failed on boot. A queue (e.g. RQ/Celery or Supabase Edge Functions) is the upgrade path. |
-| Anonymous per-browser **desk id** (`X-Desk-Id`) instead of auth | The brief made auth optional; this gives private history without accounts. It is **not** security: anyone holding the id can read that desk. Supabase Auth is the next step. |
+| Anonymous **session cookie** instead of auth | Private history without accounts. A random token in an `HttpOnly`, `SameSite=Lax` cookie (only its hash is stored), with an origin check on every change and 180-day deletion. It is not an account: whoever copies the cookie can read that desk. Supabase Auth is the next step. |
 | SQLAlchemy + SQL migration file, no Alembic | Same models run on SQLite and Postgres; the canonical schema is `supabase/migrations/0001_init.sql`. |
 | Language models via REST (no SDKs) | One small dependency surface; model names configurable because they change. |
 | Evidence-only mode without an LLM | Keeps the product useful and honest with zero paid keys. |

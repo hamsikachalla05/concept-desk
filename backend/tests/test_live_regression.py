@@ -304,7 +304,7 @@ def test_api_marks_zero_source_analysis_failed_without_report(monkeypatch):
     analyses._limiter = None
     monkeypatch.setattr(analyses, "pipeline_factory",
                         lambda progress=None: ResearchPipeline(adapters=_all_failing(), llm=LLMClient(), verify_urls=False, progress=progress))
-    desk = {"X-Desk-Id": "5c9e07b4-d182-4f6a-b3e8-70d4a1c9f265"}
+    desk = {"Cookie": "cd_session=5c9e07b4d1824f6ab3e870d4a1c9f2655c9e07b4d18"}
     with TestClient(main.app) as c:
         aid = c.post("/api/analyses", json={"title": CONCEPT.title, "description": CONCEPT.description, "category": "ai_ml"},
                      headers=desk).json()["id"]

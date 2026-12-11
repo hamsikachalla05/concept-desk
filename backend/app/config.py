@@ -82,11 +82,41 @@ class Settings(BaseSettings):
     limit_reports_total_per_day: int = 20
     limit_llm_tokens_per_day: int = 250_000  # after this, reports are evidence-only until midnight UTC
     trusted_proxy_hops: int = 0  # how many of our own proxies add to X-Forwarded-For
+    # The website forwards /api to this server (vercel.json). Every request then arrives from the
+    # forwarder's addresses, so limits per network would count all visitors as one and are skipped.
+    behind_vercel_forward: bool = False
+
+    # Anonymous sessions and keeping data
+    session_cookie_secure: bool | None = Field(None, description="unset: on unless APP_ENV is development or test")
+    data_retention_days: int = 180  # ideas and reports older than this are deleted; 0 keeps them
+    cleanup_interval_hours: float = 6.0
+    # One-time move of a desk from the old browser-made X-Desk-Id to a cookie. Off in production.
+    allow_desk_migration: bool | None = Field(None, description="unset: on only when APP_ENV is development or test")
+
+    @property
+    def is_local(self) -> bool:
+        return self.app_env.strip().lower() in ("development", "test")
+
+    @property
+    def session_cookie_secure_on(self) -> bool:
+        return not self.is_local if self.session_cookie_secure is None else self.session_cookie_secure
+
+    @property
+    def desk_migration_on(self) -> bool:
+        return self.is_local if self.allow_desk_migration is None else self.allow_desk_migration
+
+    @property
+    def session_max_age_seconds(self) -> int:
+        return (self.data_retention_days if self.data_retention_days > 0 else 180) * 86400
+
+    @property
+    def network_limits_on(self) -> bool:
+        return not self.behind_vercel_forward
 
     @property
     def limits_on(self) -> bool:
         # Anything that is not plainly a developer's machine counts as public, so a typo in APP_ENV is safe.
-        return self.app_env.strip().lower() not in ("development", "test") if self.public_limits is None else self.public_limits
+        return not self.is_local if self.public_limits is None else self.public_limits
 
     @property
     def cors_origin_list(self) -> list[str]:

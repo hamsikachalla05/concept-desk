@@ -5,10 +5,10 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
 from .. import cache, limits
@@ -20,19 +20,21 @@ from ..ratelimit import RateLimiter
 from ..report.notices import EVIDENCE_ONLY, OUTDATED, is_outdated, with_notices
 from ..report.pdf import render_pdf
 from ..research.pipeline import ResearchPipeline, research_failure
-from ..schemas import AnalysisIn, AnalysisOut, AnalysisSummary, BookmarkIn, IdeaIn, ProgressEvent, Report, RerunIn
+from ..schemas import (AnalysisIn, AnalysisOut, AnalysisSummary, BookmarkIn, DeskDeletedOut, IdeaIn, ProgressEvent, Report,
+                       RerunIn, SessionOut)
+from ..session import desk_session
 
 log = logging.getLogger("concept_desk.api")
 router = APIRouter(prefix="/api", tags=["analyses"])
 
-# A random (version 4) UUID, as browsers make them. The id is all that protects a desk, so
-# short or made-up ones are refused.
+# The old browser-made desk id: a random (version 4) UUID. Only read once, to move a desk to
+# a cookie in development; short or made-up ones are refused.
 DESK_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
 MIN_DIFFERENT_DIGITS = 8  # a random id has fewer than this about once in a hundred thousand
 _limiter: RateLimiter | None = None
 _ip_limiter: RateLimiter | None = None
 _pdf_limiter = RateLimiter(60, 3600)
-_tasks: set[asyncio.Task] = set()
+_tasks: dict[str, asyncio.Task] = {}  # running analyses by id
 
 # Tests replace this to inject fake adapters / LLMs.
 pipeline_factory = ResearchPipeline
@@ -53,9 +55,13 @@ def limiter() -> RateLimiter:
 
 
 def _hourly(desk: str, request: Request) -> None:
-    """Per browser, and per network too, because anyone can make a new browser id."""
+    """Per browser, and per network too, because anyone can get a new browser cookie. Behind the
+    website's /api forward every request comes from the forwarder, so the network check is skipped
+    there and the daily limits for everyone together stand in for it."""
     # Network first, so that inventing browser ids cannot fill up memory.
-    checks = [(_network_limiter(), f"ip|{limits.client_ip(request)}"), (limiter(), f"desk|{desk}")]
+    checks = [(limiter(), f"desk|{desk}")]
+    if get_settings().network_limits_on:
+        checks.insert(0, (_network_limiter(), f"ip|{limits.client_ip(request)}"))
     for lim, key in checks:
         ok, retry = lim.check(key)
         if not ok:
@@ -63,11 +69,15 @@ def _hourly(desk: str, request: Request) -> None:
                                 headers={"Retry-After": str(retry)})
 
 
-def desk_id(x_desk_id: str = Header(..., alias="X-Desk-Id", description="Anonymous per-browser desk id")) -> str:
-    x_desk_id = x_desk_id.lower()
-    if not DESK_RE.fullmatch(x_desk_id) or len(set(x_desk_id) - {"-"}) < MIN_DIFFERENT_DIGITS:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Invalid X-Desk-Id header")
-    return x_desk_id
+def legacy_desk_id(value: str) -> str | None:
+    """A well-formed old desk id, or None."""
+    value = value.strip().lower()
+    if not DESK_RE.fullmatch(value) or len(set(value) - {"-"}) < MIN_DIFFERENT_DIGITS:
+        return None
+    return value
+
+
+desk_id = desk_session  # every private endpoint depends on this
 
 
 # ------------------------------------------------------------------ serialisation
@@ -122,10 +132,12 @@ def _get_owned(db: Session, analysis_id: str, desk: str) -> Analysis:
 async def _run_analysis(analysis_id: str, force_refresh: bool = False) -> None:
     db = session_scope()
     pipe = None
+    fingerprint = None
     try:
         a = db.get(Analysis, analysis_id)
         if not a:
             return
+        fingerprint = cache.idea_fingerprint(a.idea)
         idea = IdeaIn.model_validate(_idea_in(a.idea).model_dump())
         a.status = "running"
         a.progress = []
@@ -174,10 +186,10 @@ async def _run_analysis(analysis_id: str, force_refresh: bool = False) -> None:
         db.commit()
         log.info("analysis completed id=%s mode=%s sources=%d", a.id, report.mode, len(report.sources))
     except Exception as exc:  # report the failure; never fabricate a report
-        log_safely(log, f"analysis failed id={analysis_id}", exc)
         db.rollback()
         a = db.get(Analysis, analysis_id)
         if a:
+            log_safely(log, f"analysis failed id={analysis_id}", exc)
             a.status = "failed"
             a.error = "The research took too long and was stopped. Please try again." if isinstance(exc, TimeoutError) else "The research run stopped unexpectedly. No partial report was produced. Please try again."
             a.completed_at = utcnow()
@@ -186,16 +198,52 @@ async def _run_analysis(analysis_id: str, force_refresh: bool = False) -> None:
         llm = getattr(pipe, "llm", None)
         used = llm.generation() if llm else None
         db.close()
+        if fingerprint:
+            _forget_if_deleted(analysis_id, fingerprint)
         try:
             limits.add_tokens(used.total_tokens if used else 0)
         except Exception as exc:  # noqa: BLE001 - counting must never break a report
             log_safely(log, "could not count tokens", exc)
 
 
+def _forget_if_deleted(analysis_id: str, fingerprint: str) -> None:
+    """A run can save model answers after its analysis was deleted; remove them once it stops."""
+    db = session_scope()
+    try:
+        gone = db.get(Analysis, analysis_id) is None
+    except Exception:  # noqa: BLE001
+        gone = True
+    finally:
+        db.close()
+    if gone:
+        cache.forget_idea(fingerprint)
+
+
 def start_background(analysis_id: str, force_refresh: bool = False) -> None:
     task = asyncio.get_running_loop().create_task(_run_analysis(analysis_id, force_refresh))
-    _tasks.add(task)
-    task.add_done_callback(_tasks.discard)
+    _tasks[analysis_id] = task
+    task.add_done_callback(lambda _t: _tasks.pop(analysis_id, None))
+
+
+def _stop(analysis_id: str) -> None:
+    task = _tasks.get(analysis_id)
+    if task and not task.done():
+        task.cancel()
+
+
+def _delete_ideas(db: Session, ideas: list[Idea]) -> tuple[int, int]:
+    """Delete ideas with all their analyses, stop their runs and forget their saved answers."""
+    fingerprints, n = set(), 0
+    for idea in ideas:
+        fingerprints.add(cache.idea_fingerprint(idea))
+        for a in idea.analyses:
+            _stop(a.id)
+            n += 1
+        db.delete(idea)
+    db.commit()
+    for f in fingerprints:
+        cache.forget_idea(f)
+    return len(ideas), n
 
 
 def _already_running(db: Session, desk: str, idea: IdeaIn | Idea) -> Analysis | None:
@@ -264,11 +312,36 @@ async def rerun(analysis_id: str, request: Request, body: RerunIn | None = None,
     return full(a)
 
 
+@router.post("/session", response_model=SessionOut)
+def start_session(request: Request, desk: str = Depends(desk_id), db: Session = Depends(get_db),
+                  x_desk_id: str | None = Header(None, alias="X-Desk-Id", description="old browser-made desk id, moved once (development only)")) -> SessionOut:
+    """Give this browser its session cookie. In development, also move a desk made by an older
+    version of the website (an id kept in the page's storage) to the cookie, once."""
+    moved = 0
+    old = legacy_desk_id(x_desk_id) if x_desk_id and get_settings().desk_migration_on else None
+    if old:
+        moved = db.execute(update(Analysis).where(Analysis.desk_id == old).values(desk_id=desk)).rowcount or 0
+        db.execute(update(Idea).where(Idea.desk_id == old).values(desk_id=desk))
+        db.commit()
+        if moved:
+            log.info("moved %d analyses from an old desk id to a session cookie", moved)
+    return SessionOut(migrated=moved, retention_days=max(get_settings().data_retention_days, 0))
+
+
+@router.delete("/desk", response_model=DeskDeletedOut)
+def delete_desk(request: Request, desk: str = Depends(desk_id), db: Session = Depends(get_db)) -> DeskDeletedOut:
+    """Delete every idea and report of this browser, stop its runs, and end its session."""
+    ideas, analyses = _delete_ideas(db, list(db.scalars(select(Idea).where(Idea.desk_id == desk)).all()))
+    request.state.clear_session = True
+    return DeskDeletedOut(ideas=ideas, analyses=analyses)
+
+
 @router.delete("/analyses/{analysis_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_analysis(analysis_id: str, desk: str = Depends(desk_id), db: Session = Depends(get_db)) -> Response:
     a = _get_owned(db, analysis_id, desk)
     idea = a.idea
     fingerprint = cache.idea_fingerprint(idea)
+    _stop(a.id)
     db.delete(a)
     db.flush()
     if not idea.analyses:
@@ -294,7 +367,7 @@ def pdf(analysis_id: str, request: Request, desk: str = Depends(desk_id), db: Se
     a = _get_owned(db, analysis_id, desk)
     if a.status != "completed" or not a.report:
         raise HTTPException(status.HTTP_409_CONFLICT, "The report is not ready yet")
-    ok, retry = _pdf_limiter.check(limits.client_ip(request))
+    ok, retry = _pdf_limiter.check(limits.client_ip(request) if get_settings().network_limits_on else f"desk|{desk}")
     if not ok:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, f"Too many downloads. Try again in {retry // 60 + 1} minutes.",
                             headers={"Retry-After": str(retry)})
@@ -313,5 +386,31 @@ def mark_interrupted() -> None:
             a.error = "The server restarted while this analysis was running. Please run it again."
             a.completed_at = utcnow()
         db.commit()
+    finally:
+        db.close()
+
+
+def delete_expired() -> int:
+    """Delete analyses older than DATA_RETENTION_DAYS, then ideas of that age left with none, with
+    their reports, sources and saved model answers. Returns how many analyses and ideas went."""
+    days = get_settings().data_retention_days
+    if days <= 0:
+        return 0
+    cutoff = utcnow() - timedelta(days=days)
+    db = session_scope()
+    try:
+        old = db.scalars(select(Analysis).where(Analysis.created_at < cutoff)).all()
+        fingerprints = {cache.idea_fingerprint(a.idea) for a in old}
+        for a in old:
+            _stop(a.id)
+            db.delete(a)
+        db.flush()
+        empty = list(db.scalars(select(Idea).where(Idea.created_at < cutoff, ~Idea.analyses.any())).all())
+        _, _ = _delete_ideas(db, empty)  # commits
+        for f in fingerprints:
+            cache.forget_idea(f)
+        if old or empty:
+            log.info("deleted %d analyses and %d ideas older than %d days", len(old), len(empty), days)
+        return len(old) + len(empty)
     finally:
         db.close()

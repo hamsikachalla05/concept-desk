@@ -1,8 +1,8 @@
-import { ArrowRight, Bookmark, BookmarkCheck, Clock, LoaderCircle, Search, X } from 'lucide-react'
+import { ArrowRight, Bookmark, BookmarkCheck, Clock, LoaderCircle, Search, ShieldCheck, Trash2, X } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PressedFlower, Sparkle } from '../components/Botanicals'
-import { api, ApiError, history } from '../lib/api'
+import { api, ApiError, ensureSession, history } from '../lib/api'
 import { categoryLabel, type AnalysisSummary } from '../lib/types'
 
 const STATUS: Record<string, { label: string; cls: string }> = {
@@ -19,6 +19,16 @@ export default function Desk() {
   const [q, setQ] = useState('')
   const [query, setQuery] = useState('')
   const [recent, setRecent] = useState<string[]>(() => history.all())
+  const [retention, setRetention] = useState(180)
+  const [confirming, setConfirming] = useState(false)
+  const [wiping, setWiping] = useState(false)
+  const [wiped, setWiped] = useState<string | null>(null)
+
+  useEffect(() => {
+    ensureSession().then((s) => {
+      if (s) setRetention(s.retention_days)
+    })
+  }, [])
 
   const load = useCallback(async () => {
     try {
@@ -62,6 +72,22 @@ export default function Desk() {
     }
   }
 
+  async function removeEverything() {
+    setWiping(true)
+    try {
+      const out = await api.removeEverything()
+      history.clear()
+      setRecent([])
+      setConfirming(false)
+      setWiped(out.analyses === 1 ? 'Deleted 1 report and its idea.' : `Deleted ${out.analyses} reports and ${out.ideas} ideas.`)
+      await load()
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Could not delete your desk.')
+    } finally {
+      setWiping(false)
+    }
+  }
+
   const all = items ?? []
   const running = all.filter((i) => i.status === 'queued' || i.status === 'running').length
 
@@ -72,7 +98,7 @@ export default function Desk() {
           <p className="eyebrow">My desk</p>
           <h1 className="mt-2 text-5xl leading-tight sm:text-6xl">Your ideas, kept.</h1>
           <p className="mt-2 max-w-lg text-bark">
-            Every report you run is saved in this browser. <span className="hand text-lg">no account needed</span>
+            Every report you run is kept for you on Concept Desk and linked to this browser. <span className="hand text-lg">no account needed</span>
           </p>
         </div>
         <Link to="/new" className="btn-primary">New idea <ArrowRight className="h-4 w-4" aria-hidden="true" /></Link>
@@ -143,7 +169,35 @@ export default function Desk() {
           ))}
         </ul>
       )}
-      <p className="mt-12 text-center text-xs text-olive"><Sparkle className="mr-1 inline h-2.5 w-2.5 text-powder" />Reports are tied to this browser. Clearing site data removes access to them.</p>
+      <section aria-labelledby="desk-privacy" className="mx-auto mt-14 max-w-2xl rounded-[3px] border border-sand bg-paper p-5 text-sm text-bark">
+        <h2 id="desk-privacy" className="flex items-center gap-2 font-sans text-sm font-medium text-oxblood">
+          <ShieldCheck className="h-4 w-4" aria-hidden="true" /> How your desk is kept
+        </h2>
+        <p className="mt-2">
+          Your ideas and reports are stored on the Concept Desk server, linked to this browser by an anonymous cookie. There is no
+          account, so clearing this site's cookies, or using another browser, means you can no longer open them.
+          {retention > 0 && <> Everything is deleted automatically {retention} days after it was created.</>}
+        </p>
+        {wiped && <p role="status" className="mt-3 text-olive">{wiped}</p>}
+        {!confirming ? (
+          <button type="button" className="btn-ghost mt-3 text-clay hover:text-oxblood" onClick={() => { setConfirming(true); setWiped(null) }}>
+            <Trash2 className="h-4 w-4" aria-hidden="true" /> Delete everything on this desk
+          </button>
+        ) : (
+          <div role="alertdialog" aria-labelledby="wipe-q" className="mt-3 rounded-[3px] border border-clay/50 bg-clay/10 p-4">
+            <p id="wipe-q" className="text-oxblood">
+              Delete all ideas and reports on this desk, including any research still running? This cannot be undone.
+            </p>
+            <div className="mt-3 flex gap-3">
+              <button type="button" className="btn-primary" disabled={wiping} onClick={removeEverything}>
+                {wiping ? <><LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> Deleting…</> : 'Yes, delete everything'}
+              </button>
+              <button type="button" className="btn-ghost" disabled={wiping} onClick={() => setConfirming(false)}>Cancel</button>
+            </div>
+          </div>
+        )}
+      </section>
+      <p className="mt-6 text-center text-xs text-olive"><Sparkle className="mr-1 inline h-2.5 w-2.5 text-powder" />Your desk is private to this browser: other visitors cannot list or open it.</p>
     </div>
   )
 }

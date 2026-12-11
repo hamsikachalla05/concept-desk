@@ -14,10 +14,15 @@ services:
         value: "3.13.1"
       - key: APP_ENV
         value: production
-      # How many proxies the host puts in front of the API. 0 is safe but makes everyone share one
-      # network limit; measure it before raising it (docs/DEPLOYMENT.md, "Finding the proxy count").
+      # The website forwards /api here (frontend/vercel.json), so visitors' addresses are not
+      # known: limits per network are off, per browser and overall stay on.
+      - key: BEHIND_VERCEL_FORWARD
+        value: "true"
+      # Only matters if the site calls the API directly (docs/DEPLOYMENT.md, "Finding the proxy count").
       - key: TRUSTED_PROXY_HOPS
         value: "0"
+      - key: DATA_RETENTION_DAYS
+        value: "180"
       - key: DATABASE_URL
         sync: false
       - key: CORS_ORIGINS

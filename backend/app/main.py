@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import time
@@ -23,6 +24,7 @@ from .report.pdf import render_pdf
 from .research.pipeline import default_adapters
 from .routers import analyses
 from .schemas import CapabilityOut, HealthOut, Report
+from .session import apply_cookie, check_origin
 
 VERSION = "1.0.0"
 DEMO_PATH = Path(__file__).resolve().parents[2] / "shared" / "demo-report.json"
@@ -58,19 +60,44 @@ def _file_logging() -> None:
 _file_logging()
 
 
+def clean_up() -> None:
+    """Remove expired saved answers and searches, and ideas and reports past their retention."""
+    cache.purge_expired()
+    try:
+        analyses.delete_expired()
+    except Exception as exc:  # noqa: BLE001 - try again next time
+        log_safely(log, "could not delete old ideas", exc)
+
+
+async def _clean_up_now_and_then() -> None:
+    while True:
+        await asyncio.sleep(max(get_settings().cleanup_interval_hours, 0.1) * 3600)
+        await asyncio.to_thread(clean_up)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
-    cache.purge_expired()
     analyses.mark_interrupted()
+    clean_up()
     s = get_settings()
     log.info("Concept Desk API %s starting (env=%s, llm=%s)", VERSION, s.app_env, "on" if s.llm_enabled else "off")
     if s.limits_on:
         if s.database_url.startswith("sqlite"):
             log.warning("Public limits are on but DATABASE_URL is SQLite: if this host's disk is temporary, reports and daily counts are lost at every restart.")
-        if s.trusted_proxy_hops == 0:
+        if s.behind_vercel_forward:
+            log.info("BEHIND_VERCEL_FORWARD is on: limits per network are off; limits per browser and for everyone together apply.")
+        elif s.trusted_proxy_hops == 0:
             log.warning("TRUSTED_PROXY_HOPS is 0: behind a proxy, every visitor counts as one network. See docs/DEPLOYMENT.md.")
-    yield
+    if not s.is_local and not s.session_cookie_secure_on:
+        log.warning("SESSION_COOKIE_SECURE is off outside development: session cookies can travel over plain HTTP.")
+    if s.desk_migration_on and not s.is_local:
+        log.warning("ALLOW_DESK_MIGRATION is on outside development: anyone holding an old desk id can claim that desk.")
+    cleaner = asyncio.create_task(_clean_up_now_and_then())
+    try:
+        yield
+    finally:
+        cleaner.cancel()
 
 
 app = FastAPI(
@@ -84,21 +111,39 @@ settings = get_settings()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
+    allow_credentials=True,  # the session cookie; only for the origins listed in CORS_ORIGINS
     allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["Content-Type", "X-Desk-Id"],
     expose_headers=["Location", "Retry-After", "Content-Disposition"],
 )
 
 
+# The API serves only JSON and PDFs, so its pages may run nothing and may not be framed.
+API_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+}
+
+
 @app.middleware("http")
 async def access_log(request: Request, call_next):
     t0 = time.perf_counter()
+    try:
+        check_origin(request)
+    except HTTPException as exc:
+        log.info("%s %s refused: origin not allowed", request.method, request.url.path)
+        return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=API_HEADERS)
     try:
         response = await call_next(request)
     except Exception as exc:
         log_safely(log, f"unhandled error on {request.method} {request.url.path}", exc)
         return JSONResponse({"detail": "Something went wrong on our side."}, status_code=500)
+    apply_cookie(request, response)
     response.headers["X-Content-Type-Options"] = "nosniff"
+    if request.url.path.startswith("/api/"):  # not /docs, which loads its own scripts
+        response.headers.update(API_HEADERS)
     if request.url.path.startswith("/api/") and not request.url.path.startswith(("/api/demo", "/api/health")):
         response.headers["Cache-Control"] = "no-store"  # private to one desk
     if request.url.path != "/api/health":

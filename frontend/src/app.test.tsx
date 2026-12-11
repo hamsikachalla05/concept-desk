@@ -5,7 +5,7 @@ import { LabelBadge } from './components/Evidence'
 import { ReportView } from './components/ReportView'
 import demo from './data/demo-report.json'
 import type { Report } from './lib/types'
-import { validate } from './pages/NewIdea'
+import NewIdea, { validate } from './pages/NewIdea'
 
 const report = demo as unknown as Report
 const base = { title: '', description: '', problem: '', audience: '', solution: '', category: 'software' as const, tech_preferences: '' }
@@ -42,5 +42,15 @@ describe('report view', () => {
   it('renders evidence labels with readable text', () => {
     render(<LabelBadge label="NOT_FOUND" />)
     expect(screen.getByText('Not found')).toBeInTheDocument()
+  })
+})
+
+describe('privacy notice', () => {
+  it('tells people what happens to an idea before they submit it', () => {
+    render(<MemoryRouter><NewIdea /></MemoryRouter>)
+    const note = screen.getByRole('note', { name: 'Privacy notice' })
+    expect(note).toHaveTextContent(/language-model provider/)
+    expect(note).toHaveTextContent(/180 days/)
+    expect(note).toHaveTextContent(/confidential/)
   })
 })

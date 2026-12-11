@@ -32,6 +32,13 @@ Status: ready for a small public beta, not yet deployed.
 The website polls the API for progress. The API does the research in the background and stores reports in SQLite or Postgres. More in
 [Architecture](docs/ARCHITECTURE.md).
 
+## Your desk and your privacy
+
+There are no accounts. The API gives each browser an anonymous session in an `HttpOnly` cookie that page scripts cannot read, and
+stores only a hash of it. Changes are accepted only from the site's own pages. Ideas and reports are deleted automatically
+180 days after they were made (`DATA_RETENTION_DAYS`), or at once with **Delete everything** on My Desk. The New idea page tells
+people that their idea is sent to search services and a language-model provider before they submit it.
+
 ## Reading a report
 
 | Label | Meaning |
@@ -139,19 +146,24 @@ Before opening Concept Desk to other people, keep `APP_ENV=production` on the ho
 per browser, 15 per internet address, 20 in total, 250,000 model tokens). Change them with the `LIMIT_*` settings in
 `backend/.env.example`. An existing Postgres database also needs `supabase/migrations/0003_usage.sql`.
 
+The website forwards `/api` to the API through `frontend/vercel.json`, so the browser only talks to one address. Behind that forward
+every request seems to come from Vercel, so set `BEHIND_VERCEL_FORWARD=true`: the limits per internet address are then skipped,
+and the limits per browser (3 a day and the hourly one) and for everyone together (20 a day) apply. See
+[Deployment](docs/DEPLOYMENT.md#limits-and-proxies).
+
 ## Tests
 
 ```bash
-cd backend && pytest          # 295 tests: hallucination, pipeline, adapters, language models, API
-cd frontend && npm test       # 5 tests: validation, report rendering, demo labelling
+cd backend && pytest          # 317 tests: hallucination, pipeline, adapters, language models, API, sessions
+cd frontend && npm test       # 10 tests: validation, report rendering, demo labelling, sessions, privacy notice
 ```
 
 Older results: [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md) (9 December 2026).
 
 ## Known limitations
 
-- **No accounts.** A random id in the browser is all that protects a desk. Anyone who gets hold of it can read that desk, and clearing
-  site data loses it. Don't submit confidential ideas to a shared copy.
+- **No accounts.** An anonymous session cookie is all that protects a desk. Anyone who copies it out of the browser can read that
+  desk, and clearing cookies loses it. Don't submit confidential ideas to a shared copy.
 - **Checks compare words, not meaning**, so a claim that twists its source can still pass. The labels are strict, so some true statements
   show as INFERRED.
 - **Searches are limited.** App stores, patents and paywalled sources aren't searched, and unusual ideas and physical services get thinner

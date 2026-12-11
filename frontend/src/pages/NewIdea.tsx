@@ -1,4 +1,4 @@
-import { ArrowRight, CircleAlert, Info, LoaderCircle } from 'lucide-react'
+import { ArrowRight, CircleAlert, Info, LoaderCircle, ShieldCheck } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Sparkle } from '../components/Botanicals'
@@ -172,6 +172,15 @@ export default function NewIdea() {
             )}
           </div>
         )}
+
+        <div className="mt-6 flex gap-3 rounded-[3px] border border-sand bg-paper p-4 text-sm text-bark" role="note" aria-label="Privacy notice">
+          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-olive" aria-hidden="true" />
+          <p>
+            <span className="font-medium text-oxblood">Before you submit:</span> to research your idea, its text is sent to search services
+            and to a language-model provider, and your idea and report are stored on our server, linked to this browser, until you delete
+            them or they are removed automatically after 180 days. Please leave out confidential details and personal information.
+          </p>
+        </div>
 
         {error && (
           <div role="alert" className="mt-6 flex gap-3 rounded-[3px] border border-clay/50 bg-clay/10 p-4 text-sm text-oxblood">

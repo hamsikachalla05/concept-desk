@@ -46,3 +46,9 @@ def adapters(web=True, web_available=True, github_error=None, papers=True):
 
 def failing(provider="github", status=503):
     return UpstreamError(provider, f"HTTP {status}", status)
+
+
+def desk_cookie(token: str | None = None) -> dict[str, str]:
+    """Request headers for one browser: its session cookie."""
+    import secrets
+    return {"Cookie": f"cd_session={token or secrets.token_urlsafe(32)}"}

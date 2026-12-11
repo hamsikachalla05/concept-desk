@@ -34,8 +34,11 @@ several instances without moving both to shared infrastructure (see ARCHITECTURE
 
 1. Vercel → Add New Project → import the repo → Root directory `frontend`.
 2. Framework preset Vite (also in `frontend/vercel.json`, which adds SPA rewrites and security headers).
-3. Environment variable `VITE_API_URL=https://<service>.onrender.com`.
-4. Deploy, then put the Vercel URL into the API's `CORS_ORIGINS`.
+3. In `frontend/vercel.json`, set the destination of the `/api/:path*` rewrite to `https://<service>.onrender.com/api/:path*`.
+   Vercel then forwards the site's `/api` to Render, so the browser only ever talks to the site's own address: the session cookie
+   is first-party and the Content-Security-Policy can stay at `connect-src 'self'`.
+4. Leave `VITE_API_URL` empty.
+5. Deploy, then put the Vercel URL into the API's `CORS_ORIGINS` and set `BEHIND_VERCEL_FORWARD=true` on the API.
 
 ## Limits and proxies
 
@@ -53,14 +56,17 @@ Limits per network depend on knowing the visitor's real address, and that depend
 Render adds to `X-Forwarded-For` rather than replacing it, and does not document how many entries it adds, so measure it:
 
 1. Start one report from the site as a normal visitor. The API log says `forwarded-for entries=N`.
-2. Start another with a made-up header, using a fresh id from any UUID generator:
-   `curl -X POST https://<service>.onrender.com/api/analyses -H "X-Forwarded-For: 6.6.6.6" -H "X-Desk-Id: <uuid>" -H "Content-Type: application/json" -d '{"title":"Proxy test","description":"A short test idea to count proxies.","category":"software"}'`
+2. Start another with a made-up header (curl sends no cookie, so it gets a fresh desk):
+   `curl -X POST https://<service>.onrender.com/api/analyses -H "X-Forwarded-For: 6.6.6.6" -H "Content-Type: application/json" -d '{"title":"Proxy test","description":"A short test idea to count proxies.","category":"software"}'`
 3. The log should now say `entries=N+1`, because the host added to the made-up one. If so, set `TRUSTED_PROXY_HOPS=N`. If it says `N`,
    the host replaced the header, and `N` is right too. Anything else: leave it at 0.
 4. Too low is safe (visitors share a limit). **Too high lets visitors choose their own address.**
 5. Measure again if you change host, plan or add a CDN.
 
-The web app calls the API directly, so Vercel adds nothing. If you ever proxy `/api` through Vercel, measure again.
+**Behind the Vercel forward** (the default `vercel.json`), every request reaches Render from Vercel's servers, so the visitor's
+address cannot be trusted. Set `BEHIND_VERCEL_FORWARD=true`: limits per network are then skipped, and the limits per browser
+(3 a day, `RATE_LIMIT_ANALYSES_PER_HOUR` an hour) and for everyone (20 a day) apply. The proxy count below is only needed if the
+site calls the API directly.
 
 ## Production checklist
 
@@ -72,4 +78,12 @@ The full list is in [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md). In short
 - [ ] `/api/health` shows the expected capabilities
 - [ ] Run one real analysis and confirm sources resolve
 - [ ] Review each language model provider's data retention and training terms (see README)
-- [ ] Decide on authentication before inviting the public (desk ids are not access control)
+- [ ] Decide on authentication before inviting the public (an anonymous cookie is not an account)
+
+## Anonymous sessions
+
+The API gives each browser a random 256-bit token in an `HttpOnly`, `SameSite=Lax` cookie (`__Host-cd_session`, `Secure`, in
+production) that lasts `DATA_RETENTION_DAYS` and is renewed on each visit. The database stores only the token's SHA-256 hash as the
+desk id. Requests that change something must carry an `Origin` (or `Referer`) from `CORS_ORIGINS`; others are refused with `403`.
+Ideas and reports older than `DATA_RETENTION_DAYS` (180) are deleted at start-up and every `CLEANUP_INTERVAL_HOURS`, with their
+saved model answers; expired saved searches and pages go at the same time.

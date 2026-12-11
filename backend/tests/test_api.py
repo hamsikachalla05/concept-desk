@@ -9,10 +9,10 @@ from app.db import init_db, reset_engine
 from app.llm.client import LLMClient
 from app.research.pipeline import ResearchPipeline
 
-from .factories import adapters
+from .factories import adapters, desk_cookie
 
-DESK = {"X-Desk-Id": "3f2b8c1e-9a4d-4e7b-8c61-5d0a92f7b314"}
-OTHER = {"X-Desk-Id": "a81d6f03-27ce-4b95-9e40-c3f76b1d8e52"}
+DESK = desk_cookie()
+OTHER = desk_cookie()
 IDEA = {
     "title": "Study Buddy Planner",
     "description": "An app that builds a personalised study schedule for university students from exam dates with reminders.",
@@ -91,8 +91,6 @@ def test_desks_are_isolated(client):
 def test_validation_errors(client):
     assert client.post("/api/analyses", json={"title": "x", "description": "short"}, headers=DESK).status_code == 422
     assert client.post("/api/analyses", json={**IDEA, "category": "spaceships"}, headers=DESK).status_code == 422
-    assert client.post("/api/analyses", json=IDEA).status_code == 422  # missing desk header
-    assert client.post("/api/analyses", json=IDEA, headers={"X-Desk-Id": "bad id!"}).status_code == 400
     assert client.post("/api/analyses", json={**IDEA, "description": " " * 30}, headers=DESK).status_code == 422
 
 

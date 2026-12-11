@@ -44,7 +44,7 @@ Legend: ✅ fully implemented and tested here · 🟡 implemented, partially ver
 - Gemini, Groq and OpenRouter: each has answered in live runs; free quotas run out, and OpenRouter's free models are slow
 - Heuristic (no-LLM) feature extraction is crude; with a language model the idea profile is much better
 - PostgreSQL: models compile for the Postgres dialect and the migration mirrors them, but they were not run against a live Supabase database here
-- Authentication: anonymous per-browser desk ids only; not access control
+- Authentication: anonymous HttpOnly session cookies only (origin-checked changes, 180-day deletion, delete everything); not accounts
 
 **Requires credentials (🔑)**
 - `TAVILY_API_KEY`: competitor discovery, feature comparison, similarity and differentiation scores
@@ -60,6 +60,6 @@ Legend: ✅ fully implemented and tested here · 🟡 implemented, partially ver
 - App stores, patents, Product Hunt-style directories and paywalled databases are not searched.
 - "Mentioned / not found" in the comparison reflects retrieved snippets only, not full product capabilities.
 - Background research runs in the API process; a restart marks in-flight runs as failed. Rate limiting is per instance.
-- Reports are tied to a browser's desk id; clearing site data loses access, and anyone with the id could read them.
+- Reports are tied to a browser's session cookie; clearing cookies loses access, and anyone who copies the cookie could read them.
 - PDF fonts cover Latin scripts only.
 - Scores are heuristics; they never predict commercial success.

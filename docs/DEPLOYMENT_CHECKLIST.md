@@ -37,18 +37,23 @@ Hosting requirements:
 |---|---|---|---|
 | `APP_ENV` | **Yes** | `development` | `production`. Turns on the limits |
 | `DATABASE_URL` | **Yes** | local SQLite | Supabase connection string. Secret |
-| `CORS_ORIGINS` | **Yes** | localhost | Your site's exact address, no `*` |
-| `TRUSTED_PROXY_HOPS` | **Yes** | `0` | Start at 0, then [measure](DEPLOYMENT.md#finding-the-proxy-count) |
+| `CORS_ORIGINS` | **Yes** | localhost | Your site's exact address, no `*`. Also the only origin allowed to change anything (request-forgery check) |
+| `BEHIND_VERCEL_FORWARD` | **Yes** | `false` | `true` when the website forwards `/api` (the default `vercel.json`). Switches off the per-network limits, which would count every visitor as Vercel |
+| `TRUSTED_PROXY_HOPS` | Only without the forward | `0` | Start at 0, then [measure](DEPLOYMENT.md#finding-the-proxy-count). Ignored for limits when `BEHIND_VERCEL_FORWARD=true` |
+| `DATA_RETENTION_DAYS` | Optional | `180` | Ideas and reports are deleted this many days after they were made; `0` keeps them |
+| `CLEANUP_INTERVAL_HOURS` | Optional | `6` | How often old ideas, reports and expired saved results are removed (also at every start) |
+| `SESSION_COOKIE_SECURE` | Leave unset | on in production | `false` would let the session cookie travel over plain HTTP |
+| `ALLOW_DESK_MIGRATION` | Leave unset | off in production | Moves desks from the old browser-made id to a cookie; for development only |
 | `TAVILY_API_KEY` | **In practice** | none | Without it no competitors are found. Secret |
 | `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY` | **At least one** | none | With none, every report is evidence-only. Secret |
 | `CONCEPT_DESK_GITHUB_TOKEN` | Recommended | none | No permissions needed. Secret |
 | `OPENALEX_API_KEY`, `SEMANTIC_SCHOLAR_API_KEY` | Optional | none | Secret |
 | `OPENALEX_MAILTO` | Optional | none | Sent to OpenAlex as your contact address |
 | `LIMIT_REPORTS_PER_DESK_PER_DAY` | Optional | `3` | 0 switches a limit off |
-| `LIMIT_REPORTS_PER_IP_PER_DAY` | Optional | `15` | |
+| `LIMIT_REPORTS_PER_IP_PER_DAY` | Optional | `15` | Not used with `BEHIND_VERCEL_FORWARD=true` |
 | `LIMIT_REPORTS_TOTAL_PER_DAY` | Optional | `20` | The one that always holds |
 | `LIMIT_LLM_TOKENS_PER_DAY` | Optional | `250000` | Then reports are evidence-only |
-| `RATE_LIMIT_ANALYSES_PER_HOUR` | Optional | `6` | Per browser; five times this per network |
+| `RATE_LIMIT_ANALYSES_PER_HOUR` | Optional | `6` | Per browser; five times this per network (network part off behind the forward) |
 | `PUBLIC_LIMITS` | Leave unset | | `false` would switch the limits off |
 | `LLM_PROVIDER`, `LLM_PROVIDER_ORDER` | Optional | `gemini`; `gemini,groq,openrouter` | `LLM_PROVIDER=none` switches models off |
 | `GEMINI_MODEL`, `GEMINI_MODEL_FAST`, `GEMINI_MODEL_STRONG`, `GROQ_MODEL_*`, `OPENROUTER_MODEL_*`, `LLM_JSON_SCHEMA_MODELS` | Optional | see `.env.example` | If you leave `GEMINI_MODEL` empty in Render, delete the entry |
@@ -60,8 +65,12 @@ Hosting requirements:
 ## 4. Website (Vercel)
 
 - [ ] Root directory `frontend`
-- [ ] `VITE_API_URL` = the API's address. It is public, so put no secrets in any `VITE_` variable
-- [ ] Put the site's address into the API's `CORS_ORIGINS`
+- [ ] In `frontend/vercel.json`, the first rewrite's destination is your Render address (`https://<service>.onrender.com/api/:path*`).
+      The site then calls `/api` on its own address, so the session cookie is first-party and the page's Content-Security-Policy
+      (`connect-src 'self'`) allows it
+- [ ] `VITE_API_URL` **left empty**. Setting it sends requests straight to Render, which the Content-Security-Policy blocks and
+      browsers treat as a third-party cookie. Put no secrets in any `VITE_` variable
+- [ ] Put the site's address into the API's `CORS_ORIGINS`, and set `BEHIND_VERCEL_FORWARD=true` on the API
 
 ## 5. Check the live site before sharing it
 
@@ -70,10 +79,16 @@ Hosting requirements:
 - [ ] A real report finishes, its links open and the PDF downloads
 - [ ] A second browser can't open the first one's report address (it should say not found)
 - [ ] A fourth report from one browser in a day is refused
-- [ ] `TRUSTED_PROXY_HOPS` measured and set; a forged address doesn't get round the limit
+- [ ] In the browser's developer tools, the `__Host-cd_session` cookie is `HttpOnly`, `Secure`, `SameSite=Lax`, and page storage
+      holds no desk id
+- [ ] A `POST` with another site's `Origin` is refused: `curl -X DELETE https://<site>/api/desk -H "Origin: https://example.com"` → 403
+- [ ] The response headers of the site include `Content-Security-Policy`, and the browser console shows no CSP errors
+- [ ] **Delete everything** on My Desk empties the desk, and the New idea page shows the privacy notice
+- [ ] Without the forward only: `TRUSTED_PROXY_HOPS` measured and set; a forged address doesn't get round the limit
 - [ ] The API log contains no ideas or keys
 
-To go back: redeploy the previous version in Render and Vercel. There are no database changes to undo.
+To go back: redeploy the previous version in Render and Vercel. There are no database changes to undo. Desks made with session
+cookies are not visible to the older version, which used a browser-made id.
 
 ## 6. Known limitations
 
@@ -93,12 +108,16 @@ To go back: redeploy the previous version in Render and Vercel. There are no dat
 - One instance only. A restart interrupts reports that are running.
 
 **Privacy**
-- There are no accounts. A random id in the browser is all that protects a desk: anyone who gets hold of it can read that desk, and
-  clearing site data loses it. Add sign-in before inviting people to submit confidential ideas.
+- There are no accounts. A random session token in an HttpOnly cookie protects a desk; page scripts cannot read it and the database
+  stores only its hash. Anyone who copies the cookie out of the browser can still read that desk, and clearing cookies loses it.
+  Add sign-in before inviting people to submit confidential ideas.
+- Ideas and reports are deleted after `DATA_RETENTION_DAYS` (180), or at once with **Delete everything**. Database backups made by
+  the host keep them for as long as the host keeps backups.
 - Ideas are sent to the model provider that answers, and search words taken from them to the search services.
 - Deleting a report deletes its idea and saved model answers. Saved searches, which hold no link to the idea, go after 24 hours.
 
 **Limits**
-- Someone switching networks can use more than their share; the overall daily limit still holds.
+- Someone switching networks, or clearing cookies, can use more than their share; the overall daily limit still holds. Behind the
+  Vercel forward there is no per-network limit at all, so the overall limit is the only backstop against new cookies.
 - The exact proxy count on Render is not documented, so it has to be measured after deploying.
 - Simultaneous requests were tested against SQLite. The same code has not been run against a live Postgres database.
