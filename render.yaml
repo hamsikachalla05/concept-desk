@@ -1,0 +1,40 @@
+# Render Blueprint for the Concept Desk API. Secrets are marked sync: false so they are
+# entered in the Render dashboard, never committed.
+services:
+  - type: web
+    name: concept-desk-api
+    runtime: python
+    rootDir: backend
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1 --no-proxy-headers
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13.1"
+      - key: APP_ENV
+        value: production
+      # How many proxies the host puts in front of the API. 0 is safe but makes everyone share one
+      # network limit; measure it before raising it (docs/DEPLOYMENT.md, "Finding the proxy count").
+      - key: TRUSTED_PROXY_HOPS
+        value: "0"
+      - key: DATABASE_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: TAVILY_API_KEY
+        sync: false
+      - key: CONCEPT_DESK_GITHUB_TOKEN
+        sync: false
+      - key: SEMANTIC_SCHOLAR_API_KEY
+        sync: false
+      - key: OPENALEX_API_KEY
+        sync: false

@@ -1,0 +1,122 @@
+@import '@fontsource/cormorant-garamond/500.css';
+@import '@fontsource/cormorant-garamond/600.css';
+@import '@fontsource/cormorant-garamond/500-italic.css';
+@import '@fontsource/dm-sans/400.css';
+@import '@fontsource/dm-sans/500.css';
+@import '@fontsource/dm-sans/700.css';
+@import '@fontsource/caveat/400.css';
+@import '@fontsource/caveat/600.css';
+@import 'tailwindcss';
+
+/* ───────────────────────────── concept desk design tokens ─────────────────────────────
+   Primary identity: powder pink, clay rose, golden sage, oxblood, smoked moss.
+   Supporting: chalk, sand, olive, plum, taupe. Ivory/paper are the page grounds.      */
+@theme {
+  --color-ivory: #fbf7ee;
+  --color-paper: #f5eee0;
+  --color-cream: #fdfaf3;
+  --color-powder: #d5a18a;
+  --color-clay: #aa5c56;
+  --color-sage: #928238;
+  --color-oxblood: #651f18;
+  --color-moss: #4f4824;
+  --color-chalk: #d7d0b5;
+  --color-sand: #d4bda7;
+  --color-olive: #6a6d51;
+  --color-plum: #653b42;
+  --color-taupe: #b69a81;
+  --color-bark: #3b2a1e; /* dark earthy brown for long-form body text */
+
+  --font-display: 'Cormorant Garamond', 'DM Serif Display', Georgia, serif;
+  --font-sans: 'DM Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-hand: 'Caveat', 'Segoe Print', cursive;
+
+  --radius-card: 0.375rem;
+  --shadow-paper: 0 1px 0 rgb(79 72 36 / 0.06), 0 12px 30px -18px rgb(101 31 24 / 0.25);
+  --shadow-lift: 0 2px 0 rgb(79 72 36 / 0.08), 0 22px 40px -22px rgb(101 31 24 / 0.35);
+
+  --animate-sprout: sprout 1.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-page-in: page-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-fade-up: fade-up 0.5s ease-out both;
+}
+
+@keyframes sprout {
+  from { stroke-dashoffset: 400; opacity: 0.2; }
+  to { stroke-dashoffset: 0; opacity: 1; }
+}
+@keyframes page-in {
+  from { opacity: 0; transform: perspective(1400px) rotateX(4deg) translateY(18px); transform-origin: top center; }
+  to { opacity: 1; transform: none; }
+}
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ink {
+  0%, 100% { transform: scaleX(0.15); transform-origin: left; }
+  50% { transform: scaleX(1); transform-origin: left; }
+}
+@keyframes sway {
+  0%, 100% { transform: rotate(-2deg); }
+  50% { transform: rotate(2deg); }
+}
+
+@layer base {
+  html { color-scheme: light; -webkit-text-size-adjust: 100%; }
+  body {
+    @apply bg-ivory font-sans text-moss antialiased;
+    /* vintage paper: a very soft grain plus warm vignette */
+    background-image:
+      radial-gradient(ellipse at 20% 0%, rgb(213 161 138 / 0.10), transparent 55%),
+      radial-gradient(ellipse at 100% 100%, rgb(146 130 56 / 0.07), transparent 50%),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .31 0 0 0 0 .28 0 0 0 0 .14 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-attachment: fixed;
+  }
+  h1, h2, h3 { @apply font-display text-oxblood; font-weight: 600; letter-spacing: -0.01em; }
+  ::selection { background: rgb(213 161 138 / 0.45); color: #651f18; }
+  :focus-visible { outline: 2px solid #651f18; outline-offset: 3px; border-radius: 3px; }
+  a { text-underline-offset: 3px; }
+}
+
+@layer components {
+  /* Buttons */
+  .btn-primary { @apply inline-flex items-center justify-center gap-2 rounded-[3px] px-5 py-2.5 text-sm font-medium tracking-wide transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-55 bg-oxblood text-ivory hover:bg-clay; }
+  .btn-rose { @apply inline-flex items-center justify-center gap-2 rounded-[3px] px-5 py-2.5 text-sm font-medium tracking-wide transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-55 bg-clay text-cream hover:bg-oxblood; }
+  .btn-secondary { @apply inline-flex items-center justify-center gap-2 rounded-[3px] px-5 py-2.5 text-sm font-medium tracking-wide transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-55 border-[1.5px] border-sage bg-transparent text-moss hover:bg-sage/15; }
+  .btn-ghost { @apply inline-flex items-center justify-center gap-2 rounded-[3px] py-2.5 text-sm font-medium tracking-wide transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-55 px-3 text-olive hover:bg-chalk/40 hover:text-oxblood; }
+  .btn-sm { padding: 0.375rem 0.75rem; font-size: 0.75rem; }
+
+  /* Paper cards: warm cream with a hairline, minimal rounding */
+  .card { @apply rounded-[var(--radius-card)] border border-sand/70 bg-cream shadow-[var(--shadow-paper)]; }
+  .card-sand { @apply rounded-[var(--radius-card)] border border-sand bg-sand/25; }
+  .card-chalk { @apply rounded-[var(--radius-card)] border border-chalk bg-chalk/30; }
+
+  /* Notebook inputs: ruled-line feel */
+  .field-label { @apply mb-1.5 block text-[0.8rem] font-medium uppercase tracking-[0.12em] text-olive; }
+  .field {
+    @apply w-full rounded-[3px] border border-sand bg-cream/80 px-3.5 py-2.5 text-[0.95rem] text-bark placeholder:text-taupe transition-colors focus:border-oxblood focus:bg-cream focus:outline-none focus:ring-2 focus:ring-powder/40;
+  }
+  .field-ruled {
+    background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 1.74rem, rgb(212 189 167 / 0.55) 1.74rem, rgb(212 189 167 / 0.55) 1.8rem);
+    line-height: 1.8rem;
+    background-attachment: local;
+    padding-top: 0.2rem;
+  }
+
+  .eyebrow { @apply text-[0.72rem] font-medium uppercase tracking-[0.22em] text-olive; }
+  .hand { @apply font-hand text-plum; }
+  .prose-desk p { @apply leading-relaxed text-bark; }
+
+  .link { @apply text-clay underline decoration-powder decoration-1 underline-offset-[3px] hover:text-oxblood hover:decoration-oxblood; }
+
+  .divider-dots { background-image: radial-gradient(circle, #b69a81 1px, transparent 1.5px); background-size: 10px 4px; background-repeat: repeat-x; height: 4px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+
+@media print {
+  body { background: white; }
+  .no-print { display: none !important; }
+}

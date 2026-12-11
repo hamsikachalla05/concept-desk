@@ -1,0 +1,70 @@
+# API
+
+Base URL: `http://localhost:8000` locally. Interactive OpenAPI docs: `/docs` and `/openapi.json`.
+
+All analysis endpoints require the header `X-Desk-Id: <random version 4 UUID>`, an
+anonymous per-browser id (the web app makes it). Anything else gets `400`. Requests only see their own desk.
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/api/health` | Status and which integrations are configured (`capabilities[]`; `llm_providers[]` lists each language model provider) |
+| POST | `/api/analyses` | Submit an idea (`IdeaIn`, plus optional `force_refresh`). If this desk already has the same idea queued or running, that analysis is returned instead. Returns `202` + `AnalysisOut` (status `queued`). Rate limited per desk (default 6/hour) and per network (five times that → `429` with `Retry-After`) |
+| GET | `/api/analyses?q=&bookmarked=&limit=` | List `AnalysisSummary[]`, newest first; `q` searches title and description |
+| GET | `/api/analyses/{id}` | `AnalysisOut` with `progress[]`, `error`, and `report` when completed |
+| POST | `/api/analyses/{id}/rerun` | Re-research the same idea as a new analysis (`202`), or return the one already running. Optional body `{ "force_refresh": true }` |
+| DELETE | `/api/analyses/{id}` | Delete an analysis (and its idea if no analyses remain) → `204` |
+| PATCH | `/api/ideas/{idea_id}/bookmark` | Body `{ "bookmarked": true }` → latest `AnalysisSummary` |
+| GET | `/api/analyses/{id}/pdf` | Branded PDF (`409` until completed) |
+| GET | `/api/demo/report` | The DEMO DATA report (`is_demo: true`, `mode: "demo"`) |
+| GET | `/api/demo/report/pdf` | Demo PDF, watermarked DEMO DATA |
+
+## `IdeaIn`
+
+```json
+{
+  "title": "3-120 chars (required)",
+  "description": "20-2000 chars (required)",
+  "problem": "≤1000, optional",
+  "audience": "≤500, optional",
+  "solution": "≤1000, optional",
+  "category": "software | ai_ml | saas | research | hardware | social_impact | consumer | other",
+  "tech_preferences": "≤300, optional"
+}
+```
+
+`"force_refresh": true` (default `false`) ignores saved search results and model answers; the
+new ones are still saved.
+
+Validation errors return `422` with FastAPI's `detail[]`.
+
+## `AnalysisOut`
+
+`id, idea_id, title, category, status (queued|running|completed|failed), stage, mode
+(live|evidence_only), bookmarked, created_at, completed_at, headline, idea, progress[]
+{stage, status, message, at}, error, report`.
+
+Progress stages in order: `understand, search, verify, interpret, assess, synthesise, validate`.
+
+## `Report` (abridged)
+
+```text
+mode, methodology (missing or different from today's = an older report, marked as such), is_demo, llm_used, generated_at, idea, profile (IdeaProfile incl. search_queries)
+executive_summary: Claim[]           problem_audience: Claim[]
+competitors: Competitor[]            comparison: { features[], rows[{competitor, source_id, cells}], method }
+open_source: Repo[]                  research: Paper[]
+novelty: { statement: Claim, closest_source_ids[] }
+feasibility: { complexity, factors[], external_apis[], data_dependencies[], bottlenecks[], security[], effort_estimate: Claim, building_blocks[] }
+stack[], gaps: Claim[], differentiation: [{ title, rationale: Claim }], mvp, roadmap[], risks[], final_assessment: Claim[]
+scores: [{ key, name, value|null, band, criteria[], method, inputs, explanation, source_ids[], confidence, disclaimer }]
+sources: Source[]                    limitations: { retrieved_at, providers[], searches[], notes[] }
+validation: [{ severity, message, claim }]
+generation?: { prompt_version, calls[{task, provider, model, outcome, reason, *_tokens, latency_ms}], *_tokens, cache_hits }   technical metadata, null on older reports
+```
+
+`Claim = { text, label: VERIFIED|INFERRED|UNVERIFIED|NOT_FOUND, source_ids: ["S1"], note? }`
+
+`Source = { id, type: web|github|paper, provider, title, url, retrieved_at, query, metadata,
+verification: verified|reachable|unreachable|unchecked|failed, verification_note, excerpt, relevance }`
+
+The complete typed contract is `backend/app/schemas.py` (Python) and
+`frontend/src/lib/types.ts` (TypeScript).

@@ -1,0 +1,1129 @@
+{
+  "version": 1,
+  "methodology": "2026-12-11.3",
+  "is_demo": true,
+  "mode": "demo",
+  "generated_at": "2026-12-11T16:27:34.501621Z",
+  "llm_used": true,
+  "idea": {
+    "title": "Petal Clinic",
+    "description": "A mobile app that diagnoses houseplant problems from a photo of a leaf and gives a step-by-step care plan, with a plant care journal that tracks recovery over time.",
+    "problem": "New plant owners can't tell overwatering from pests or disease, and generic advice online contradicts itself.",
+    "audience": "first-time houseplant owners in small city apartments",
+    "solution": "Photo diagnosis of leaf symptoms, a care plan with reminders, and a recovery journal with before-and-after photos.",
+    "category": "ai_ml",
+    "tech_preferences": "React Native, Python"
+  },
+  "executive_summary": [
+    {
+      "text": "LeafLens already diagnoses houseplant disease from a photo of a leaf, so photo diagnosis alone is not new.",
+      "label": "INFERRED",
+      "source_ids": [
+        "S1"
+      ],
+      "note": null
+    },
+    {
+      "text": "Greenhouse Notes is a plant care journal for houseplant owners with watering reminders.",
+      "label": "VERIFIED",
+      "source_ids": [
+        "S2"
+      ],
+      "note": null
+    },
+    {
+      "text": "Petal Clinic's clearest angle is joining the diagnosis to a journal that shows whether the plant recovered.",
+      "label": "INFERRED",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "note": null
+    },
+    {
+      "text": "How many apartment plant owners would pay for this is not answered by the sources.",
+      "label": "UNVERIFIED",
+      "source_ids": [],
+      "note": null
+    }
+  ],
+  "profile": {
+    "core_problem": "New plant owners can't tell overwatering from pests or disease, and generic advice contradicts itself.",
+    "proposed_solution": "Photo diagnosis of leaf symptoms, a care plan with reminders, and a recovery journal.",
+    "target_audience": "first-time houseplant owners in small city apartments",
+    "main_functionality": "Diagnoses a houseplant from a leaf photo and tracks its recovery.",
+    "key_features": [
+      "photo leaf diagnosis",
+      "step-by-step care plan",
+      "care reminders",
+      "recovery journal",
+      "before-and-after photos"
+    ],
+    "technical_requirements": [
+      "leaf image classification",
+      "photo storage",
+      "push notifications"
+    ],
+    "keywords": [
+      "houseplant",
+      "leaf disease",
+      "plant care"
+    ],
+    "alternative_terms": [
+      "plant doctor app"
+    ],
+    "competing_categories": [
+      "plant care apps"
+    ],
+    "search_queries": {
+      "web": [
+        "Petal Clinic",
+        "houseplant diagnosis app",
+        "plant care reminder app",
+        "plant doctor app",
+        "plant care app alternatives",
+        "care plant photo machine learning"
+      ],
+      "github": [
+        "plant disease classification",
+        "plant care journal"
+      ],
+      "academic": [
+        "houseplant leaf disease photo diagnosis",
+        "plant care journal novice owners",
+        "leaf image classification",
+        "care plant photo"
+      ]
+    },
+    "generated_by": "llm",
+    "idea_type": "software"
+  },
+  "problem_audience": [
+    {
+      "text": "First-time houseplant owners struggle to tell overwatering from pests using photos alone.",
+      "label": "VERIFIED",
+      "source_ids": [
+        "S9"
+      ],
+      "note": null
+    },
+    {
+      "text": "City apartment owners may be hardest to serve, because home lighting makes photos less reliable.",
+      "label": "INFERRED",
+      "source_ids": [
+        "S9"
+      ],
+      "note": null
+    }
+  ],
+  "competitors": [
+    {
+      "name": "LeafLens",
+      "url": "https://leaflens.example/",
+      "source_ids": [
+        "S1"
+      ],
+      "description": {
+        "text": "LeafLens is a mobile app that diagnoses houseplant disease from a photo of a leaf and suggests treatments.",
+        "label": "VERIFIED",
+        "source_ids": [
+          "S1"
+        ],
+        "note": null
+      },
+      "kind": "direct",
+      "features_matched": [
+        "photo leaf diagnosis"
+      ],
+      "relevance": 0.417,
+      "label": "VERIFIED"
+    },
+    {
+      "name": "Greenhouse Notes",
+      "url": "https://greenhousenotes.example/",
+      "source_ids": [
+        "S2"
+      ],
+      "description": {
+        "text": "Greenhouse Notes is a plant care journal for houseplant owners with watering reminders and photo timelines.",
+        "label": "VERIFIED",
+        "source_ids": [
+          "S2"
+        ],
+        "note": null
+      },
+      "kind": "indirect",
+      "features_matched": [
+        "recovery journal"
+      ],
+      "relevance": 0.5,
+      "label": "VERIFIED"
+    },
+    {
+      "name": "The Potting Shed Helpline",
+      "url": "https://pottingshed.example/helpline",
+      "source_ids": [
+        "S4"
+      ],
+      "description": {
+        "text": "The Potting Shed Helpline is a subscription service where horticulturists answer houseplant care questions by chat.",
+        "label": "VERIFIED",
+        "source_ids": [
+          "S4"
+        ],
+        "note": null
+      },
+      "kind": "alternative",
+      "features_matched": [],
+      "relevance": 0.417,
+      "label": "VERIFIED"
+    },
+    {
+      "name": "SproutCheck",
+      "url": "https://sproutcheck.example/",
+      "source_ids": [
+        "S3"
+      ],
+      "description": {
+        "text": "SproutCheck identifies plants from a photo for gardeners and houseplant owners.",
+        "label": "VERIFIED",
+        "source_ids": [
+          "S3"
+        ],
+        "note": null
+      },
+      "kind": "alternative",
+      "features_matched": [],
+      "relevance": 0.25,
+      "label": "VERIFIED"
+    }
+  ],
+  "comparison": {
+    "features": [
+      "photo leaf diagnosis",
+      "step-by-step care plan",
+      "care reminders",
+      "recovery journal",
+      "before-and-after photos"
+    ],
+    "rows": [
+      {
+        "competitor": "LeafLens",
+        "source_id": "S1",
+        "cells": {
+          "photo leaf diagnosis": "mentioned",
+          "step-by-step care plan": "not_found",
+          "care reminders": "not_found",
+          "recovery journal": "not_found",
+          "before-and-after photos": "not_found"
+        }
+      },
+      {
+        "competitor": "Greenhouse Notes",
+        "source_id": "S2",
+        "cells": {
+          "photo leaf diagnosis": "not_found",
+          "step-by-step care plan": "not_found",
+          "care reminders": "mentioned",
+          "recovery journal": "mentioned",
+          "before-and-after photos": "not_found"
+        }
+      },
+      {
+        "competitor": "The Potting Shed Helpline",
+        "source_id": "S4",
+        "cells": {
+          "photo leaf diagnosis": "mentioned",
+          "step-by-step care plan": "not_found",
+          "care reminders": "not_found",
+          "recovery journal": "not_found",
+          "before-and-after photos": "not_found"
+        }
+      },
+      {
+        "competitor": "SproutCheck",
+        "source_id": "S3",
+        "cells": {
+          "photo leaf diagnosis": "not_found",
+          "step-by-step care plan": "not_found",
+          "care reminders": "not_found",
+          "recovery journal": "not_found",
+          "before-and-after photos": "not_found"
+        }
+      }
+    ],
+    "method": "A cell reads 'mentioned' only when the terms of that feature appear in the text retrieved for that competitor. 'Not found' means the retrieved text did not mention it, not that the product lacks it."
+  },
+  "open_source": [
+    {
+      "full_name": "demo-garden/plant-care-journal",
+      "owner": "demo-garden",
+      "name": "plant-care-journal",
+      "description": "Open-source houseplant care journal with watering reminders and photo log.",
+      "url": "https://example.com/demo/repos/plant-care-journal",
+      "stars": 312,
+      "language": "TypeScript",
+      "updated_at": "2026-08-14T00:00:00Z",
+      "source_id": "S7",
+      "relevance": 0.5,
+      "label": "VERIFIED"
+    },
+    {
+      "full_name": "demo-garden/leaf-disease-classifier",
+      "owner": "demo-garden",
+      "name": "leaf-disease-classifier",
+      "description": "Leaf disease classification from photos with a small convolutional model, trained on plant leaf images.",
+      "url": "https://example.com/demo/repos/leaf-disease-classifier",
+      "stars": 1840,
+      "language": "Python",
+      "updated_at": "2026-10-02T00:00:00Z",
+      "source_id": "S6",
+      "relevance": 0.333,
+      "label": "VERIFIED"
+    },
+    {
+      "full_name": "fern-lab/plant-symptom-dataset",
+      "owner": "fern-lab",
+      "name": "plant-symptom-dataset",
+      "description": "Labelled dataset of houseplant leaf symptom photos: overwatering, pests, fungal disease.",
+      "url": "https://example.com/demo/repos/plant-symptom-dataset",
+      "stars": 96,
+      "language": null,
+      "updated_at": "2025-12-01T00:00:00Z",
+      "source_id": "S8",
+      "relevance": 0.417,
+      "label": "VERIFIED"
+    }
+  ],
+  "research": [
+    {
+      "title": "Diagnosing houseplant leaf disease from smartphone photos",
+      "authors": [
+        "A. Demo",
+        "B. Example"
+      ],
+      "year": 2024,
+      "abstract": "We evaluate photo-based diagnosis of houseplant leaf disease and pests from smartphone images taken by owners, and find accuracy drops sharply under home lighting. First-time houseplant owners struggle to tell overwatering from pests using photos alone.",
+      "doi": "10.5555/demo.0001",
+      "url": "https://doi.org/10.5555/demo.0001",
+      "citation_count": 41,
+      "venue": "Demo Journal of Plant Informatics",
+      "source_id": "S9",
+      "relationship": "direct",
+      "relevance": 0.5,
+      "cross_verified": true,
+      "explanation": {
+        "text": "Tests the same method on photos taken by owners, and reports how lighting affects accuracy.",
+        "label": "INFERRED",
+        "source_ids": [
+          "S9"
+        ],
+        "note": null
+      }
+    },
+    {
+      "title": "Care journals and novice gardener persistence",
+      "authors": [
+        "C. Sample"
+      ],
+      "year": 2023,
+      "abstract": "A study of how keeping a plant care journal with photos affects whether novice owners keep their plants alive.",
+      "doi": "10.5555/demo.0002",
+      "url": "https://doi.org/10.5555/demo.0002",
+      "citation_count": 12,
+      "venue": "Proceedings of the Demo HCI Conference",
+      "source_id": "S10",
+      "relationship": "background",
+      "relevance": 0.5,
+      "cross_verified": false,
+      "explanation": {
+        "text": "Looks at whether keeping a photo journal helps new owners.",
+        "label": "INFERRED",
+        "source_ids": [
+          "S10"
+        ],
+        "note": null
+      }
+    }
+  ],
+  "novelty": {
+    "statement": {
+      "text": "Both halves of the idea exist in separate products; the combination may be what sets it apart.",
+      "label": "INFERRED",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "note": null
+    },
+    "closest_source_ids": [
+      "S1",
+      "S2",
+      "S4"
+    ]
+  },
+  "feasibility": {
+    "complexity": "moderate",
+    "factors": [
+      {
+        "name": "Diagnosis accuracy",
+        "level": "high",
+        "note": "Overwatering, pests and disease can look alike, and home lighting hurts photo quality."
+      },
+      {
+        "name": "Training photos",
+        "level": "moderate",
+        "note": "An open labelled dataset exists, but its coverage needs checking."
+      },
+      {
+        "name": "Journal and reminders",
+        "level": "low",
+        "note": "Standard app features with open-source examples."
+      }
+    ],
+    "external_apis": [
+      "Push notification service"
+    ],
+    "data_dependencies": [
+      "Labelled leaf photos"
+    ],
+    "bottlenecks": [
+      "Diagnosis accuracy on home photos"
+    ],
+    "security": [
+      "Photos can show the inside of a home: strip location data and let owners delete them"
+    ],
+    "effort_estimate": {
+      "text": "A small team could build a first version in about three months, most of it on diagnosis.",
+      "label": "INFERRED",
+      "source_ids": [],
+      "note": null
+    },
+    "building_blocks": [
+      "S7",
+      "S6",
+      "S8"
+    ]
+  },
+  "stack": [
+    {
+      "layer": "App",
+      "choice": "React Native",
+      "reason": "Your stated preference; one codebase for both phones"
+    },
+    {
+      "layer": "Diagnosis",
+      "choice": "Python image model",
+      "reason": "Your stated preference, with open-source starting points"
+    }
+  ],
+  "gaps": [
+    {
+      "text": "Documented need: \"First-time houseplant owners struggle to tell overwatering from pests using photos alone\"",
+      "label": "VERIFIED",
+      "source_ids": [
+        "S9"
+      ],
+      "note": "From an independent source. What this suggests (interpretation): Asking about watering habits as well as taking a photo could make the diagnosis more useful."
+    },
+    {
+      "text": "Potential opportunity: a company's own page says \"Most plant apps lack a follow-up after the first diagnosis of a sick houseplant\"",
+      "label": "INFERRED",
+      "source_ids": [
+        "S4"
+      ],
+      "note": "Not counted as evidence of demand, because the source may be selling the answer. What it suggests: The recovery journal could be the follow-up."
+    },
+    {
+      "text": "Potential opportunity: Joining a diagnosis to a record of recovery could help owners see what worked.",
+      "label": "INFERRED",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "note": null
+    },
+    {
+      "text": "Unverified hypothesis: Apartment owners would pay for a care plan. How to test: Offer a paid plan to the first fifty users.",
+      "label": "UNVERIFIED",
+      "source_ids": [],
+      "note": null
+    }
+  ],
+  "differentiation": [
+    {
+      "title": "Follow the plant until it recovers",
+      "rationale": {
+        "text": "Potential opportunity: The journal can show whether the advice worked, which a one-off diagnosis cannot.",
+        "label": "INFERRED",
+        "source_ids": [
+          "S1",
+          "S2"
+        ],
+        "note": null
+      }
+    },
+    {
+      "title": "Ask before answering",
+      "rationale": {
+        "text": "Potential opportunity: Questions about watering and light could separate problems that look alike in a photo.",
+        "label": "INFERRED",
+        "source_ids": [
+          "S9"
+        ],
+        "note": null
+      }
+    }
+  ],
+  "mvp": {
+    "summary": "Photo diagnosis for ten common houseplants, a short care plan, and a recovery journal.",
+    "features": [
+      "Leaf photo diagnosis for ten houseplants",
+      "Step-by-step care plan",
+      "Care reminders",
+      "Before-and-after photo journal"
+    ],
+    "out_of_scope": [
+      "Garden and crop plants",
+      "Plant shop"
+    ],
+    "architecture": [
+      "React Native app",
+      "Python diagnosis service",
+      "Photo storage"
+    ]
+  },
+  "roadmap": [
+    {
+      "phase": "Test the diagnosis",
+      "duration": "3 weeks",
+      "items": [
+        "Try the open model on 200 home photos",
+        "Interview ten new plant owners"
+      ]
+    },
+    {
+      "phase": "Build the first version",
+      "duration": "6 weeks",
+      "items": [
+        "Photo diagnosis and care plan",
+        "Journal and reminders"
+      ]
+    },
+    {
+      "phase": "Beta",
+      "duration": "4 weeks",
+      "items": [
+        "Fifty apartment plant owners",
+        "Measure how many plants recover"
+      ]
+    }
+  ],
+  "risks": [
+    {
+      "risk": "A wrong diagnosis kills a plant and loses trust",
+      "severity": "high",
+      "mitigation": "Show how sure the app is and offer the next most likely cause",
+      "label": "INFERRED"
+    },
+    {
+      "risk": "LeafLens adds a journal",
+      "severity": "moderate",
+      "mitigation": "Build a history people don't want to lose",
+      "label": "UNVERIFIED"
+    }
+  ],
+  "final_assessment": [
+    {
+      "text": "Worth testing: start with whether home photos are good enough to diagnose from.",
+      "label": "INFERRED",
+      "source_ids": [
+        "S9"
+      ],
+      "note": null
+    },
+    {
+      "text": "Do not compete on diagnosis alone, because LeafLens already does that.",
+      "label": "INFERRED",
+      "source_ids": [
+        "S1"
+      ],
+      "note": null
+    }
+  ],
+  "scores": [
+    {
+      "key": "similarity",
+      "name": "Similarity to existing solutions",
+      "value": 50,
+      "band": "moderate",
+      "criteria": [
+        "Direct competitors: same job, same audience",
+        "Your key features shown in their own text"
+      ],
+      "method": "10 = only adjacent products, 30 = indirect competitors, 50 = one or two direct competitors, 70 = three or more, or one that shows at least half of your key features, 90 = three that each show at least half. Confidence = 0.25 × source quality + 0.20 × independence + 0.20 × relevance + 0.15 × consistency + 0.20 × search coverage. High from 0.75, medium from 0.5; at most medium with fewer than three independent sources, low with one.",
+      "inputs": {
+        "direct": 1,
+        "indirect": 1,
+        "direct_showing_half_the_features": 0,
+        "features_compared": 5,
+        "confidence_parts": {
+          "quality": 0.4,
+          "independence": 0.25,
+          "relevance": 0.69,
+          "consistency": 0.5,
+          "coverage": 1.0
+        }
+      },
+      "explanation": "1 direct and 1 indirect competitors were found; 0 of the direct ones show at least half of your key features.",
+      "source_ids": [
+        "S1"
+      ],
+      "confidence": "low",
+      "disclaimer": "A rough five-level judgement (10, 30, 50, 70 or 90) from written rules. It has not been statistically validated. Not a probability or a prediction of success."
+    },
+    {
+      "key": "differentiation",
+      "name": "Differentiation potential",
+      "value": 50,
+      "band": "moderate",
+      "criteria": [
+        "How close the competitors found are",
+        "Needs or limitations quoted from sources"
+      ],
+      "method": "10 = three or more close direct competitors, 30 = any direct competitor, 50 = indirect competitors only; one level higher if a source states an unmet need. Never above 70. Features we did not see are not counted as missing. Confidence = 0.25 × source quality + 0.20 × independence + 0.20 × relevance + 0.15 × consistency + 0.20 × search coverage. High from 0.75, medium from 0.5; at most medium with fewer than three independent sources, low with one.",
+      "inputs": {
+        "direct": 1,
+        "close_direct": 0,
+        "stated_needs": 1,
+        "confidence_parts": {
+          "quality": 0.7,
+          "independence": 0.5,
+          "relevance": 0.76,
+          "consistency": 0.5,
+          "coverage": 1.0
+        }
+      },
+      "explanation": "0 of 1 direct competitors show at least half of your key features, and 1 unmet need is stated in the sources.",
+      "source_ids": [
+        "S1",
+        "S9"
+      ],
+      "confidence": "medium",
+      "disclaimer": "A rough five-level judgement (10, 30, 50, 70 or 90) from written rules. It has not been statistically validated. Not a probability or a prediction of success."
+    },
+    {
+      "key": "feasibility",
+      "name": "Technical feasibility",
+      "value": 50,
+      "band": "moderate",
+      "criteria": [
+        "High and moderate difficulties for this kind of idea",
+        "Open-source projects that already do it"
+      ],
+      "method": "Counts the difficulties listed under feasibility: 10 = four or more high, 30 = two or three high, 50 = one high or three moderate, 70 = fewer, 90 = software with at most one moderate difficulty and two or more similar open-source projects. Confidence is medium at most, because difficulties are judged from your description.",
+      "inputs": {
+        "high": 1,
+        "moderate": 1,
+        "similar_projects": 1,
+        "triggered_by": {
+          "Custom model training": "from a photo",
+          "Native mobile app": "mobile"
+        },
+        "idea_type": "software",
+        "confidence_parts": {
+          "quality": 0.8,
+          "independence": 0.25,
+          "relevance": 0.83,
+          "consistency": 0.33,
+          "coverage": 0.0
+        }
+      },
+      "explanation": "1 high and 1 moderate difficulties were identified. 1 open-source projects already do something similar.",
+      "source_ids": [
+        "S7"
+      ],
+      "confidence": "medium",
+      "disclaimer": "A rough five-level judgement (10, 30, 50, 70 or 90) from written rules. It has not been statistically validated. Not a probability or a prediction of success."
+    },
+    {
+      "key": "research",
+      "name": "Research relevance",
+      "value": 50,
+      "band": "moderate",
+      "criteria": [
+        "Papers on the same question or method",
+        "Background papers"
+      ],
+      "method": "10 = one or two background papers, 30 = three or more, 50 = one or two papers on the same question, 70 = three or four, 90 = five or more. Confidence = 0.25 × source quality + 0.20 × independence + 0.20 × relevance + 0.15 × consistency + 0.20 × search coverage. High from 0.75, medium from 0.5; at most medium with fewer than three independent sources, low with one.",
+      "inputs": {
+        "direct_papers": 1,
+        "background_papers": 1,
+        "confidence_parts": {
+          "quality": 0.95,
+          "independence": 0.5,
+          "relevance": 0.83,
+          "consistency": 0.5,
+          "coverage": 1.0
+        }
+      },
+      "explanation": "1 papers on the same question or method and 1 background papers were kept. High means there is literature to build on.",
+      "source_ids": [
+        "S9",
+        "S10"
+      ],
+      "confidence": "medium",
+      "disclaimer": "A rough five-level judgement (10, 30, 50, 70 or 90) from written rules. It has not been statistically validated. Not a probability or a prediction of success."
+    },
+    {
+      "key": "opportunity",
+      "name": "Opportunity assessment",
+      "value": 50,
+      "band": "moderate",
+      "criteria": [
+        "A need or limitation quoted from a source",
+        "Differentiation",
+        "Feasibility"
+      ],
+      "method": "The differentiation level, but at most 30 if feasibility is below 50. Scored only when a retrieved source states an unmet need. Confidence = 0.25 × source quality + 0.20 × independence + 0.20 × relevance + 0.15 × consistency + 0.20 × search coverage. High from 0.75, medium from 0.5; at most medium with fewer than three independent sources, low with one.",
+      "inputs": {
+        "stated_needs": 1,
+        "differentiation": 50,
+        "feasibility": 50,
+        "confidence_parts": {
+          "quality": 0.7,
+          "independence": 0.5,
+          "relevance": 0.76,
+          "consistency": 1.0,
+          "coverage": 1.0
+        }
+      },
+      "explanation": "At least one source states an unmet need. This takes the differentiation level, reduced where the idea is hard to build. It does not forecast demand.",
+      "source_ids": [
+        "S9",
+        "S1"
+      ],
+      "confidence": "medium",
+      "disclaimer": "A rough five-level judgement (10, 30, 50, 70 or 90) from written rules. It has not been statistically validated. Not a probability or a prediction of success."
+    }
+  ],
+  "sources": [
+    {
+      "id": "S1",
+      "type": "web",
+      "provider": "tavily",
+      "title": "LeafLens - Houseplant disease diagnosis from a photo",
+      "url": "https://leaflens.example/",
+      "retrieved_at": "2026-12-11T16:27:34.480037Z",
+      "query": "Petal Clinic",
+      "metadata": {
+        "providers": [
+          "tavily"
+        ]
+      },
+      "verification": "unchecked",
+      "verification_note": "DEMO DATA: fictional source, not a real website, repository or paper.",
+      "excerpt": "LeafLens is a mobile app that diagnoses houseplant disease from a photo of a leaf and suggests treatments. It covers common pests and fungal problems for houseplant owners.",
+      "relevance": 0.417
+    },
+    {
+      "id": "S2",
+      "type": "web",
+      "provider": "tavily",
+      "title": "Greenhouse Notes | Plant care journal and reminders",
+      "url": "https://greenhousenotes.example/",
+      "retrieved_at": "2026-12-11T16:27:34.480156Z",
+      "query": "Petal Clinic",
+      "metadata": {
+        "providers": [
+          "tavily"
+        ]
+      },
+      "verification": "unchecked",
+      "verification_note": "DEMO DATA: fictional source, not a real website, repository or paper.",
+      "excerpt": "Greenhouse Notes is a plant care journal for houseplant owners with watering reminders, a care log and photo timelines to track plant growth over time.",
+      "relevance": 0.5
+    },
+    {
+      "id": "S3",
+      "type": "web",
+      "provider": "tavily",
+      "title": "SproutCheck: identify plants from a photo",
+      "url": "https://sproutcheck.example/",
+      "retrieved_at": "2026-12-11T16:27:34.480233Z",
+      "query": "Petal Clinic",
+      "metadata": {
+        "providers": [
+          "tavily"
+        ]
+      },
+      "verification": "unchecked",
+      "verification_note": "DEMO DATA: fictional source, not a real website, repository or paper.",
+      "excerpt": "SproutCheck identifies plants from a photo for gardeners and houseplant owners and offers a community forum where members discuss plant problems.",
+      "relevance": 0.25
+    },
+    {
+      "id": "S4",
+      "type": "web",
+      "provider": "tavily",
+      "title": "The Potting Shed Helpline - ask a horticulturist",
+      "url": "https://pottingshed.example/helpline",
+      "retrieved_at": "2026-12-11T16:27:34.480331Z",
+      "query": "Petal Clinic",
+      "metadata": {
+        "providers": [
+          "tavily"
+        ]
+      },
+      "verification": "unchecked",
+      "verification_note": "DEMO DATA: fictional source, not a real website, repository or paper.",
+      "excerpt": "The Potting Shed Helpline is a subscription service where horticulturists answer houseplant care questions by chat and review photos of sick plants. Most plant apps lack a follow-up after the first diagnosis of a sick houseplant.",
+      "relevance": 0.417
+    },
+    {
+      "id": "S5",
+      "type": "web",
+      "provider": "tavily",
+      "title": "10 best plant care apps (2026 review)",
+      "url": "https://blog.example.com/best-plant-apps",
+      "retrieved_at": "2026-12-11T16:27:34.480389Z",
+      "query": "Petal Clinic",
+      "metadata": {
+        "providers": [
+          "tavily"
+        ]
+      },
+      "verification": "unchecked",
+      "verification_note": "DEMO DATA: fictional source, not a real website, repository or paper.",
+      "excerpt": "A roundup of plant care apps, photo diagnosis tools and watering reminder apps for houseplant owners.",
+      "relevance": 0.5
+    },
+    {
+      "id": "S6",
+      "type": "github",
+      "provider": "github",
+      "title": "demo-garden/leaf-disease-classifier",
+      "url": "https://example.com/demo/repos/leaf-disease-classifier",
+      "retrieved_at": "2026-12-11T16:27:34.481803Z",
+      "query": "plant disease classification",
+      "metadata": {
+        "full_name": "demo-garden/leaf-disease-classifier",
+        "owner": "demo-garden",
+        "name": "leaf-disease-classifier",
+        "description": "Leaf disease classification from photos with a small convolutional model, trained on plant leaf images.",
+        "stars": 1840,
+        "language": "Python",
+        "updated_at": "2026-10-02T00:00:00Z",
+        "topics": [
+          "plant",
+          "disease",
+          "photo"
+        ],
+        "word_match": true,
+        "providers": [
+          "github"
+        ],
+        "functions_covered": 5,
+        "overlap": [
+          "photo leaf diagnosis"
+        ]
+      },
+      "verification": "verified",
+      "verification_note": "DEMO DATA: fictional source, not a real website, repository or paper.",
+      "excerpt": "Leaf disease classification from photos with a small convolutional model, trained on plant leaf images.",
+      "relevance": 0.333
+    },
+    {
+      "id": "S7",
+      "type": "github",
+      "provider": "github",
+      "title": "demo-garden/plant-care-journal",
+      "url": "https://example.com/demo/repos/plant-care-journal",
+      "retrieved_at": "2026-12-11T16:27:34.482041Z",
+      "query": "plant disease classification",
+      "metadata": {
+        "full_name": "demo-garden/plant-care-journal",
+        "owner": "demo-garden",
+        "name": "plant-care-journal",
+        "description": "Open-source houseplant care journal with watering reminders and photo log.",
+        "stars": 312,
+        "language": "TypeScript",
+        "updated_at": "2026-08-14T00:00:00Z",
+        "topics": [
+          "houseplant",
+          "journal"
+        ],
+        "word_match": true,
+        "providers": [
+          "github"
+        ],
+        "functions_covered": 5,
+        "overlap": [
+          "recovery journal"
+        ]
+      },
+      "verification": "verified",
+      "verification_note": "DEMO DATA: fictional source, not a real website, repository or paper.",
+      "excerpt": "Open-source houseplant care journal with watering reminders and photo log.",
+      "relevance": 0.5
+    },
+    {
+      "id": "S8",
+      "type": "github",
+      "provider": "github",
+      "title": "fern-lab/plant-symptom-dataset",
+      "url": "https://example.com/demo/repos/plant-symptom-dataset",
+      "retrieved_at": "2026-12-11T16:27:34.482280Z",
+      "query": "plant disease classification",
+      "metadata": {
+        "full_name": "fern-lab/plant-symptom-dataset",
+        "owner": "fern-lab",
+        "name": "plant-symptom-dataset",
+        "description": "Labelled dataset of houseplant leaf symptom photos: overwatering, pests, fungal disease.",
+        "stars": 96,
+        "language": null,
+        "updated_at": "2025-12-01T00:00:00Z",
+        "topics": [
+          "dataset",
+          "plant"
+        ],
+        "word_match": true,
+        "providers": [
+          "github"
+        ],
+        "functions_covered": 3,
+        "overlap": [
+          "photo leaf diagnosis"
+        ]
+      },
+      "verification": "verified",
+      "verification_note": "DEMO DATA: fictional source, not a real website, repository or paper.",
+      "excerpt": "Labelled dataset of houseplant leaf symptom photos: overwatering, pests, fungal disease.",
+      "relevance": 0.417
+    },
+    {
+      "id": "S9",
+      "type": "paper",
+      "provider": "openalex",
+      "title": "Diagnosing houseplant leaf disease from smartphone photos",
+      "url": "https://doi.org/10.5555/demo.0001",
+      "retrieved_at": "2026-12-11T16:27:34.483899Z",
+      "query": "houseplant leaf disease photo diagnosis",
+      "metadata": {
+        "doi": "10.5555/demo.0001",
+        "year": 2024,
+        "authors": [
+          "A. Demo",
+          "B. Example"
+        ],
+        "citation_count": 41,
+        "venue": "Demo Journal of Plant Informatics",
+        "abstract": "We evaluate photo-based diagnosis of houseplant leaf disease and pests from smartphone images taken by owners, and find accuracy drops sharply under home lighting. First-time houseplant owners struggle to tell overwatering from pests using photos alone.",
+        "providers": [
+          "openalex",
+          "semantic_scholar"
+        ],
+        "cross_verified": true
+      },
+      "verification": "verified",
+      "verification_note": "DEMO DATA: fictional source, not a real website, repository or paper.",
+      "excerpt": "We evaluate photo-based diagnosis of houseplant leaf disease and pests from smartphone images taken by owners, and find accuracy drops sharply under home lighting. First-time houseplant owners struggle to tell overwatering from pests using photos alone.",
+      "relevance": 0.5
+    },
+    {
+      "id": "S10",
+      "type": "paper",
+      "provider": "openalex",
+      "title": "Care journals and novice gardener persistence",
+      "url": "https://doi.org/10.5555/demo.0002",
+      "retrieved_at": "2026-12-11T16:27:34.484080Z",
+      "query": "houseplant leaf disease photo diagnosis",
+      "metadata": {
+        "doi": "10.5555/demo.0002",
+        "year": 2023,
+        "authors": [
+          "C. Sample"
+        ],
+        "citation_count": 12,
+        "venue": "Proceedings of the Demo HCI Conference",
+        "abstract": "A study of how keeping a plant care journal with photos affects whether novice owners keep their plants alive.",
+        "providers": [
+          "openalex"
+        ]
+      },
+      "verification": "verified",
+      "verification_note": "DEMO DATA: fictional source, not a real website, repository or paper.",
+      "excerpt": "A study of how keeping a plant care journal with photos affects whether novice owners keep their plants alive.",
+      "relevance": 0.5
+    }
+  ],
+  "limitations": {
+    "retrieved_at": "2026-12-11T16:27:34.478249Z",
+    "providers": [
+      {
+        "provider": "tavily",
+        "label": "Web search (Tavily)",
+        "available": true,
+        "reason": null,
+        "queries_ok": 4,
+        "queries_failed": 0,
+        "results": 20,
+        "retrieved": 20,
+        "last_error": null
+      },
+      {
+        "provider": "github",
+        "label": "GitHub repositories",
+        "available": true,
+        "reason": null,
+        "queries_ok": 2,
+        "queries_failed": 0,
+        "results": 3,
+        "retrieved": 8,
+        "last_error": null
+      },
+      {
+        "provider": "openalex",
+        "label": "OpenAlex (academic works)",
+        "available": true,
+        "reason": null,
+        "queries_ok": 3,
+        "queries_failed": 0,
+        "results": 6,
+        "retrieved": 6,
+        "last_error": null
+      },
+      {
+        "provider": "semantic_scholar",
+        "label": "Semantic Scholar",
+        "available": true,
+        "reason": null,
+        "queries_ok": 3,
+        "queries_failed": 0,
+        "results": 3,
+        "retrieved": 3,
+        "last_error": null
+      }
+    ],
+    "searches": [
+      {
+        "provider": "tavily",
+        "query": "Petal Clinic",
+        "status": "ok",
+        "result_count": 5,
+        "error": null,
+        "duration_ms": 0,
+        "cached": false
+      },
+      {
+        "provider": "tavily",
+        "query": "houseplant diagnosis app",
+        "status": "ok",
+        "result_count": 5,
+        "error": null,
+        "duration_ms": 0,
+        "cached": false
+      },
+      {
+        "provider": "tavily",
+        "query": "plant care reminder app",
+        "status": "ok",
+        "result_count": 5,
+        "error": null,
+        "duration_ms": 0,
+        "cached": false
+      },
+      {
+        "provider": "tavily",
+        "query": "plant doctor app",
+        "status": "ok",
+        "result_count": 5,
+        "error": null,
+        "duration_ms": 0,
+        "cached": false
+      },
+      {
+        "provider": "github",
+        "query": "plant disease classification",
+        "status": "ok",
+        "result_count": 4,
+        "error": null,
+        "duration_ms": 0,
+        "cached": false
+      },
+      {
+        "provider": "github",
+        "query": "plant care journal",
+        "status": "ok",
+        "result_count": 4,
+        "error": null,
+        "duration_ms": 0,
+        "cached": false
+      },
+      {
+        "provider": "openalex",
+        "query": "houseplant leaf disease photo diagnosis",
+        "status": "ok",
+        "result_count": 2,
+        "error": null,
+        "duration_ms": 0,
+        "cached": false
+      },
+      {
+        "provider": "openalex",
+        "query": "plant care journal novice owners",
+        "status": "ok",
+        "result_count": 2,
+        "error": null,
+        "duration_ms": 0,
+        "cached": false
+      },
+      {
+        "provider": "openalex",
+        "query": "leaf image classification",
+        "status": "ok",
+        "result_count": 2,
+        "error": null,
+        "duration_ms": 0,
+        "cached": false
+      },
+      {
+        "provider": "semantic_scholar",
+        "query": "houseplant leaf disease photo diagnosis",
+        "status": "ok",
+        "result_count": 1,
+        "error": null,
+        "duration_ms": 0,
+        "cached": false
+      },
+      {
+        "provider": "semantic_scholar",
+        "query": "plant care journal novice owners",
+        "status": "ok",
+        "result_count": 1,
+        "error": null,
+        "duration_ms": 0,
+        "cached": false
+      },
+      {
+        "provider": "semantic_scholar",
+        "query": "leaf image classification",
+        "status": "ok",
+        "result_count": 1,
+        "error": null,
+        "duration_ms": 0,
+        "cached": false
+      }
+    ],
+    "notes": [
+      "DEMO DATA: this report was generated from fictional sources to show the format. None of the products, repositories or papers are real.",
+      "1 GitHub repositories were left out because they do not perform a function your idea needs.",
+      "Searches cover a limited number of queries per source and return the top results only; this is not an exhaustive search.",
+      "Scores are rough judgements from written rules, not validated measurements.",
+      "App stores, patents, paywalled databases and private products were not searched.",
+      "'Not found' means nothing relevant appeared in the sources searched, not that it does not exist."
+    ]
+  },
+  "validation": [],
+  "generation": null
+}

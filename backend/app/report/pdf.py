@@ -1,0 +1,272 @@
+"""Branded PDF export with ReportLab (pure Python, no system libraries needed)."""
+
+from __future__ import annotations
+
+import io
+from html import escape
+from pathlib import Path
+
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_LEFT
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.lib.units import mm
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.platypus import (
+    KeepTogether,
+    PageBreak,
+    Paragraph,
+    SimpleDocTemplate,
+    Spacer,
+    Table,
+    TableStyle,
+)
+
+from ..schemas import Claim, Report
+from .notices import is_outdated
+
+FONT_DIR = Path(__file__).resolve().parent.parent / "assets" / "fonts"
+
+IVORY = colors.HexColor("#FBF7EE")
+CHALK = colors.HexColor("#D7D0B5")
+SAND = colors.HexColor("#D4BDA7")
+OXBLOOD = colors.HexColor("#651F18")
+CLAY = colors.HexColor("#AA5C56")
+SAGE = colors.HexColor("#928238")
+MOSS = colors.HexColor("#4F4824")
+OLIVE = colors.HexColor("#6A6D51")
+PLUM = colors.HexColor("#653B42")
+POWDER = colors.HexColor("#D5A18A")
+
+LABEL_COLOURS = {"VERIFIED": OLIVE, "INFERRED": SAGE, "UNVERIFIED": CLAY, "NOT_FOUND": PLUM}
+
+_fonts_ready = False
+
+
+def _fonts() -> tuple[str, str, str, str, str]:
+    global _fonts_ready
+    try:
+        if not _fonts_ready:
+            pdfmetrics.registerFont(TTFont("Cormorant", str(FONT_DIR / "CormorantGaramond-SemiBold.ttf")))
+            pdfmetrics.registerFont(TTFont("Cormorant-Italic", str(FONT_DIR / "CormorantGaramond-Italic.ttf")))
+            pdfmetrics.registerFont(TTFont("DMSans", str(FONT_DIR / "DMSans-Regular.ttf")))
+            pdfmetrics.registerFont(TTFont("DMSans-Bold", str(FONT_DIR / "DMSans-Bold.ttf")))
+            pdfmetrics.registerFont(TTFont("Caveat", str(FONT_DIR / "Caveat-Regular.ttf")))
+            pdfmetrics.registerFontFamily("DMSans", normal="DMSans", bold="DMSans-Bold", italic="DMSans", boldItalic="DMSans-Bold")
+            _fonts_ready = True
+        return "Cormorant", "Cormorant-Italic", "DMSans", "DMSans-Bold", "Caveat"
+    except Exception:  # fonts missing: fall back to built-ins
+        return "Times-Bold", "Times-Italic", "Helvetica", "Helvetica-Bold", "Times-Italic"
+
+
+def render_pdf(report: Report) -> bytes:
+    serif, serif_i, sans, sans_b, hand = _fonts()
+    st = {
+        "title": ParagraphStyle("title", fontName=serif, fontSize=30, leading=34, textColor=OXBLOOD),
+        "tag": ParagraphStyle("tag", fontName=serif_i, fontSize=13, leading=16, textColor=CLAY),
+        "h2": ParagraphStyle("h2", fontName=serif, fontSize=18, leading=22, textColor=OXBLOOD, spaceBefore=14, spaceAfter=6),
+        "h3": ParagraphStyle("h3", fontName=sans_b, fontSize=10, leading=13, textColor=MOSS, spaceBefore=6, spaceAfter=2),
+        "body": ParagraphStyle("body", fontName=sans, fontSize=9.5, leading=13.5, textColor=MOSS, alignment=TA_LEFT),
+        "small": ParagraphStyle("small", fontName=sans, fontSize=8, leading=11, textColor=OLIVE),
+        "cell": ParagraphStyle("cell", fontName=sans, fontSize=8, leading=10.5, textColor=MOSS),
+        "hand": ParagraphStyle("hand", fontName=hand, fontSize=14, leading=16, textColor=PLUM),
+        "demo": ParagraphStyle("demo", fontName=sans_b, fontSize=10, leading=13, textColor=colors.white, backColor=PLUM,
+                               borderPadding=(4, 6, 4, 6)),
+    }
+    src_ids = {s.id for s in report.sources}
+
+    def label(lbl: str) -> str:
+        c = LABEL_COLOURS.get(lbl, MOSS).hexval()[2:]
+        return f'<font name="{sans_b}" size="7" color="#{c}">[{lbl.replace("_", " ")}]</font>'
+
+    def claim(c: Claim) -> Paragraph:
+        cites = " ".join(f"[{s}]" for s in c.source_ids if s in src_ids)
+        note = f' <font color="#{OLIVE.hexval()[2:]}" size="7.5"><i>({escape(c.note)})</i></font>' if c.note else ""
+        return Paragraph(f"{label(c.label)} {escape(c.text)} <font color='#{CLAY.hexval()[2:]}'>{cites}</font>{note}", st["body"])
+
+    def table(rows: list[list], widths: list[float], header=True) -> Table:
+        data = [[Paragraph(str(x), st["cell"]) if not isinstance(x, Paragraph) else x for x in r] for r in rows]
+        t = Table(data, colWidths=widths, repeatRows=1 if header else 0)
+        style = [
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("LINEBELOW", (0, 0), (-1, -1), 0.3, SAND),
+            ("TOPPADDING", (0, 0), (-1, -1), 4),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ]
+        if header:
+            style += [("BACKGROUND", (0, 0), (-1, 0), CHALK)]
+        t.setStyle(TableStyle(style))
+        return t
+
+    W = A4[0] - 36 * mm
+    story: list = []
+    idea = report.idea
+
+    def section(n: int, title: str) -> None:
+        story.append(Paragraph(f"<font color='#{POWDER.hexval()[2:]}'>{n:02d}</font>&nbsp;&nbsp;{escape(title)}", st["h2"]))
+
+    # Cover ---------------------------------------------------------------------
+    story += [Spacer(1, 30 * mm), Paragraph("concept desk.", st["title"]),
+              Paragraph("A little desk for big ideas.", st["tag"]), Spacer(1, 14 * mm)]
+    if report.is_demo:
+        story += [Paragraph("DEMO DATA: every product, repository and paper in this report is fictional.", st["demo"]), Spacer(1, 6 * mm)]
+    if report.mode == "evidence_only":
+        story += [Paragraph("EVIDENCE ONLY: this is not a complete AI analysis. See the first line of the summary.", st["demo"]), Spacer(1, 6 * mm)]
+    if is_outdated(report):
+        story += [Paragraph("EARLIER METHOD: scores and evidence labels were worked out differently. Run it again to update it.", st["demo"]), Spacer(1, 6 * mm)]
+    story += [Paragraph("Research report", st["h3"]),
+              Paragraph(escape(idea.title), ParagraphStyle("it", parent=st["title"], fontSize=24, leading=28)),
+              Spacer(1, 4 * mm), Paragraph(escape(idea.description), st["body"]), Spacer(1, 8 * mm),
+              Paragraph(f"Generated {report.generated_at:%d %B %Y, %H:%M} UTC · mode: {report.mode.replace('_', ' ')} · "
+                        f"{len(report.sources)} sources", st["small"]),
+              Spacer(1, 4 * mm),
+              Paragraph("Evidence labels: VERIFIED = directly supported by retrieved sources; INFERRED = interpretation; "
+                        "UNVERIFIED = insufficient evidence; NOT FOUND = nothing relevant in the sources searched.", st["small"]),
+              PageBreak()]
+
+    p = report.profile
+    section(1, "Executive summary")
+    story += [claim(c) for c in report.executive_summary]
+    section(2, "Understanding your idea")
+    story.append(table([["Aspect", "Summary"], ["Core problem", escape(p.core_problem)], ["Proposed solution", escape(p.proposed_solution)],
+                        ["Main functionality", escape(p.main_functionality)], ["Key features", escape("; ".join(p.key_features))],
+                        ["Keywords", escape(", ".join(p.keywords))]], [35 * mm, W - 35 * mm]))
+    section(3, "Problem and target audience")
+    story += [claim(c) for c in report.problem_audience]
+
+    section(4, "Existing products and competitors")
+    if report.competitors:
+        story.append(table([["Product", "Type", "What the source says", "Source"]] +
+                           [[escape(c.name), c.kind, Paragraph(f"{label(c.description.label)} {escape(c.description.text)}", st["cell"]),
+                             f"[{c.source_ids[0]}]"] for c in report.competitors],
+                           [32 * mm, 20 * mm, W - 70 * mm, 18 * mm]))
+    else:
+        story.append(Paragraph(f"{label('NOT_FOUND')} No competitors were identified among the sources searched.", st["body"]))
+
+    section(5, "Competitor feature comparison")
+    cmp = report.comparison
+    if cmp.rows and cmp.features:
+        fw = (W - 34 * mm) / len(cmp.features)
+        story.append(table([["Product"] + [escape(f) for f in cmp.features]] +
+                           [[f"{escape(r.competitor)} [{r.source_id}]"] + ["mentioned" if r.cells.get(f) == "mentioned" else "not found" for f in cmp.features]
+                            for r in cmp.rows], [34 * mm] + [fw] * len(cmp.features)))
+        story.append(Paragraph(escape(cmp.method), st["small"]))
+    else:
+        story.append(Paragraph("No comparison possible: no competitors were retrieved.", st["body"]))
+
+    section(6, "Open-source alternatives")
+    if report.open_source:
+        story.append(table([["Repository", "Description", "Stars", "Language", "Updated", "Src"]] +
+                           [[escape(r.full_name), escape(r.description or "-"), str(r.stars if r.stars is not None else "-"), r.language or "-",
+                             (r.updated_at or "-")[:10], f"[{r.source_id}]"] for r in report.open_source],
+                           [40 * mm, W - 102 * mm, 14 * mm, 18 * mm, 18 * mm, 12 * mm]))
+    else:
+        story.append(Paragraph(f"{label('NOT_FOUND')} No relevant repositories were found in the searches run.", st["body"]))
+
+    section(7, "Relevant academic research")
+    if report.research:
+        for pa in report.research:
+            authors = ", ".join(pa.authors[:4]) + (" et al." if len(pa.authors) > 4 else "")
+            story.append(KeepTogether([
+                Paragraph(f"<b>{escape(pa.title)}</b> ({pa.year or 'n.d.'}) [{pa.source_id}] · {pa.relationship}", st["body"]),
+                Paragraph(escape(f"{authors}. {pa.venue or ''} {('DOI ' + pa.doi) if pa.doi else pa.url}"), st["small"]),
+                claim(pa.explanation), Spacer(1, 3)]))
+    else:
+        story.append(Paragraph(f"{label('NOT_FOUND')} No relevant papers were found in the academic sources searched.", st["body"]))
+
+    section(8, "Novelty and similarity assessment")
+    story.append(claim(report.novelty.statement))
+
+    section(9, "Technical feasibility")
+    f = report.feasibility
+    story.append(Paragraph(f"Overall complexity: <b>{f.complexity}</b>", st["body"]))
+    story.append(table([["Factor", "Level", "Why"]] + [[escape(x.name), x.level, escape(x.note)] for x in f.factors],
+                       [40 * mm, 18 * mm, W - 58 * mm]))
+    for title, items in (("External APIs", f.external_apis), ("Data dependencies", f.data_dependencies),
+                         ("Bottlenecks", f.bottlenecks), ("Security considerations", f.security)):
+        if items:
+            story.append(Paragraph(title, st["h3"]))
+            story.append(Paragraph(escape(" · ".join(items)), st["body"]))
+    story.append(Paragraph("Estimated effort", st["h3"]))
+    story.append(claim(f.effort_estimate))
+
+    section(10, "Recommended technology stack")
+    story.append(table([["Layer", "Choice", "Reason"]] + [[escape(s.layer), escape(s.choice), escape(s.reason)] for s in report.stack],
+                       [28 * mm, 50 * mm, W - 78 * mm]))
+    section(11, "Market gaps and opportunities")
+    story += [claim(c) for c in report.gaps]
+    section(12, "Differentiation strategies")
+    for s in report.differentiation:
+        story += [Paragraph(f"<b>{escape(s.title)}</b>", st["body"]), claim(s.rationale), Spacer(1, 3)]
+    section(13, "Recommended MVP")
+    story.append(Paragraph(escape(report.mvp.summary), st["body"]))
+    for title, items in (("In the MVP", report.mvp.features), ("Not yet", report.mvp.out_of_scope), ("Architecture", report.mvp.architecture)):
+        story.append(Paragraph(title, st["h3"]))
+        story += [Paragraph(f"· {escape(i)}", st["body"]) for i in items]
+    section(14, "Development roadmap")
+    story.append(table([["Phase", "Duration", "Work"]] + [[escape(r.phase), escape(r.duration), escape("; ".join(r.items))] for r in report.roadmap],
+                       [28 * mm, 24 * mm, W - 52 * mm]))
+    section(15, "Potential risks")
+    story.append(table([["Risk", "Severity", "Mitigation"]] + [[escape(r.risk), r.severity, escape(r.mitigation)] for r in report.risks],
+                       [W * 0.45, 18 * mm, W * 0.55 - 18 * mm]))
+    section(16, "Final assessment")
+    story += [claim(c) for c in report.final_assessment]
+
+    story.append(PageBreak())
+    story.append(Paragraph("Scoring methodology", st["h2"]))
+    story.append(Paragraph("Scores are transparent heuristics computed from the sources retrieved for this report. "
+                           "They are not probabilities and do not predict commercial success.", st["small"]))
+    for s in report.scores:
+        story.append(KeepTogether([
+            Paragraph(f"<b>{escape(s.name)}: {f'{s.value}/100' if s.value is not None else 'not scored'}</b> ({s.band}, confidence {s.confidence})", st["body"]),
+            Paragraph(f"Method: {escape(s.method)}", st["small"]),
+            Paragraph(f"Inputs: {escape(str(s.inputs))}", st["small"]),
+            Paragraph(escape(s.explanation), st["small"]), Spacer(1, 5)]))
+
+    story.append(Paragraph("Search coverage and limitations", st["h2"]))
+    lim = report.limitations
+    story.append(table([["Source", "Status", "Queries ok / failed", "Results kept"]] +
+                       [[escape(pr.label), "searched" if pr.available else "not searched", f"{pr.queries_ok} / {pr.queries_failed}", str(pr.results)]
+                        for pr in lim.providers], [60 * mm, 30 * mm, 35 * mm, W - 125 * mm]))
+    story += [Paragraph(f"· {escape(n)}", st["small"]) for n in lim.notes]
+    story.append(Paragraph(f"Retrieval date: {lim.retrieved_at:%d %B %Y, %H:%M} UTC", st["small"]))
+
+    story.append(Paragraph("Sources", st["h2"]))
+    story.append(table([["ID", "Source", "Type", "Check"]] +
+                       [[s.id, Paragraph(f"{escape(s.title)}<br/><font color='#{CLAY.hexval()[2:]}'>{escape(s.url)}</font>", st["cell"]),
+                         s.provider, s.verification] for s in report.sources],
+                       [12 * mm, W - 62 * mm, 26 * mm, 24 * mm]))
+
+    buf = io.BytesIO()
+
+    def frame(canvas, doc) -> None:
+        canvas.saveState()
+        canvas.setFillColor(IVORY)
+        canvas.rect(0, 0, A4[0], A4[1], stroke=0, fill=1)
+        canvas.setStrokeColor(SAND)
+        canvas.setLineWidth(0.4)
+        canvas.line(18 * mm, 14 * mm, A4[0] - 18 * mm, 14 * mm)
+        canvas.setFont(serif, 10)
+        canvas.setFillColor(OXBLOOD)
+        canvas.drawString(18 * mm, 9 * mm, "concept desk.")
+        canvas.setFont(sans, 7.5)
+        canvas.setFillColor(OLIVE)
+        txt = f"{idea.title[:60]} · page {doc.page}"
+        if report.is_demo:
+            txt = "DEMO DATA · " + txt
+        elif report.mode == "evidence_only":
+            txt = "EVIDENCE ONLY · " + txt
+        canvas.drawRightString(A4[0] - 18 * mm, 9 * mm, txt)
+        if report.is_demo:
+            canvas.setFont(sans_b, 60)
+            canvas.setFillColor(colors.Color(0.4, 0.23, 0.26, alpha=0.06))
+            canvas.translate(A4[0] / 2, A4[1] / 2)
+            canvas.rotate(35)
+            canvas.drawCentredString(0, 0, "DEMO DATA")
+        canvas.restoreState()
+
+    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=18 * mm, bottomMargin=20 * mm,
+                            title=f"Concept Desk report: {idea.title}", author="Concept Desk")
+    doc.build(story, onFirstPage=frame, onLaterPages=frame)
+    return buf.getvalue()

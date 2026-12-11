@@ -1,0 +1,219 @@
+"""Build shared/demo-report.json: a clearly labelled DEMO report from FICTIONAL sources.
+
+Every product, repository and paper below is invented for demonstration and uses
+reserved example domains (.example, example.com) and the Crossref test DOI prefix
+10.5555, so none can be mistaken for a real citation. The model's answers are written by
+hand below, and then go through the same checks and scoring as a real report. Nothing is
+sent anywhere.
+
+    python -m scripts.build_demo
+"""
+
+import asyncio
+import json
+from pathlib import Path
+
+from app.research.adapters.base import RawResult
+from app.research.fakes import FakeAdapter, FakeLLM
+from app.research.pipeline import ResearchPipeline
+from app.schemas import IdeaIn
+
+IDEA = IdeaIn(
+    title="Petal Clinic",
+    description=(
+        "A mobile app that diagnoses houseplant problems from a photo of a leaf and gives a step-by-step "
+        "care plan, with a plant care journal that tracks recovery over time."
+    ),
+    problem="New plant owners can't tell overwatering from pests or disease, and generic advice online contradicts itself.",
+    audience="first-time houseplant owners in small city apartments",
+    solution="Photo diagnosis of leaf symptoms, a care plan with reminders, and a recovery journal with before-and-after photos.",
+    category="ai_ml",
+    tech_preferences="React Native, Python",
+)
+
+WEB = [
+    RawResult("LeafLens - Houseplant disease diagnosis from a photo", "https://leaflens.example/",
+              "LeafLens is a mobile app that diagnoses houseplant disease from a photo of a leaf and suggests treatments. "
+              "It covers common pests and fungal problems for houseplant owners."),
+    RawResult("Greenhouse Notes | Plant care journal and reminders", "https://greenhousenotes.example/",
+              "Greenhouse Notes is a plant care journal for houseplant owners with watering reminders, a care log and photo timelines "
+              "to track plant growth over time."),
+    RawResult("SproutCheck: identify plants from a photo", "https://sproutcheck.example/",
+              "SproutCheck identifies plants from a photo for gardeners and houseplant owners and offers a community forum "
+              "where members discuss plant problems."),
+    RawResult("The Potting Shed Helpline - ask a horticulturist", "https://pottingshed.example/helpline",
+              "The Potting Shed Helpline is a subscription service where horticulturists answer houseplant care questions by chat "
+              "and review photos of sick plants. Most plant apps lack a follow-up after the first diagnosis of a sick houseplant."),
+    RawResult("10 best plant care apps (2026 review)", "https://blog.example.com/best-plant-apps",
+              "A roundup of plant care apps, photo diagnosis tools and watering reminder apps for houseplant owners."),
+]
+REPOS = [
+    RawResult("demo-garden/leaf-disease-classifier", "https://example.com/demo/repos/leaf-disease-classifier",
+              "Leaf disease classification from photos with a small convolutional model, trained on plant leaf images.",
+              {"full_name": "demo-garden/leaf-disease-classifier", "owner": "demo-garden", "name": "leaf-disease-classifier",
+               "description": "Leaf disease classification from photos with a small convolutional model, trained on plant leaf images.",
+               "stars": 1840, "language": "Python", "updated_at": "2026-10-02T00:00:00Z", "topics": ["plant", "disease", "photo"]},
+              "verified", "DEMO DATA: fictional repository."),
+    RawResult("demo-garden/plant-care-journal", "https://example.com/demo/repos/plant-care-journal",
+              "Open-source houseplant care journal with watering reminders and photo log.",
+              {"full_name": "demo-garden/plant-care-journal", "owner": "demo-garden", "name": "plant-care-journal",
+               "description": "Open-source houseplant care journal with watering reminders and photo log.",
+               "stars": 312, "language": "TypeScript", "updated_at": "2026-08-14T00:00:00Z", "topics": ["houseplant", "journal"]},
+              "verified", "DEMO DATA: fictional repository."),
+    RawResult("fern-lab/plant-symptom-dataset", "https://example.com/demo/repos/plant-symptom-dataset",
+              "Labelled dataset of houseplant leaf symptom photos: overwatering, pests, fungal disease.",
+              {"full_name": "fern-lab/plant-symptom-dataset", "owner": "fern-lab", "name": "plant-symptom-dataset",
+               "description": "Labelled dataset of houseplant leaf symptom photos: overwatering, pests, fungal disease.",
+               "stars": 96, "language": None, "updated_at": "2025-12-01T00:00:00Z", "topics": ["dataset", "plant"]},
+              "verified", "DEMO DATA: fictional repository."),
+]
+PAPERS_A = [
+    RawResult("Diagnosing houseplant leaf disease from smartphone photos", "https://doi.org/10.5555/demo.0001",
+              "We evaluate photo-based diagnosis of houseplant leaf disease and pests from smartphone images taken by owners, "
+              "and find accuracy drops sharply under home lighting. First-time houseplant owners struggle to tell overwatering from pests "
+              "using photos alone.",
+              {"doi": "10.5555/demo.0001", "year": 2024, "authors": ["A. Demo", "B. Example"], "citation_count": 41,
+               "venue": "Demo Journal of Plant Informatics",
+               "abstract": "We evaluate photo-based diagnosis of houseplant leaf disease and pests from smartphone images taken by owners, "
+                           "and find accuracy drops sharply under home lighting. First-time houseplant owners struggle to tell "
+                           "overwatering from pests using photos alone."}, "verified", "DEMO DATA: fictional paper."),
+    RawResult("Care journals and novice gardener persistence", "https://doi.org/10.5555/demo.0002",
+              "A study of how keeping a plant care journal with photos affects whether novice owners keep their plants alive.",
+              {"doi": "10.5555/demo.0002", "year": 2023, "authors": ["C. Sample"], "citation_count": 12,
+               "venue": "Proceedings of the Demo HCI Conference",
+               "abstract": "A study of how keeping a plant care journal with photos affects whether novice owners keep their plants alive."},
+              "verified", "DEMO DATA: fictional paper."),
+]
+REPOS.append(
+    RawResult("demo-games/leaf-quest", "https://example.com/demo/repos/leaf-quest", "A puzzle game about plant leaves and photo hunts.",
+              {"full_name": "demo-games/leaf-quest", "owner": "demo-games", "name": "leaf-quest", "description": "A puzzle game about plant leaves and photo hunts.",
+               "stars": 77, "language": "C#", "updated_at": "2026-05-01T00:00:00Z", "topics": ["game"]},
+              "verified", "DEMO DATA: fictional repository."))  # left out of the report, to show that happening
+PAPERS_B = [PAPERS_A[0]]  # the second index also returns paper 1, so it is cross-verified
+
+
+FEATURES = ["photo leaf diagnosis", "step-by-step care plan", "care reminders", "recovery journal", "before-and-after photos"]
+PROFILE = {
+    "core_problem": "New plant owners can't tell overwatering from pests or disease, and generic advice contradicts itself.",
+    "proposed_solution": "Photo diagnosis of leaf symptoms, a care plan with reminders, and a recovery journal.",
+    "target_audience": "first-time houseplant owners in small city apartments", "main_functionality": "Diagnoses a houseplant from a leaf photo and tracks its recovery.",
+    "key_features": FEATURES, "technical_requirements": ["leaf image classification", "photo storage", "push notifications"],
+    "keywords": ["houseplant", "leaf disease", "plant care"], "alternative_terms": ["plant doctor app"], "competing_categories": ["plant care apps"],
+    "idea_type": "software",
+    "search_queries": {"web": ["houseplant diagnosis app", "plant care reminder app", "plant doctor app", "plant care app alternatives"],
+                       "github": ["plant disease classification", "plant care journal"],
+                       "academic": ["houseplant leaf disease photo diagnosis", "plant care journal novice owners", "leaf image classification"]},
+}
+
+
+def answers(ids: dict[str, str]) -> dict:
+    """Hand-written model answers about the fictional sources. `ids` maps a word in a source's address to its id."""
+    def feature(name: str, quote: str) -> dict:
+        return {"feature": name, "quote": quote}
+
+    lens, notes, sprout, shed = (ids[k] for k in ("leaflens", "greenhousenotes", "sproutcheck", "pottingshed"))
+    classifier, journal, dataset, paper, study = (ids[k] for k in ("leaf-disease-classifier", "plant-care-journal", "plant-symptom-dataset", "demo.0001", "demo.0002"))
+
+    def claim(text: str, *sources: str, label: str = "INFERRED", quote: str = "") -> dict:
+        return {"text": text, "label": label, "source_ids": list(sources), "quote": quote}
+
+    return {
+        "LLMProfile": PROFILE,
+        "LLMInterpretation": {
+            "competitors": [
+                {"source_id": lens, "name": "LeafLens", "kind": "direct",
+                 "description": "LeafLens is a mobile app that diagnoses houseplant disease from a photo of a leaf and suggests treatments.",
+                 "features": [feature(FEATURES[0], "diagnoses houseplant disease from a photo of a leaf"), feature(FEATURES[1], "suggests treatments")]},
+                {"source_id": notes, "name": "Greenhouse Notes", "kind": "indirect",
+                 "description": "Greenhouse Notes is a plant care journal for houseplant owners with watering reminders and photo timelines.",
+                 "features": [feature(FEATURES[2], "watering reminders"), feature(FEATURES[3], "plant care journal for houseplant owners"), feature(FEATURES[4], "photo timelines")]},
+                {"source_id": sprout, "name": "SproutCheck", "kind": "adjacent",
+                 "description": "SproutCheck identifies plants from a photo for gardeners and houseplant owners.", "features": []},
+                {"source_id": shed, "name": "The Potting Shed Helpline", "kind": "alternative",
+                 "description": "The Potting Shed Helpline is a subscription service where horticulturists answer houseplant care questions by chat.", "features": []},
+            ],
+            "papers": [{"source_id": paper, "relationship": "direct", "explanation": "Tests the same method on photos taken by owners, and reports how lighting affects accuracy."},
+                       {"source_id": study, "relationship": "background", "explanation": "Looks at whether keeping a photo journal helps new owners."}],
+            "repositories": [{"source_id": classifier, "role": "building_block", "functions": [FEATURES[0]]}, {"source_id": journal, "role": "similar", "functions": [FEATURES[3]]},
+                             {"source_id": dataset, "role": "building_block", "functions": [FEATURES[0]]}],
+            "needs": [{"source_id": paper, "quote": "First-time houseplant owners struggle to tell overwatering from pests using photos alone",
+                       "meaning": "Asking about watering habits as well as taking a photo could make the diagnosis more useful."},
+                      {"source_id": shed, "quote": "Most plant apps lack a follow-up after the first diagnosis of a sick houseplant",
+                       "meaning": "The recovery journal could be the follow-up."}],
+            "irrelevant_web": [],
+        },
+        "LLMSynthesis": {
+            "executive_summary": [
+                claim("LeafLens already diagnoses houseplant disease from a photo of a leaf, so photo diagnosis alone is not new.", lens),
+                claim("Greenhouse Notes is a plant care journal for houseplant owners with watering reminders.", notes, label="VERIFIED", quote="plant care journal for houseplant owners with watering reminders"),
+                claim("Petal Clinic's clearest angle is joining the diagnosis to a journal that shows whether the plant recovered.", lens, notes),
+                claim("How many apartment plant owners would pay for this is not answered by the sources.", label="UNVERIFIED"),
+            ],
+            "problem_audience": [
+                claim("First-time houseplant owners struggle to tell overwatering from pests using photos alone.", paper, label="VERIFIED", quote="houseplant owners struggle to tell overwatering from pests using photos alone"),
+                claim("City apartment owners may be hardest to serve, because home lighting makes photos less reliable.", paper),
+            ],
+            "novelty_statement": claim("Both halves of the idea exist in separate products; the combination may be what sets it apart.", lens, notes),
+            "feasibility_factors": [
+                {"name": "Diagnosis accuracy", "level": "high", "note": "Overwatering, pests and disease can look alike, and home lighting hurts photo quality."},
+                {"name": "Training photos", "level": "moderate", "note": "An open labelled dataset exists, but its coverage needs checking."},
+                {"name": "Journal and reminders", "level": "low", "note": "Standard app features with open-source examples."},
+            ],
+            "external_apis": ["Push notification service"], "data_dependencies": ["Labelled leaf photos"], "bottlenecks": ["Diagnosis accuracy on home photos"],
+            "security": ["Photos can show the inside of a home: strip location data and let owners delete them"],
+            "effort_estimate": claim("A small team could build a first version in about three months, most of it on diagnosis."),
+            "stack": [{"layer": "App", "choice": "React Native", "reason": "Your stated preference; one codebase for both phones"},
+                      {"layer": "Diagnosis", "choice": "Python image model", "reason": "Your stated preference, with open-source starting points"}],
+            "gaps": [{"text": "Joining a diagnosis to a record of recovery could help owners see what worked.", "source_ids": [lens, notes], "quote": "", "how_to_test": "Ask ten plant owners what they did after their last diagnosis."},
+                     {"text": "Apartment owners would pay for a care plan.", "source_ids": [], "quote": "", "how_to_test": "Offer a paid plan to the first fifty users."}],
+            "differentiation": [
+                {"title": "Follow the plant until it recovers", "rationale": claim("The journal can show whether the advice worked, which a one-off diagnosis cannot.", lens, notes), "how_to_test": "Compare return visits with and without the journal."},
+                {"title": "Ask before answering", "rationale": claim("Questions about watering and light could separate problems that look alike in a photo.", paper), "how_to_test": "Compare accuracy with and without the questions."},
+            ],
+            "mvp_summary": "Photo diagnosis for ten common houseplants, a short care plan, and a recovery journal.",
+            "mvp_features": ["Leaf photo diagnosis for ten houseplants", "Step-by-step care plan", "Care reminders", "Before-and-after photo journal"],
+            "mvp_out_of_scope": ["Garden and crop plants", "Plant shop"], "mvp_architecture": ["React Native app", "Python diagnosis service", "Photo storage"],
+            "roadmap": [{"phase": "Test the diagnosis", "duration": "3 weeks", "items": ["Try the open model on 200 home photos", "Interview ten new plant owners"]},
+                        {"phase": "Build the first version", "duration": "6 weeks", "items": ["Photo diagnosis and care plan", "Journal and reminders"]},
+                        {"phase": "Beta", "duration": "4 weeks", "items": ["Fifty apartment plant owners", "Measure how many plants recover"]}],
+            "risks": [{"risk": "A wrong diagnosis kills a plant and loses trust", "severity": "high", "mitigation": "Show how sure the app is and offer the next most likely cause", "label": "INFERRED"},
+                      {"risk": "LeafLens adds a journal", "severity": "moderate", "mitigation": "Build a history people don't want to lose", "label": "UNVERIFIED"}],
+            "final_assessment": [claim("Worth testing: start with whether home photos are good enough to diagnose from.", paper),
+                                 claim("Do not compete on diagnosis alone, because LeafLens already does that.", lens)],
+        },
+    }
+
+
+def pipeline(llm) -> ResearchPipeline:
+    adapters = [
+        FakeAdapter("tavily", "web", WEB, label="Web search (Tavily)"),
+        FakeAdapter("github", "github", REPOS, label="GitHub repositories"),
+        FakeAdapter("openalex", "paper", PAPERS_A, label="OpenAlex (academic works)"),
+        FakeAdapter("semantic_scholar", "paper", PAPERS_B, label="Semantic Scholar"),
+    ]
+    return ResearchPipeline(adapters=adapters, llm=llm, verify_urls=False)
+
+
+async def main() -> None:
+    # A first pass, only to learn which id each source gets.
+    first = pipeline(FakeLLM({"LLMProfile": PROFILE}))
+    await first.run(IDEA)
+    keys = [s.url.split("//")[1].split(".example")[0].split("/")[-1] for s in first.registry.all()]
+    ids = dict(zip(keys, (s.id for s in first.registry.all()), strict=True))
+    report = await pipeline(FakeLLM(answers(ids))).run(IDEA)
+    report.is_demo = True
+    report.mode = "demo"
+    for s in report.sources:
+        s.verification_note = "DEMO DATA: fictional source, not a real website, repository or paper."
+    report.limitations.notes.insert(0, "DEMO DATA: this report was generated from fictional sources to show the format. "
+                                       "None of the products, repositories or papers are real.")
+    out = Path(__file__).resolve().parents[2] / "shared" / "demo-report.json"
+    data = json.dumps(report.model_dump(mode="json"), indent=2, ensure_ascii=False) + "\n"
+    out.write_text(data, encoding="utf-8", newline="\n")
+    (Path(__file__).resolve().parents[1] / "app" / "assets" / "demo-report.json").write_text(data, encoding="utf-8", newline="\n")
+    (Path(__file__).resolve().parents[2] / "frontend" / "src" / "data" / "demo-report.json").write_text(data, encoding="utf-8", newline="\n")
+    print(f"wrote {out} ({len(report.sources)} sources, {len(report.competitors)} competitors)")
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

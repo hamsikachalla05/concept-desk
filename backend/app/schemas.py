@@ -1,0 +1,378 @@
+"""Typed API contracts and the research report model.
+
+The frontend mirrors these types in frontend/src/lib/types.ts. Keep them in step.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field, field_validator
+
+# How reports are scored and labelled. Change it whenever the rules change: saved reports
+# made another way are then marked as outdated, and saved model answers are not reused.
+METHODOLOGY = "2026-12-11.3"
+
+EvidenceLabel = Literal["VERIFIED", "INFERRED", "UNVERIFIED", "NOT_FOUND"]
+Confidence = Literal["high", "medium", "low"]
+SourceType = Literal["web", "github", "paper"]
+Verification = Literal["verified", "reachable", "unreachable", "unchecked", "failed"]
+Category = Literal[
+    "software", "ai_ml", "saas", "research", "hardware", "social_impact", "consumer", "other"
+]
+AnalysisStatus = Literal["queued", "running", "completed", "failed"]
+
+
+# --------------------------------------------------------------------------- input
+
+
+class IdeaIn(BaseModel):
+    title: str = Field(..., min_length=3, max_length=120)
+    description: str = Field(..., min_length=20, max_length=2000)
+    problem: str | None = Field(None, max_length=1000)
+    audience: str | None = Field(None, max_length=500)
+    solution: str | None = Field(None, max_length=1000)
+    category: Category = "other"
+    tech_preferences: str | None = Field(None, max_length=300)
+
+    @field_validator("title", "description", "problem", "audience", "solution", "tech_preferences")
+    @classmethod
+    def strip(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        v = v.strip()
+        return v or None
+
+    @field_validator("title", "description")
+    @classmethod
+    def not_blank(cls, v: str | None) -> str:
+        if not v or not v.strip():
+            raise ValueError("must not be blank")
+        return v
+
+
+# --------------------------------------------------------------------------- evidence
+
+
+class Source(BaseModel):
+    id: str  # S1, S2, ...
+    type: SourceType
+    provider: str  # tavily | github | openalex | semantic_scholar
+    title: str
+    url: str
+    retrieved_at: datetime
+    query: str | None = None
+    metadata: dict[str, Any] = Field(default_factory=dict)
+    verification: Verification = "unchecked"
+    verification_note: str | None = None
+    excerpt: str = ""
+    relevance: float = 0.0  # 0..1 lexical overlap with the idea profile
+
+
+class Claim(BaseModel):
+    text: str
+    label: EvidenceLabel
+    source_ids: list[str] = Field(default_factory=list)
+    note: str | None = None  # set by the validator when a claim was downgraded
+
+
+class ValidationFlag(BaseModel):
+    severity: Literal["info", "warning", "error"]
+    message: str
+    claim: str | None = None
+
+
+class SearchRecord(BaseModel):
+    provider: str
+    query: str
+    status: Literal["ok", "failed", "skipped"]
+    result_count: int = 0
+    error: str | None = None
+    duration_ms: int = 0
+    cached: bool = False
+
+
+class ProviderStatus(BaseModel):
+    provider: str
+    label: str
+    available: bool
+    reason: str | None = None
+    queries_ok: int = 0
+    queries_failed: int = 0
+    results: int = 0  # results kept as evidence after relevance filtering
+    retrieved: int = 0  # results the API returned before filtering
+    last_error: str | None = None  # sanitized reason for the most recent failed query
+
+
+# --------------------------------------------------------------------------- report parts
+
+
+class SearchQueries(BaseModel):
+    web: list[str] = Field(default_factory=list)
+    github: list[str] = Field(default_factory=list)
+    academic: list[str] = Field(default_factory=list)
+
+
+class IdeaProfile(BaseModel):
+    core_problem: str
+    proposed_solution: str
+    target_audience: str
+    main_functionality: str
+    key_features: list[str] = Field(default_factory=list)
+    technical_requirements: list[str] = Field(default_factory=list)
+    keywords: list[str] = Field(default_factory=list)
+    alternative_terms: list[str] = Field(default_factory=list)
+    competing_categories: list[str] = Field(default_factory=list)
+    search_queries: SearchQueries = Field(default_factory=SearchQueries)
+    generated_by: Literal["llm", "heuristic"] = "heuristic"
+    idea_type: str | None = None  # software | hardware | research | consumer_product | service
+
+
+class Competitor(BaseModel):
+    name: str
+    url: str
+    source_ids: list[str]
+    description: Claim
+    kind: Literal["direct", "indirect", "alternative"]
+    features_matched: list[str] = Field(default_factory=list)
+    relevance: float
+    label: EvidenceLabel
+
+
+class ComparisonRow(BaseModel):
+    competitor: str
+    source_id: str
+    cells: dict[str, Literal["mentioned", "not_found"]]
+
+
+class FeatureComparison(BaseModel):
+    features: list[str] = Field(default_factory=list)
+    rows: list[ComparisonRow] = Field(default_factory=list)
+    method: str = (
+        "A cell reads 'mentioned' only when the terms of that feature appear in the text "
+        "retrieved for that competitor. 'Not found' means the retrieved text did not mention "
+        "it, not that the product lacks it."
+    )
+
+
+class Repo(BaseModel):
+    full_name: str
+    owner: str
+    name: str
+    description: str | None
+    url: str
+    stars: int | None
+    language: str | None
+    updated_at: str | None
+    source_id: str
+    relevance: float
+    label: EvidenceLabel
+
+
+class Paper(BaseModel):
+    title: str
+    authors: list[str]
+    year: int | None
+    abstract: str | None
+    doi: str | None
+    url: str
+    citation_count: int | None
+    venue: str | None
+    source_id: str
+    relationship: Literal["direct", "background"]
+    relevance: float
+    cross_verified: bool
+    explanation: Claim
+
+
+class Score(BaseModel):
+    key: str
+    name: str
+    value: int | None  # 0-100; None when the evidence needed to compute it was not retrieved
+    band: Literal["low", "moderate", "high", "insufficient"]
+    criteria: list[str]
+    method: str
+    inputs: dict[str, Any]
+    explanation: str
+    source_ids: list[str] = Field(default_factory=list)
+    confidence: Confidence
+    disclaimer: str = "A transparent heuristic over the sources retrieved. Not a probability or a prediction of success."
+
+
+class FeasibilityFactor(BaseModel):
+    name: str
+    level: Literal["low", "moderate", "high"]
+    note: str
+
+
+class Feasibility(BaseModel):
+    complexity: Literal["low", "moderate", "high"]
+    factors: list[FeasibilityFactor] = Field(default_factory=list)
+    external_apis: list[str] = Field(default_factory=list)
+    data_dependencies: list[str] = Field(default_factory=list)
+    bottlenecks: list[str] = Field(default_factory=list)
+    security: list[str] = Field(default_factory=list)
+    effort_estimate: Claim
+    building_blocks: list[str] = Field(default_factory=list)  # repo source ids usable as components
+
+
+class StackItem(BaseModel):
+    layer: str
+    choice: str
+    reason: str
+
+
+class Strategy(BaseModel):
+    title: str
+    rationale: Claim
+
+
+class MVP(BaseModel):
+    summary: str
+    features: list[str]
+    out_of_scope: list[str]
+    architecture: list[str]
+
+
+class RoadmapPhase(BaseModel):
+    phase: str
+    duration: str
+    items: list[str]
+
+
+class Risk(BaseModel):
+    risk: str
+    severity: Literal["low", "moderate", "high"]
+    mitigation: str
+    label: EvidenceLabel
+
+
+class Novelty(BaseModel):
+    statement: Claim
+    closest_source_ids: list[str] = Field(default_factory=list)
+
+
+class Limitations(BaseModel):
+    retrieved_at: datetime
+    providers: list[ProviderStatus]
+    searches: list[SearchRecord]
+    notes: list[str]
+
+
+class LLMCall(BaseModel):
+    task: str  # understand | interpret | synthesise
+    provider: str
+    model: str
+    outcome: Literal["ok", "cached", "shared", "failed", "skipped"]
+    reason: str | None = None  # why it failed or was skipped, or why the previous provider was
+    input_tokens: int = 0
+    output_tokens: int = 0
+    total_tokens: int = 0
+    latency_ms: int = 0
+
+
+class Generation(BaseModel):
+    """Technical metadata: which models worked on the report. Not shown in the report itself."""
+
+    prompt_version: str
+    calls: list[LLMCall] = Field(default_factory=list)
+    input_tokens: int = 0
+    output_tokens: int = 0
+    total_tokens: int = 0
+    cache_hits: int = 0
+
+
+class Report(BaseModel):
+    version: int = 1
+    methodology: str | None = None  # None: made before this was recorded
+    is_demo: bool = False
+    mode: Literal["live", "evidence_only", "demo"]
+    generated_at: datetime
+    llm_used: bool
+    idea: IdeaIn
+    executive_summary: list[Claim]
+    profile: IdeaProfile
+    problem_audience: list[Claim]
+    competitors: list[Competitor]
+    comparison: FeatureComparison
+    open_source: list[Repo]
+    research: list[Paper]
+    novelty: Novelty
+    feasibility: Feasibility
+    stack: list[StackItem]
+    gaps: list[Claim]
+    differentiation: list[Strategy]
+    mvp: MVP
+    roadmap: list[RoadmapPhase]
+    risks: list[Risk]
+    final_assessment: list[Claim]
+    scores: list[Score]
+    sources: list[Source]
+    limitations: Limitations
+    validation: list[ValidationFlag] = Field(default_factory=list)
+    generation: Generation | None = None
+
+
+# --------------------------------------------------------------------------- API out
+
+
+class ProgressEvent(BaseModel):
+    stage: str
+    status: Literal["running", "done", "failed", "skipped"]
+    message: str
+    at: datetime
+
+
+class AnalysisIn(IdeaIn):
+    force_refresh: bool = Field(False, description="ignore saved search results and model answers")
+
+
+class RerunIn(BaseModel):
+    force_refresh: bool = False
+
+
+class IdeaOut(IdeaIn):
+    id: str
+    bookmarked: bool
+    created_at: datetime
+
+
+class AnalysisSummary(BaseModel):
+    id: str
+    idea_id: str
+    title: str
+    category: str
+    status: AnalysisStatus
+    stage: str | None
+    mode: str | None
+    bookmarked: bool
+    created_at: datetime
+    completed_at: datetime | None
+    headline: str | None = None
+
+
+class AnalysisOut(AnalysisSummary):
+    idea: IdeaIn
+    progress: list[ProgressEvent]
+    error: str | None
+    report: Report | None
+
+
+class BookmarkIn(BaseModel):
+    bookmarked: bool
+
+
+class CapabilityOut(BaseModel):
+    provider: str
+    label: str
+    available: bool
+    reason: str | None
+    required_env: str | None
+
+
+class HealthOut(BaseModel):
+    status: str
+    version: str
+    capabilities: list[CapabilityOut]
+    llm_providers: list[CapabilityOut] = Field(default_factory=list)  # every language model provider, in fallback order

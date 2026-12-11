@@ -1,0 +1,227 @@
+"""Tries the configured providers in order, with caching, bounded retries and a time budget.
+
+For each provider in turn: use a cached answer if there is one, skip it if its quota is
+known to be used up, otherwise call it. Every answer, cached or live, from any provider,
+must validate against the same Pydantic model; the evidence validator then checks the
+claims exactly as before. If every provider fails, `LLMError` sends the pipeline to its
+evidence-only templates. Nothing is ever made up to fill the gap.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import random
+import time
+from typing import Any, TypeVar
+
+from pydantic import BaseModel, ValidationError
+
+from .. import cache
+from ..config import get_settings
+from ..schemas import Generation, LLMCall
+from .client import LLMClient, LLMError, parse_json_text
+from .prompts import PROMPT_VERSION
+from .providers import LLMProvider, ProviderError, Usage
+
+log = logging.getLogger("concept_desk.llm")
+
+T = TypeVar("T", bound=BaseModel)
+
+REPAIR = "Your previous output was not valid JSON for the schema. Return only valid JSON."
+
+
+class ProviderHealth:
+    """What this process has learned about each provider: used-up quotas and bad keys.
+
+    Kept in memory, so a restart tries every provider again.
+    """
+
+    def __init__(self) -> None:
+        self._until: dict[str, tuple[float, str]] = {}
+        self._disabled: dict[str, str] = {}
+
+    @staticmethod
+    def _scope(p: LLMProvider, model: str) -> str:
+        return f"{p.name}:{model}" if p.quota_per_model else p.name
+
+    def block(self, p: LLMProvider, model: str, seconds: float, reason: str) -> None:
+        self._until[self._scope(p, model)] = (time.time() + seconds, reason)
+
+    def disable(self, p: LLMProvider, reason: str) -> None:
+        self._disabled[p.name] = reason
+
+    def blocked(self, p: LLMProvider, model: str) -> str | None:
+        if p.name in self._disabled:
+            return self._disabled[p.name]
+        until, reason = self._until.get(self._scope(p, model), (0.0, ""))
+        return reason if until > time.time() else None
+
+    def reset(self) -> None:
+        self._until.clear()
+        self._disabled.clear()
+
+
+health = ProviderHealth()
+_flight = cache.SingleFlight()
+
+
+class FallbackLLM(LLMClient):
+    """One per report, so the time budget and usage totals belong to that report."""
+
+    name = "router"
+
+    def __init__(self, providers: list[LLMProvider]):
+        s = get_settings()
+        self.providers = providers
+        self.budget = s.llm_run_budget_seconds
+        self.request_timeout = s.llm_request_timeout_seconds
+        self.max_rate_retries = s.llm_max_rate_limit_retries
+        self.max_wait = s.llm_max_retry_wait_seconds
+        self.spent = 0.0
+        self.calls: list[LLMCall] = []
+        self._started: float | None = None
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self.providers)
+
+    def remaining(self) -> float:
+        now = time.monotonic()
+        left = self.budget - self.spent - (now - self._started if self._started is not None else 0.0)
+        return left if self.deadline is None else min(left, self.deadline - now)
+
+    async def generate(self, system: str, prompt: str, model: type[T], *, task: str = "synthesise", evidence: Any = None) -> T:
+        self._started = time.monotonic()
+        try:
+            return await self._generate(system, prompt, model, task, evidence)
+        finally:
+            self.spent += time.monotonic() - self._started
+            self._started = None
+
+    async def _generate(self, system: str, prompt: str, schema: type[T], task: str, evidence: Any) -> T:
+        reason: str | None = None  # why the previous provider was passed over
+        for p in self.providers:
+            name = p.model_for(task)
+            key = cache.llm_key(provider=p.name, model=name, prompt_version=PROMPT_VERSION, schema=schema, system=system,
+                                prompt=prompt, evidence=evidence)
+            t0 = time.monotonic()
+            if not self.force_refresh:
+                hit = self._from_cache(key, schema)
+                if hit is not None:
+                    self._record(p, name, task, "cached", t0, Usage(), reason)
+                    return hit
+            blocked = health.blocked(p, name)
+            if blocked:
+                self._record(p, name, task, "skipped", t0, Usage(), blocked)
+                reason = f"{p.name}: {blocked}"
+                continue
+            if self.remaining() <= 0:
+                self._record(p, name, task, "skipped", t0, Usage(), "time budget used up")
+                raise LLMError("the time allowed for writing this report ran out")
+            usage = Usage()
+            try:
+                (value, spent), shared = await asyncio.wait_for(
+                    _flight.run(key, lambda p=p, name=name, key=key: self._call(p, name, system, prompt, schema, task, key)),
+                    timeout=max(0.05, self.remaining()),
+                )
+                # Someone else's identical request was already running: its tokens are counted there.
+                self._record(p, name, task, "shared" if shared else "ok", t0, Usage() if shared else spent, reason)
+                return schema.model_validate(value)
+            except TimeoutError:
+                self._record(p, name, task, "failed", t0, usage, "time budget used up")
+                raise LLMError("the time allowed for writing this report ran out") from None
+            except ProviderError as exc:
+                usage.add(exc.usage)
+                self._record(p, name, task, "failed", t0, usage, str(exc))
+                reason = f"{p.name}: {exc}"
+        raise LLMError("no configured language model could complete this step")
+
+    @staticmethod
+    def _from_cache(key: str, schema: type[T]) -> T | None:
+        value = cache.get_llm_result(key)
+        if value is None:
+            return None
+        try:
+            return schema.model_validate(value)
+        except ValidationError:
+            return None
+
+    async def _call(self, p: LLMProvider, model: str, system: str, prompt: str, schema: type[BaseModel], task: str,
+                    key: str) -> tuple[dict, Usage]:
+        """One provider, with bounded retries. Returns the validated answer as plain data."""
+        usage = Usage()
+        turns = [prompt]
+        rate_retries = outages = repairs = 0
+        while True:
+            left = self.remaining()
+            if left <= 0:
+                raise ProviderError("unavailable", "time budget used up", usage=usage)
+            timeout = min(self.request_timeout, left)
+            try:
+                done = await asyncio.wait_for(p.complete(model, system, turns, schema, timeout), timeout)
+                usage.add(done.usage)
+                try:
+                    value = schema.model_validate(parse_json_text(done.text))
+                    if getattr(value, "skipped", False):
+                        raise ValueError("the question was skipped")
+                except ValueError:  # includes pydantic's ValidationError and bad JSON
+                    raise ProviderError("invalid", "answer did not match the expected structure") from None
+            except TimeoutError:
+                err = ProviderError("unavailable", "request timed out")
+            except ProviderError as exc:
+                usage.add(exc.usage)
+                err = exc
+            else:
+                data = value.model_dump(mode="json")
+                cache.put_llm_result(key, data, provider=p.name, model=model, task=task, tag=self.cache_tag)
+                return data, usage
+
+            delay = self._retry_delay(p, model, err, rate_retries, outages, repairs)
+            log.warning("llm attempt failed provider=%s model=%s task=%s kind=%s status=%s reason=%s retry_in=%s", p.name, model, task,
+                        err.kind, err.status, err, "no" if delay is None else f"{delay:.1f}s")
+            if delay is None:
+                raise ProviderError(err.kind, str(err), status=err.status, usage=usage)
+            if err.kind == "rate_limit":
+                rate_retries += 1
+            elif err.kind == "unavailable":
+                outages += 1
+            else:
+                repairs += 1
+                turns = [prompt, REPAIR]
+            await asyncio.sleep(delay)
+
+    def _retry_delay(self, p: LLMProvider, model: str, err: ProviderError, rate_retries: int, outages: int, repairs: int) -> float | None:
+        """Seconds to wait before trying this provider again, or None to move on."""
+        if err.kind == "quota":
+            health.block(p, model, err.retry_after or 3600.0, str(err))
+        elif err.kind == "auth":
+            health.disable(p, str(err))
+        elif err.kind == "rate_limit":
+            delay = err.retry_after if err.retry_after is not None else 2**rate_retries + random.uniform(0, 0.5)
+            if rate_retries < self.max_rate_retries and delay <= self.max_wait and delay < self.remaining():
+                return delay
+            health.block(p, model, max(delay, 30.0), str(err))  # let it recover before the next step asks again
+        elif err.kind == "unavailable" and outages < 1:
+            return 1.0
+        elif err.kind == "invalid" and repairs < 1:
+            return 0.0
+        return None
+
+    def _record(self, p: LLMProvider, model: str, task: str, outcome: str, t0: float, usage: Usage, reason: str | None) -> None:
+        ms = int((time.monotonic() - t0) * 1000)
+        self.calls.append(LLMCall(task=task, provider=p.name, model=model, outcome=outcome, reason=reason, latency_ms=ms,  # type: ignore[arg-type]
+                                  input_tokens=usage.input_tokens, output_tokens=usage.output_tokens, total_tokens=usage.total_tokens))
+        log.info("llm call provider=%s model=%s task=%s prompt_version=%s cache=%s outcome=%s tokens_in=%d tokens_out=%d tokens_total=%d "
+                 "latency_ms=%d reason=%s", p.name, model, task, PROMPT_VERSION, "hit" if outcome == "cached" else "miss", outcome,
+                 usage.input_tokens, usage.output_tokens, usage.total_tokens, ms, reason or "-")
+
+    def generation(self) -> Generation:
+        return Generation(
+            prompt_version=PROMPT_VERSION,
+            calls=self.calls,
+            input_tokens=sum(c.input_tokens for c in self.calls),
+            output_tokens=sum(c.output_tokens for c in self.calls),
+            total_tokens=sum(c.total_tokens for c in self.calls),
+            cache_hits=sum(c.outcome == "cached" for c in self.calls),
+        )

@@ -1,0 +1,144 @@
+"""Stage 1: turn the submission into a structured idea profile and search plan."""
+
+from __future__ import annotations
+
+import logging
+import re
+
+from ..llm.client import LLMClient, LLMError
+from ..llm.prompts import GROUND_RULES, LLMProfile, understanding_prompt
+from ..schemas import IdeaIn, IdeaProfile, SearchQueries
+from .ideatype import GUIDES, kind_of
+from .text import content_terms, keywords
+
+log = logging.getLogger("concept_desk.understanding")
+
+CATEGORY_TERMS: dict[str, list[str]] = {
+    "software": ["software tool", "application"],
+    "ai_ml": ["machine learning", "AI assistant"],
+    "saas": ["SaaS platform", "web service"],
+    "research": ["research method", "study"],
+    "hardware": ["device", "hardware prototype"],
+    "social_impact": ["nonprofit tool", "community platform"],
+    "consumer": ["consumer app", "mobile app"],
+    "other": ["tool"],
+}
+
+CATEGORY_LABEL = {
+    "software": "Software",
+    "ai_ml": "AI/ML",
+    "saas": "SaaS",
+    "research": "Research",
+    "hardware": "Hardware",
+    "social_impact": "Social impact",
+    "consumer": "Consumer product",
+    "other": "Other",
+}
+
+
+def _first_sentence(text: str) -> str:
+    m = re.split(r"(?<=[.!?])\s+", text.strip(), maxsplit=1)
+    return m[0] if m else text
+
+
+LEAD_VERBS = {
+    "turns", "turn", "builds", "build", "sends", "send", "gives", "give", "makes", "lets", "helps", "tells", "creates",
+    "create", "allows", "provides", "provide", "uses", "actually", "said", "simply", "easily", "automatically", "quickly",
+}
+
+
+def _feature_phrases(idea: IdeaIn, limit: int = 6) -> list[str]:
+    """Split the description/solution into short clauses and keep the meaningful ones."""
+    text = " ".join(filter(None, [idea.solution, idea.description]))
+    clauses = re.split(r"[.;:\n]|,\s|\band\b|\bwith\b|\bthat\b|\bwhich\b|\bso\b", text)
+    out: list[str] = []
+    for c in clauses:
+        terms = [t for t in content_terms(c) if t not in LEAD_VERBS]
+        if 2 <= len(terms) <= 8:
+            phrase = " ".join(terms[:4])
+            words = set(phrase.split())
+            if not any(words <= set(o.split()) or set(o.split()) <= words for o in out):
+                out.append(phrase)
+        if len(out) >= limit:
+            break
+    if len(out) < 3:
+        out += [k for k in keywords(text, 6) if k not in out][: 3 - len(out)]
+    return out
+
+
+def heuristic_profile(idea: IdeaIn) -> IdeaProfile:
+    full = " ".join(filter(None, [idea.title, idea.description, idea.problem, idea.solution, idea.audience]))
+    kws = keywords(full, 12)
+    singles = [k for k in kws if " " not in k]
+    top = kws[:4]
+    cat_terms = CATEGORY_TERMS.get(idea.category, ["tool"])
+    core = " ".join(singles[:3]) or idea.title
+
+    web = list(
+        dict.fromkeys(
+            [
+                idea.title,
+                f"{core} {cat_terms[0]}",
+                f"{' '.join(top[:2])} app",
+                f"{idea.title} alternatives",
+                f"best {' '.join(singles[:2])} tools",
+            ]
+        )
+    )
+    github = list(dict.fromkeys([" ".join(singles[:2]), " ".join(singles[1:3]), " ".join(singles[:1] + singles[2:3])]))
+    academic = list(dict.fromkeys([" ".join(singles[:3]), " ".join(kws[:2]), " ".join(content_terms(idea.problem or idea.description)[:4])]))
+
+    return IdeaProfile(
+        core_problem=idea.problem or _first_sentence(idea.description),
+        proposed_solution=idea.solution or idea.description,
+        target_audience=idea.audience or "Not specified in the submission.",
+        main_functionality=_first_sentence(idea.solution or idea.description),
+        key_features=_feature_phrases(idea),
+        technical_requirements=[t.strip() for t in (idea.tech_preferences or "").split(",") if t.strip()],
+        keywords=kws,
+        alternative_terms=cat_terms,
+        competing_categories=[f"{CATEGORY_LABEL.get(idea.category, 'Other')} products for {' '.join(singles[:2])}"],
+        search_queries=SearchQueries(
+            web=[q for q in web if q.strip()],
+            github=[q for q in github if q.strip()],
+            academic=[q for q in academic if q.strip()],
+        ),
+        generated_by="heuristic",
+        idea_type=kind_of(idea),
+    )
+
+
+def _distinct(queries: list[str]) -> list[str]:
+    """Drop repeats and unfilled placeholders."""
+    out: dict[str, str] = {}
+    for q in queries:
+        if q.strip() and not re.search(r"[<>{}]", q):
+            out.setdefault(" ".join(q.lower().split()), q.strip())
+    return list(out.values())
+
+
+async def build_profile(idea: IdeaIn, llm: LLMClient) -> tuple[IdeaProfile, str | None]:
+    """Return (profile, warning). Falls back to the heuristic profile if the LLM fails."""
+    if not llm.enabled:
+        return heuristic_profile(idea), None
+    try:
+        out = await llm.generate(GROUND_RULES, understanding_prompt(idea.model_dump(exclude_none=True), "\n".join(f"- {k}: {g.searches}" for k, g in GUIDES.items())), LLMProfile, task="understand")
+    except LLMError as exc:
+        log.warning("understanding stage fell back to heuristics: %s", type(exc).__name__)
+        return heuristic_profile(idea), f"The language model could not structure the idea ({exc}); keyword extraction was used instead."
+    base = heuristic_profile(idea)
+    q = out.search_queries
+    # Always also search the submitter's own title, not just the model's rewording.
+    queries = SearchQueries(
+        web=_distinct([idea.title, *q.web, *out.alternative_terms[:2], *base.search_queries.web])[:6],
+        github=_distinct(q.github or base.search_queries.github)[:4],
+        academic=_distinct([*q.academic, *base.search_queries.academic])[:4],
+    )
+    return (
+        IdeaProfile(
+            **{**out.model_dump(exclude={"search_queries"}), "idea_type": kind_of(idea, out.idea_type), **({"target_audience": idea.audience} if idea.audience else {})},
+            search_queries=queries,
+            generated_by="llm",
+        ),
+        None,
+    )

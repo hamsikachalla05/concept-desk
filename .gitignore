@@ -1,0 +1,27 @@
+# Secrets and private data
+.env
+.env.*
+!.env.example
+*.db
+*.db-*
+*.sqlite*
+*.pem
+*.key
+logs/
+*.log
+
+# Installed or built, so not kept
+node_modules/
+dist/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.tsbuildinfo
+
+# Editors and scratch
+.vscode/
+.idea/
+.claude/
+.DS_Store
+changed-files-*.txt

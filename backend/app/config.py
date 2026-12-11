@@ -1,0 +1,104 @@
+"""Runtime configuration, read from environment variables (see .env.example).
+
+Every integration key is optional. When a key is missing the matching adapter
+reports itself as unavailable and the pipeline records that as a search
+limitation instead of inventing replacement data.
+"""
+
+from functools import lru_cache
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    app_env: str = Field("development", description="development | production | test")
+    database_url: str = Field("sqlite:///./concept_desk.db")
+    cors_origins: str = Field("http://localhost:5173,http://127.0.0.1:5173")
+
+    # LLM
+    llm_provider: str = Field("gemini", description="none switches every language model off")
+    gemini_api_key: str | None = None
+    gemini_model: str = "gemini-3.5-flash"
+    # Model ids verified 11 Dec 2026 (see docs/ARCHITECTURE.md). "fast" reads and classifies, "strong" writes the report.
+    gemini_model_fast: str | None = "gemini-3.5-flash-lite"
+    gemini_model_strong: str | None = None  # defaults to GEMINI_MODEL
+    groq_api_key: str | None = None
+    groq_model_fast: str = "openai/gpt-oss-20b"
+    groq_model_strong: str = "openai/gpt-oss-120b"
+    openrouter_api_key: str | None = None
+    openrouter_model_fast: str = "google/gemma-4-26b-a4b-it:free"
+    openrouter_model_strong: str = "meta/muse-ember-1.1:free"
+    openrouter_allow_data_collection: bool = False  # ideas can be confidential, so this is opt-in
+    llm_provider_order: str = "gemini,groq,openrouter"
+    llm_json_schema_models: str = Field("", description="extra model ids that support strict JSON schema output")
+    llm_request_timeout_seconds: float = 60.0
+    llm_run_budget_seconds: float = 240.0
+    llm_max_rate_limit_retries: int = 2
+    llm_max_retry_wait_seconds: float = 10.0
+
+    # Limits on one report
+    report_max_seconds: float = 420.0
+    search_stage_max_seconds: float = 120.0
+
+    # Reading
+    read_full_pages: bool = True  # check important claims against the whole page, not just the search excerpt
+    max_full_pages: int = 8
+    max_official_site_lookups: int = 3  # extra web searches to find the official sites of products named in articles
+
+    # Saved results
+    cache_enabled: bool = True
+    llm_cache_ttl_days: float = 7.0
+    search_cache_ttl_hours: float = 24.0
+
+    # Research integrations
+    tavily_api_key: str | None = None
+    github_token: str | None = Field(None, alias="CONCEPT_DESK_GITHUB_TOKEN")
+    semantic_scholar_api_key: str | None = None
+    openalex_mailto: str | None = None
+    openalex_api_key: str | None = None
+
+    # Behaviour
+    http_timeout_seconds: float = 20.0
+    http_connect_timeout_seconds: float = 10.0
+    http_max_retries: int = 2
+    http_max_backoff_seconds: float = 10.0
+    # Trust the OS certificate store as well as certifi (needed behind antivirus HTTPS scanning).
+    http_trust_os_store: bool = True
+    # Stop querying a provider after this many consecutive "cannot reach the host" failures.
+    provider_max_connectivity_failures: int = 2
+    verify_urls: bool = True
+    max_competitor_queries: int = 4
+    max_github_queries: int = 3
+    max_paper_queries: int = 3
+    rate_limit_analyses_per_hour: int = 6
+
+    # Public limits, per day (UTC). 0 switches one off.
+    public_limits: bool | None = Field(None, description="unset: on unless APP_ENV is development or test")
+    limit_reports_per_desk_per_day: int = 3
+    limit_reports_per_ip_per_day: int = 15  # generous: a college network can share one address
+    limit_reports_total_per_day: int = 20
+    limit_llm_tokens_per_day: int = 250_000  # after this, reports are evidence-only until midnight UTC
+    trusted_proxy_hops: int = 0  # how many of our own proxies add to X-Forwarded-For
+
+    @property
+    def limits_on(self) -> bool:
+        # Anything that is not plainly a developer's machine counts as public, so a typo in APP_ENV is safe.
+        return self.app_env.strip().lower() not in ("development", "test") if self.public_limits is None else self.public_limits
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    @property
+    def llm_enabled(self) -> bool:
+        from .llm.providers import configured_providers
+
+        return bool(configured_providers(self))
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
