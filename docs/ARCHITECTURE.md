@@ -166,25 +166,44 @@ evidence cannot justify it. The exact rule, inputs and sources are stored with e
 
 | Score | 10 | 30 | 50 | 70 | 90 | Withheld when |
 |---|---|---|---|---|---|---|
-| Similarity | Adjacent products only | Indirect competitors | 1-2 direct | 3+ direct, or 1 showing half the key features | 3+ each showing half | No web search, or nothing comparable found |
-| Differentiation | 3+ close direct competitors | Any direct competitor | Indirect only | +1 level if a source states an unmet need | Never | No comparable product or paper |
+| Similarity | Adjacent products only | Indirect competitors | 1-2 direct | 3+ direct, or 1 close | 3+ close | No web search, or nothing comparable found |
+| Differentiation | 3+ close competitors | Any direct or close competitor | Indirect only | Never | Never | No comparable product or paper; or above 30 when under ¾ of the searches worked |
 | Feasibility (difficulties) | 4+ high | 2-3 high | 1 high or 3 moderate | Fewer | Software, at most 1 moderate, 2+ similar projects | Non-software and none recognised |
 | Research | 1-2 background papers | 3+ background | 1-2 direct | 3-4 direct | 5+ direct | No papers found |
-| Opportunity | | At most this if feasibility is under 50 | The differentiation level | The differentiation level | Never | No source states an unmet need |
+| Potential (key `opportunity`) | | Cap: feasibility under 50, or the submitter's own figures leave nothing per sale | 1 independent source states the need (study: 1 paper states the problem is unresolved) | 2+ independent sources (study: papers from 2+ author groups, and 3+ related papers kept) | Never | No independent source states the need (study: no paper states it is unresolved), or feasibility not scored |
 
-For research ideas, similarity and differentiation compare with papers instead of products.
+*Close* means the competitor's own page shows at least half of the key features, whatever label the model gave it. For research
+ideas, similarity and differentiation compare with papers instead of products.
 
-**Confidence** is the weighted mean of five parts, each 0 to 1:
+**Each piece of evidence is counted once.**
+
+| Score | Built from | Not built from |
+|---|---|---|
+| Similarity | How many competitors (or papers) do the same thing, and how close they are | Needs, feasibility |
+| Differentiation | The same competitor closeness, read the other way round | Needs (counted under potential only) |
+| Feasibility | Difficulties recognised in the idea, similar open-source projects | Competitors, needs |
+| Research | Papers kept, direct vs background | Needs |
+| Potential, commercial | Needs quoted from retrieved, independent sources (one per site or author); technical feasibility; unit economics from the submitter's own figures | Differentiation, similarity, a need written only in the submission, a need quoted from a page selling a solution |
+| Potential, research | Papers stating the problem is unresolved (significance shown by a body of related work); methodological feasibility | Web demand, differentiation |
+
+Similarity and differentiation still share their input (they are two readings of competitor closeness); potential is independent of both,
+so a crowded market with proven demand can have high similarity and high potential.
+
+**Confidence** is the weighted mean of seven parts, each 0 to 1:
 
 | Part | Weight | Meaning |
 |---|---|---|
-| Quality | 0.25 | Full page read 1.0; paper 0.9 (1.0 in two indexes); repository 0.8; page opened 0.6; not opened 0.4; unreachable 0.1 |
-| Independence | 0.20 | Different sites, authors or owners; full marks at four |
-| Relevance | 0.20 | Match with the idea; full marks at 0.6 |
-| Consistency | 0.15 | Share of the evidence pointing the same way |
-| Coverage | 0.20 | Share of planned searches that worked |
+| Components | 0.25 | Share of the idea's named parts (methods, features) the score's sources cover |
+| Quality | 0.20 | Full page read 1.0; paper 0.9 (1.0 in two indexes); repository 0.8; page opened 0.6; not opened 0.4; unreachable 0.1 |
+| Independence | 0.15 | Different sites, authors or owners; full marks at four |
+| Relevance | 0.15 | Match with the idea; full marks at 0.6 |
+| Consistency | 0.10 | Share of the evidence pointing the same way |
+| Full text | 0.10 | Share of sources read in full, not just an excerpt or abstract |
+| Searches | 0.05 | Share of planned searches that worked |
 
-High from 0.75, medium from 0.5; at most medium with fewer than three independent sources, low with one. Feasibility is medium at most.
+High from 0.75, medium from 0.5; at most medium with fewer than three independent sources or under half the components covered, low
+with one source or under a quarter covered. One level lower if any search behind the score failed, low if fewer than half worked.
+Feasibility is medium at most. Potential is never more confident than feasibility.
 
 **Methodology version.** `METHODOLOGY` in `schemas.py` is saved with each report and is part of every saved model answer's key.
 Change it whenever these rules change: older reports then open with a notice asking for a new run, and older model answers are not

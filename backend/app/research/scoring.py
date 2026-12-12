@@ -121,6 +121,7 @@ def compute_scores(
     similar_repos: set[str] | None = None,
     judged: bool = True,
     components: list[str] | None = None,
+    viability: str | None = None,
 ) -> list[Score]:
     pmap = {p.provider: p for p in providers}
     smap = {s.id: s for s in sources or []}
@@ -183,7 +184,6 @@ def compute_scores(
             [i for c in (direct or competitors)[:6] for i in c.source_ids], ["tavily"], [c.kind for c in competitors])
 
     # 2. Differentiation -------------------------------------------------------------------
-    need_ids = [i for n in needs for i in n.source_ids]
     level, why = None, ""
     if is_research:
         base = 30 if len(direct_papers) >= 3 else 50 if direct_papers else None
@@ -205,16 +205,16 @@ def compute_scores(
         base, missing = None, (f"only {round(searched * 100)}% of the planned searches worked and the competitors found are not close, so some searches failed "
                                "and closer products may have been missed. Not finding them is not evidence of a difference.")
     if base is not None:
-        level = min(70, base + (20 if needs else 0))
-        why += f", and {len(needs)} unmet need{'s are' if len(needs) != 1 else ' is'} stated in the sources." if needs else ", and no source stated an unmet need."
+        level = base  # stated needs are counted once, under potential, not here as well
+        why += "."
     differentiation = make(
         "differentiation", "Differentiation potential", level, why if level else missing,
         "10 = three or more close competitors (showing at least half your key features), 30 = any direct or close competitor, 50 = indirect competitors "
-        "only; one level higher if a source states an unmet need. Never above 70, and not scored above 30 when fewer than three quarters of the searches "
-        "worked. Features we did not see are not counted as missing.",
-        ["How close the competitors found are", "Needs or limitations quoted from sources"],
-        {"direct": len(direct_papers if is_research else direct), "close": len(close), "stated_needs": len(needs), "searches_worked": round(searched, 2)},
-        [*([p.source_id for p in direct_papers] if is_research else [i for c in (direct or indirect)[:6] for i in c.source_ids]), *need_ids],
+        "only. Only how close the competitors are counts here; demand is judged under potential. Not scored above 30 when fewer than three quarters "
+        "of the searches worked. Features we did not see are not counted as missing.",
+        ["How close the competitors found are"],
+        {"direct": len(direct_papers if is_research else direct), "close": len(close), "searches_worked": round(searched, 2)},
+        [p.source_id for p in direct_papers] if is_research else [i for c in (direct or indirect)[:6] for i in c.source_ids],
         ["openalex"] if is_research else ["tavily"], [c.kind for c in competitors] or [p.relationship for p in papers])
 
     # 3. Feasibility ------------------------------------------------------------------------
@@ -261,19 +261,52 @@ def compute_scores(
         ["Papers on the same question or method", "Background papers"], {"direct_papers": n, "background_papers": len(papers) - n},
         [p.source_id for p in papers], ["openalex", "semantic_scholar"], [p.relationship for p in papers])
 
-    # 5. Opportunity ------------------------------------------------------------------------
-    level = None
-    if needs and differentiation.value and feasibility.value:
-        level = min(differentiation.value, 70 if feasibility.value >= 50 else 30)
+    # 5. Potential (key "opportunity") ----------------------------------------------------
+    # Built from demand (or, for a study, an unresolved problem) and feasibility only: never from differentiation,
+    # so a stated need is counted once. Needs come from retrieved, independent sources; a need written only in the
+    # submission, or on a page selling a solution, is not evidence of demand.
+    need_srcs = {n.source_ids[0]: smap[n.source_ids[0]] for n in needs if n.source_ids and n.source_ids[0] in smap}
+    owners = {_owner(src) for src in need_srcs.values()}
+    feas_v = feasibility.value
+    level, caps = None, []
+    if is_research:
+        unresolved = {_owner(src) for src in need_srcs.values() if src.type == "paper"}
+        studied = len(papers) >= 3  # significance: a body of work treats the question as worth studying
+        if unresolved and feas_v is not None:
+            level = 70 if len(unresolved) >= 2 and studied else 50
+            if not studied:
+                caps.append("fewer than three related papers were kept, so the question's significance is not shown")
+        why = (f"{len(unresolved)} paper{'s' if len(unresolved) != 1 else ''} from different authors state{'s' if len(unresolved) == 1 else ''} an unresolved "
+               f"problem, and {len(papers)} related papers were kept." if unresolved else
+               "no retrieved paper states that the problem is unresolved, so its significance is not shown. Gaps the report suggests are hypotheses, "
+               "and a problem described only in your submission is not evidence.")
+        method_text = ("For a study: 50 = one paper states the problem is unresolved, 70 = papers from two or more author groups do and at least three related "
+                       "papers were kept; at most 30 if methodological feasibility is below 50.")
+        criteria = ["Papers stating the problem is unresolved", "Body of related work (significance)", "Methodological feasibility"]
+        needed = ["openalex", "semantic_scholar"]
+        inputs = {"unresolved_problem_sources": len(unresolved), "related_papers": len(papers), "feasibility": feas_v}
+    else:
+        if owners and feas_v is not None:
+            level = 70 if len(owners) >= 2 else 50
+        why = (f"{len(owners)} independent source{'s' if len(owners) != 1 else ''} state{'s' if len(owners) == 1 else ''} the need in their own words."
+               if owners else "no independent source states this need. A need described only in your submission, or on a page selling a solution, is not "
+               "evidence of demand.")
+        method_text = ("50 = one independent source states the need, 70 = two or more independent sources do; at most 30 if technical feasibility is "
+                       "below 50 or if your own figures leave the business nothing per sale. It does not forecast demand.")
+        criteria = ["Needs quoted from independent sources", "Technical feasibility", "Unit economics from your own figures"]
+        needed = ["tavily"]
+        inputs = {"independent_need_sources": len(owners), "feasibility": feas_v, "viability_problem": bool(viability)}
+        if viability:
+            caps.append(viability)
+    if level is not None and feas_v is not None and feas_v < 50:
+        caps.append(f"feasibility is {feas_v}")
+    if level is not None and caps:
+        level = min(level, 30 if (feas_v is not None and feas_v < 50) or (viability and not is_research) else 50)
+        why += " Capped because " + "; ".join(caps) + "."
+    if owners and feas_v is None:
+        why = "feasibility could not be scored, so potential is not scored either."
     opportunity = make(
-        "opportunity", "Opportunity assessment", level,
-        "At least one source states an unmet need. This takes the differentiation level, reduced where the idea is hard to build. It does not forecast demand."
-        if level else "no retrieved source states an unmet need, or a score it depends on was withheld. That does not mean there is no demand."
-        if not (needs and differentiation.value and feasibility.value) else "",
-        "The differentiation level, but at most 30 if feasibility is below 50. Scored only when a retrieved source states an unmet need.",
-        ["A need or limitation quoted from a source", "Differentiation", "Feasibility"],
-        {"stated_needs": len(needs), "differentiation": differentiation.value, "feasibility": feasibility.value},
-        [*need_ids, *differentiation.source_ids], ["tavily"], ["need"] * len(needs))
+        "opportunity", "Opportunity assessment", level, why, method_text, criteria, inputs, list(need_srcs), needed, ["need"] * len(need_srcs))
     if level is not None:
-        opportunity.confidence = min(opportunity.confidence, differentiation.confidence, feasibility.confidence, key=ORDER.index)  # type: ignore[assignment]
+        opportunity.confidence = min(opportunity.confidence, feasibility.confidence, key=ORDER.index)  # type: ignore[assignment]
     return [similarity, differentiation, feasibility, research, opportunity]

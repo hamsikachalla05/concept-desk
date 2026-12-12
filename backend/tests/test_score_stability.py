@@ -60,7 +60,7 @@ def test_failed_searches_never_raise_differentiation_and_always_lower_confidence
     full = _scores(found, web_ok=4, web_failed=0, needs=1)
     # Half the web searches failed: the competitors that would have come from them are missing.
     half = _scores(found[:1], web_ok=2, web_failed=2, needs=1)
-    nothing = _scores([], web_ok=0, web_failed=4, needs=1)
+    nothing = _scores([], web_ok=0, web_failed=4, needs=0)  # nothing retrieved: no quoted need either
     for key in ("differentiation", "opportunity"):
         a, b = full[key].value, half[key].value
         assert b is None or a is None or b <= a, (key, a, b)

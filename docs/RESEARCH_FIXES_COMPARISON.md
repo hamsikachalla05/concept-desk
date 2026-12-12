@@ -210,3 +210,48 @@ Problems I fixed:
 Saved reports work this out from their own record of model calls.
 
 **One gap remains:** the per-step record of model calls (which provider was used and why one failed) is stored with each report but not shown in the UI.
+
+## Potential scoring: a stated need counts once, with category-aware criteria (methodology 2026-12-12.2)
+
+This follows your decision to count a stated need only once.
+
+- **Differentiation** comes only from how close the competitors are (for studies, how close the papers are). Stated needs no longer raise it.
+- **Potential** (the `opportunity` score) no longer builds on differentiation.
+  - **Commercial ideas** (software, hardware, consumer, services, social impact, business): potential comes from needs quoted from retrieved, independent sources, counting each site or author once. It is capped at 30 when technical feasibility is below 50, or when the submitter's own figures leave the business nothing per sale (Velnora's ₹0 of ₹100).
+  - **Research ideas**: potential needs a retrieved paper that states the problem is unresolved. It reaches 70 only when papers from two or more author groups say so and at least three related papers were kept, which shows the question's significance. It is capped at 30 when methodological feasibility is below 50. Web demand does not count for a study.
+- **What never counts as demand:** a need written only in the submission, or quoted from a page selling a solution. With no independent source, potential is not scored, and the report says why.
+
+### Scores before and after
+
+Scores are shown as value/confidence; "–" means not scored because the evidence was insufficient.
+
+**The five recorded runs, replayed offline.** These are the same evidence and model answers at each commit. None of them contains a need quoted from an independent source, so potential stays unscored and nothing changes between the previous commit and today's.
+
+| Report | Similarity | Differentiation | Feasibility | Research | Potential |
+|---|---|---|---|---|---|
+| Concept Desk | 70/med | 30/med | 50/med | 10/low | – |
+| Food waste | 70/med | 30/med | 50/med | 50/low | – |
+| PEAK | 70/med | 30/med | 50/med | 70/med | – |
+| Velnora | 30/low | 50/low | 50/med | 50/med | – |
+| GCACE | 70/med | 30/med | 50/med | 70/med | – |
+
+**The live re-runs from this morning, re-scored offline from their saved evidence.** The arrow goes from the scores as the run produced them to the scores under today's rules.
+
+| Report | Similarity | Differentiation | Potential | Why |
+|---|---|---|---|---|
+| Food waste | 30 → 70 | 70 → 30 | 70/med → 50/low | HungerBox counts as close. The one stated need now counts once, under potential only. |
+| PEAK | 70 | 50 → 30 | 50 → – | Three direct papers give 30. The need came from a web page, not from a paper stating that the problem is unresolved. |
+| Concept Desk, Velnora, GCACE | unchanged | unchanged | – | No independent need was quoted, so potential is not scored. |
+
+### Tests
+
+`tests/test_potential_scoring.py` uses unseen examples (a tutoring marketplace and a drift-detection study). It checks that:
+- one stated need changes only potential, and potential never reads differentiation;
+- a need that cites no retrieved source gives no credit;
+- three pages from one site count as one source;
+- no evidence means no score and low confidence, and failed searches lower confidence;
+- a crowded market with proven demand can score similarity 90 and potential 70;
+- a novel but hard idea gets potential capped at 30;
+- a ₹0 margin caps commercial potential;
+- research potential needs papers stating the problem is unresolved, and web demand does not count;
+- the same evidence is judged differently for a study and a product.

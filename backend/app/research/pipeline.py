@@ -262,7 +262,7 @@ class ResearchPipeline:
         def score(factors=None):
             return compute_scores(competitors, comparison, repos, papers, rules, providers, feas.triggers(idea, rules), sources=self.registry.all(),
                                   needs=self.needs, kind=self.kind, factors=factors, similar_repos=self.similar_repos, judged=self.judged,
-                                  components=self.components)
+                                  components=self.components, viability=self._viability())
 
         scores = score()
         await self.progress("assess", "done", "Scored with written rules")
@@ -1321,6 +1321,13 @@ class ResearchPipeline:
             parts[k] = [ig.apply_kind(c, submission, reg, self.kind_hints.get(c.text, "")) for c in parts[k]]
         parts["novelty"].statement = ig.apply_kind(parts["novelty"].statement, submission, reg, self.kind_hints.get(parts["novelty"].statement.text, ""))
         return parts
+
+    def _viability(self) -> str | None:
+        """Why the submitter's own figures leave the business nothing per sale, if they do."""
+        if not self.business:
+            return None
+        bad = next((u for u in self.economics if u.problem), None)
+        return f"your own figures leave the business {bad.money(bad.retained)} of each {bad.money(bad.price)} payment" if bad else None
 
     def _closest(self, competitors: list[Competitor], papers: list[Paper]) -> ig.Closest | None:
         """The work that a novelty claim most needs to be checked against."""

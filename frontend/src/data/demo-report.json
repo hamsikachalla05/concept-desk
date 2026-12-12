@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "methodology": "2026-12-12.1",
+  "methodology": "2026-12-12.2",
   "is_demo": true,
   "mode": "demo",
-  "generated_at": "2026-12-12T01:51:28.745846Z",
+  "generated_at": "2026-12-12T08:47:52.171911Z",
   "llm_used": true,
   "idea": {
     "title": "Petal Clinic",
@@ -587,34 +587,31 @@
     {
       "key": "differentiation",
       "name": "Differentiation potential",
-      "value": 50,
-      "band": "moderate",
+      "value": 30,
+      "band": "low",
       "criteria": [
-        "How close the competitors found are",
-        "Needs or limitations quoted from sources"
+        "How close the competitors found are"
       ],
-      "method": "10 = three or more close competitors (showing at least half your key features), 30 = any direct or close competitor, 50 = indirect competitors only; one level higher if a source states an unmet need. Never above 70, and not scored above 30 when fewer than three quarters of the searches worked. Features we did not see are not counted as missing. Confidence measures how complete the evidence is: 0.25 × share of your idea's named parts the sources cover + 0.20 × source quality + 0.15 × independence + 0.15 × relevance + 0.10 × consistency + 0.10 × share read in full + 0.05 × searches that worked. High from 0.75, medium from 0.5; at most medium with fewer than three independent sources or under half of the parts covered, low with one source or under a quarter covered; one level lower if any search failed, low if fewer than half worked.",
+      "method": "10 = three or more close competitors (showing at least half your key features), 30 = any direct or close competitor, 50 = indirect competitors only. Only how close the competitors are counts here; demand is judged under potential. Not scored above 30 when fewer than three quarters of the searches worked. Features we did not see are not counted as missing. Confidence measures how complete the evidence is: 0.25 × share of your idea's named parts the sources cover + 0.20 × source quality + 0.15 × independence + 0.15 × relevance + 0.10 × consistency + 0.10 × share read in full + 0.05 × searches that worked. High from 0.75, medium from 0.5; at most medium with fewer than three independent sources or under half of the parts covered, low with one source or under a quarter covered; one level lower if any search failed, low if fewer than half worked.",
       "inputs": {
         "direct": 1,
         "close": 0,
-        "stated_needs": 1,
         "searches_worked": 1.0,
         "confidence_parts": {
           "components": 0.4,
-          "quality": 0.7,
-          "independence": 0.5,
-          "relevance": 0.76,
+          "quality": 0.4,
+          "independence": 0.25,
+          "relevance": 0.69,
           "consistency": 0.5,
           "full_text": 0,
           "searches": 1.0
         }
       },
-      "explanation": "0 competitors show at least half of your key features and 1 are direct, and 1 unmet need is stated in the sources.",
+      "explanation": "0 competitors show at least half of your key features and 1 are direct.",
       "source_ids": [
-        "S1",
-        "S9"
+        "S1"
       ],
-      "confidence": "medium",
+      "confidence": "low",
       "disclaimer": "A rough five-level judgement (10, 30, 50, 70 or 90) from written rules. It has not been statistically validated. Not a probability or a prediction of success."
     },
     {
@@ -690,31 +687,30 @@
       "value": 50,
       "band": "moderate",
       "criteria": [
-        "A need or limitation quoted from a source",
-        "Differentiation",
-        "Feasibility"
+        "Needs quoted from independent sources",
+        "Technical feasibility",
+        "Unit economics from your own figures"
       ],
-      "method": "The differentiation level, but at most 30 if feasibility is below 50. Scored only when a retrieved source states an unmet need. Confidence measures how complete the evidence is: 0.25 × share of your idea's named parts the sources cover + 0.20 × source quality + 0.15 × independence + 0.15 × relevance + 0.10 × consistency + 0.10 × share read in full + 0.05 × searches that worked. High from 0.75, medium from 0.5; at most medium with fewer than three independent sources or under half of the parts covered, low with one source or under a quarter covered; one level lower if any search failed, low if fewer than half worked.",
+      "method": "50 = one independent source states the need, 70 = two or more independent sources do; at most 30 if technical feasibility is below 50 or if your own figures leave the business nothing per sale. It does not forecast demand. Confidence measures how complete the evidence is: 0.25 × share of your idea's named parts the sources cover + 0.20 × source quality + 0.15 × independence + 0.15 × relevance + 0.10 × consistency + 0.10 × share read in full + 0.05 × searches that worked. High from 0.75, medium from 0.5; at most medium with fewer than three independent sources or under half of the parts covered, low with one source or under a quarter covered; one level lower if any search failed, low if fewer than half worked.",
       "inputs": {
-        "stated_needs": 1,
-        "differentiation": 50,
+        "independent_need_sources": 1,
         "feasibility": 50,
+        "viability_problem": false,
         "confidence_parts": {
           "components": 0.4,
-          "quality": 0.7,
-          "independence": 0.5,
-          "relevance": 0.76,
+          "quality": 1.0,
+          "independence": 0.25,
+          "relevance": 0.83,
           "consistency": 1.0,
           "full_text": 0,
           "searches": 1.0
         }
       },
-      "explanation": "At least one source states an unmet need. This takes the differentiation level, reduced where the idea is hard to build. It does not forecast demand.",
+      "explanation": "1 independent source states the need in their own words.",
       "source_ids": [
-        "S9",
-        "S1"
+        "S9"
       ],
-      "confidence": "medium",
+      "confidence": "low",
       "disclaimer": "A rough five-level judgement (10, 30, 50, 70 or 90) from written rules. It has not been statistically validated. Not a probability or a prediction of success."
     }
   ],
@@ -725,7 +721,7 @@
       "provider": "tavily",
       "title": "LeafLens - Houseplant disease diagnosis from a photo",
       "url": "https://leaflens.example/",
-      "retrieved_at": "2026-12-12T01:51:28.712535Z",
+      "retrieved_at": "2026-12-12T08:47:52.154167Z",
       "query": "Petal Clinic",
       "metadata": {
         "providers": [
@@ -747,7 +743,7 @@
       "provider": "tavily",
       "title": "Greenhouse Notes | Plant care journal and reminders",
       "url": "https://greenhousenotes.example/",
-      "retrieved_at": "2026-12-12T01:51:28.712684Z",
+      "retrieved_at": "2026-12-12T08:47:52.154249Z",
       "query": "Petal Clinic",
       "metadata": {
         "providers": [
@@ -769,7 +765,7 @@
       "provider": "tavily",
       "title": "SproutCheck: identify plants from a photo",
       "url": "https://sproutcheck.example/",
-      "retrieved_at": "2026-12-12T01:51:28.712787Z",
+      "retrieved_at": "2026-12-12T08:47:52.154310Z",
       "query": "Petal Clinic",
       "metadata": {
         "providers": [
@@ -790,7 +786,7 @@
       "provider": "tavily",
       "title": "The Potting Shed Helpline - ask a horticulturist",
       "url": "https://pottingshed.example/helpline",
-      "retrieved_at": "2026-12-12T01:51:28.712977Z",
+      "retrieved_at": "2026-12-12T08:47:52.154385Z",
       "query": "Petal Clinic",
       "metadata": {
         "providers": [
@@ -812,7 +808,7 @@
       "provider": "tavily",
       "title": "10 best plant care apps (2026 review)",
       "url": "https://blog.example.com/best-plant-apps",
-      "retrieved_at": "2026-12-12T01:51:28.713115Z",
+      "retrieved_at": "2026-12-12T08:47:52.154429Z",
       "query": "Petal Clinic",
       "metadata": {
         "providers": [
@@ -835,7 +831,7 @@
       "provider": "github",
       "title": "demo-garden/leaf-disease-classifier",
       "url": "https://example.com/demo/repos/leaf-disease-classifier",
-      "retrieved_at": "2026-12-12T01:51:28.715013Z",
+      "retrieved_at": "2026-12-12T08:47:52.155407Z",
       "query": "plant disease classification",
       "metadata": {
         "full_name": "demo-garden/leaf-disease-classifier",
@@ -874,7 +870,7 @@
       "provider": "github",
       "title": "demo-garden/plant-care-journal",
       "url": "https://example.com/demo/repos/plant-care-journal",
-      "retrieved_at": "2026-12-12T01:51:28.715311Z",
+      "retrieved_at": "2026-12-12T08:47:52.155560Z",
       "query": "plant disease classification",
       "metadata": {
         "full_name": "demo-garden/plant-care-journal",
@@ -912,7 +908,7 @@
       "provider": "github",
       "title": "fern-lab/plant-symptom-dataset",
       "url": "https://example.com/demo/repos/plant-symptom-dataset",
-      "retrieved_at": "2026-12-12T01:51:28.715613Z",
+      "retrieved_at": "2026-12-12T08:47:52.155715Z",
       "query": "plant disease classification",
       "metadata": {
         "full_name": "fern-lab/plant-symptom-dataset",
@@ -950,7 +946,7 @@
       "provider": "openalex",
       "title": "Diagnosing houseplant leaf disease from smartphone photos",
       "url": "https://doi.org/10.5555/demo.0001",
-      "retrieved_at": "2026-12-12T01:51:28.717610Z",
+      "retrieved_at": "2026-12-12T08:47:52.156849Z",
       "query": "houseplant leaf disease photo diagnosis",
       "metadata": {
         "doi": "10.5555/demo.0001",
@@ -983,7 +979,7 @@
       "provider": "openalex",
       "title": "Care journals and novice gardener persistence",
       "url": "https://doi.org/10.5555/demo.0002",
-      "retrieved_at": "2026-12-12T01:51:28.717836Z",
+      "retrieved_at": "2026-12-12T08:47:52.157026Z",
       "query": "houseplant leaf disease photo diagnosis",
       "metadata": {
         "doi": "10.5555/demo.0002",
@@ -1008,7 +1004,7 @@
     }
   ],
   "limitations": {
-    "retrieved_at": "2026-12-12T01:51:28.708510Z",
+    "retrieved_at": "2026-12-12T08:47:52.151720Z",
     "providers": [
       {
         "provider": "tavily",

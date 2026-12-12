@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field, field_validator
 
 # How reports are scored and labelled. Change it whenever the rules change: saved reports
 # made another way are then marked as outdated, and saved model answers are not reused.
-METHODOLOGY = "2026-12-12.1"
+METHODOLOGY = "2026-12-12.2"
 
 EvidenceLabel = Literal["VERIFIED", "INFERRED", "UNVERIFIED", "NOT_FOUND"]
 Confidence = Literal["high", "medium", "low"]
