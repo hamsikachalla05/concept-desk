@@ -30,7 +30,8 @@ RULES: list[Rule] = [
     Rule("hardware", "Physical hardware", r"\b(hardware|sensors?|(physical|smart|iot|wearable|custom|handheld) devices?|wearables?|iot|robots?|robotics|drones?|arduino|raspberry pi|3d.?print\w*|embedded|microcontroller\w*|esp32)\b",
          "high", "Physical products add prototyping, sourcing, certification and manufacturing cycles that software does not have.",
          bottleneck="Hardware iteration cycles are slow and costly compared with software."),
-    Rule("ml_training", "Custom model training", r"\b(train(ing)? (a |our |custom |its own )?models?|fine.?tun\w*|datasets?|computer vision|image recognition|object detection|photo (diagnos|identif|recogni)\w*|from (a )?photos?|classifiers?|predictive models?|deep learning|neural net\w*)\b",
+    # Training intent only: mentioning data or a dataset is not the same as training a model.
+    Rule("ml_training", "Custom model training", r"\b(train(s|ed|ing)? (a |an |our |the |custom |its own |new )?(\w+ )?(models?|classifiers?|networks?|detectors?)|fine.?tun\w*|computer vision|image recognition|object detection|photo (diagnos|identif|recogni)\w*|(build|builds|building|develop|developing|create|creating) (a |an )?(\w+ ){0,2}(classifiers?|predictive models?|forecasting models?|ml models?|machine.learning models?|deep.learning models?)|deep learning|neural net\w*)\b",
          "high", "Training or fine-tuning models needs labelled data, evaluation and compute.",
          data=("Labelled training and evaluation data",), bottleneck="Collecting and labelling enough representative data."),
     Rule("llm", "Language-model features", r"\b(ai|llms?|gpt|gemini|claude|chatbots?|language models?|generative|summari[sz]\w*|ai assistants?|ai agents?|agentic)\b",
@@ -87,24 +88,50 @@ def _idea_text(idea: IdeaIn) -> str:
     return " ".join(filter(None, [idea.title, idea.description, idea.problem, idea.solution, idea.tech_preferences])).lower()
 
 
+NEGATION = re.compile(r"\b(no|not|without|never|don'?t|doesn'?t|does not|do not|instead of|rather than|avoid\w*|no need (for|to))\W+(\w+\W+){0,3}$")
+
+
+def _proposed(pattern: str, text: str) -> re.Match | None:
+    """The first match the submitter actually proposes: "without training a model" does not count."""
+    for m in re.finditer(pattern, text):
+        if not NEGATION.search(text[max(0, m.start() - 40): m.start()]):
+            return m
+    return None
+
+
 def triggers(idea: IdeaIn, rules: list[Rule]) -> dict[str, str]:
     """The words in the submission that switched each rule on (so the report can show why)."""
     text = _idea_text(idea)
     out: dict[str, str] = {}
     for r in rules:
-        m = re.search(r.pattern, text)
+        m = _proposed(r.pattern, text)
         out[r.name] = m.group(0) if m else f"category: {idea.category}"
     return out
 
 
 def detect(idea: IdeaIn) -> list[Rule]:
     text = _idea_text(idea)
-    hits = [r for r in RULES if re.search(r.pattern, text)]
+    hits = [r for r in RULES if _proposed(r.pattern, text)]
     if idea.category == "hardware" and not any(r.key == "hardware" for r in hits):
         hits.insert(0, RULES[0])
     if idea.category == "ai_ml" and not any(r.key in ("ml_training", "llm") for r in hits):
-        hits.append(next(r for r in RULES if r.key == "llm"))
+        # An AI/ML idea that predicts or classifies needs a trained model; otherwise assume a hosted language model.
+        predictive = re.search(r"\b(predict\w*|forecast\w*|classif\w*|detect\w*|recogni[sz]\w*|estimat\w*)\b", text)
+        hits.append(next(r for r in RULES if r.key == ("ml_training" if predictive else "llm")))
     return hits
+
+
+BUSINESS_FACTOR_RE = re.compile(r"\b(unit economics|revenue|financ\w*|sustainab\w*|customer acquisition|acquisition|pricing|price|accessib\w*|operational|operations|"
+                                r"demand|marketing|distribution|go.to.market|margin\w*|cash.?flow|funding)\b", re.I)
+
+
+def is_business(factor: FeasibilityFactor) -> bool:
+    return bool(BUSINESS_FACTOR_RE.search(factor.name))
+
+
+def technical(factors: list[FeasibilityFactor]) -> list[FeasibilityFactor]:
+    """The difficulties of building it; money and customers are judged separately."""
+    return [f for f in factors if not is_business(f)]
 
 
 def complexity_of(rules: list[Rule]) -> str:

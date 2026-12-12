@@ -79,7 +79,10 @@ GUIDES: dict[str, Kind] = {
         "Compare it with the papers given: what each measured, where, and how. gaps = open questions or limitations that papers state. differentiation = how the "
         "design could add to those papers. stack = method, instruments, sampling, controls and statistics. mvp = a pilot study; mvp_features = what the pilot "
         "measures; mvp_architecture = the study design (sites, samples, controls, blanks). roadmap = protocol, pilot, full study, write-up. risks = confounders, "
-        "contamination, sample size, ethics and access.",
+        "contamination, sample size, ethics and access. Methodology: for every method the submitter names, state the exact statistical guarantee it "
+        "provides as the submitter or a source states it (for example Type I error control, anytime-valid validity under optional stopping, "
+        "average run length, confidence-interval coverage, false discovery rate); these are different guarantees, so never present one as another. "
+        "Cover experimental design (baselines, metrics, ablations, data) and gaps that papers themselves state.",
         (("Question", "One testable hypothesis with a named outcome", "Keeps the sampling and the analysis honest."),
          ("Design", "Exposed and control conditions, with repeats", "Separates the effect from background variation."),
          ("Measurement", "The method used by the closest papers", "Makes your results comparable with theirs."),
@@ -125,6 +128,20 @@ GUIDES: dict[str, Kind] = {
          ("Decide", ("Check profit per customer", "Grow, change or stop"))),
         "A hand-run pilot is plausibly weeks, plus the time any licence takes."),
 }
+
+
+# Added to the guide for any idea that has to pay for itself: social-impact ventures, services, consumer
+# products and anything with a price in it. The idea's type still decides the rest of the advice.
+BUSINESS_LENS = (
+    "This idea has to sustain itself financially. feasibility_factors must include, where relevant: financial sustainability, unit economics "
+    "(what the business keeps from each payment after what it pays out), operational feasibility (who does the work and at what cost), "
+    "accessibility for the stated audience (price, language, devices, time) and customer acquisition (how the first customers are reached and what that costs). "
+    "Work from the submitter's own prices and splits; if they leave the business nothing per payment, say so. Do not change the business model; "
+    "a different model may be suggested only as an extension, starting with \"Extension:\".")
+
+
+def needs_business_lens(idea: IdeaIn, kind: str, states_money: bool) -> bool:
+    return kind != RESEARCH and (idea.category in ("social_impact", "consumer", "saas", "other") or kind in (SERVICE, CONSUMER) or states_money)
 
 
 def stack_for(kind: str, idea: IdeaIn) -> list[StackItem]:
