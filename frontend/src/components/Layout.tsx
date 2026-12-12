@@ -1,23 +1,32 @@
 import { Menu, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
-import { Sparkle, Sprig } from './Botanicals'
+
+export function Mark({ className = '' }: { className?: string }) {
+  return (
+    <svg width="26" height="26" viewBox="0 0 26 26" fill="none" aria-hidden="true" className={className}>
+      <rect x="3" y="4" width="20" height="18" rx="4" stroke="currentColor" strokeWidth="1.75" />
+      <path d="M8 10C10 7 16 7 18 10" className="text-secondary" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+      <circle cx="13" cy="15" r="2.5" fill="currentColor" />
+    </svg>
+  )
+}
 
 export function Logo({ className = '' }: { className?: string }) {
   return (
-    <Link to="/" className={`group inline-flex items-end gap-1.5 ${className}`} aria-label="concept desk. home">
-      <Sprig className="h-9 w-7 -translate-y-0.5 transition-transform duration-500 group-hover:-rotate-6" />
-      <span className="font-display text-[1.7rem] font-semibold leading-none tracking-tight text-oxblood">
-        concept desk<span className="text-clay">.</span>
+    <Link to="/" className={`inline-flex shrink-0 items-center gap-2 text-primary transition-opacity duration-150 hover:opacity-85 ${className}`} aria-label="concept desk. home">
+      <Mark />
+      <span className="whitespace-nowrap font-display text-title-lg text-ink">
+        concept desk<span className="text-secondary">.</span>
       </span>
     </Link>
   )
 }
 
 const links = [
-  { to: '/#how', label: 'How it works' },
-  { to: '/example', label: 'Example report' },
-  { to: '/desk', label: 'My desk' },
+  { to: '/', label: 'Overview', end: true },
+  { to: '/example', label: 'Example report', end: false },
+  { to: '/desk', label: 'My Desk', end: false },
 ]
 
 export function Nav() {
@@ -26,50 +35,47 @@ export function Nav() {
   useEffect(() => setOpen(false), [loc.pathname, loc.hash])
 
   return (
-    <header className="no-print sticky top-0 z-40 border-b border-sand/60 bg-ivory/90 backdrop-blur-[2px]">
-      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-50 focus:bg-cream focus:px-3 focus:py-2">
+    <header className="no-print sticky top-0 z-40 border-b border-line bg-surface">
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-50 focus:rounded-sm focus:bg-surface focus:px-3 focus:py-2">
         Skip to content
       </a>
-      <nav className="mx-auto flex max-w-6xl items-center justify-between px-5 py-3.5 sm:px-8" aria-label="Main">
+      <nav className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6" aria-label="Primary">
         <Logo />
-        <ul className="hidden items-center gap-1 md:flex">
+        <ul className="hidden items-center gap-6 md:flex">
           {links.map((l) => (
             <li key={l.to}>
               <NavLink
                 to={l.to}
+                end={l.end}
                 className={({ isActive }) =>
-                  `rounded-[3px] px-3 py-2 text-sm transition-colors hover:text-oxblood ${isActive && !l.to.includes('#') ? 'text-oxblood' : 'text-olive'}`
+                  `inline-block whitespace-nowrap border-b-2 py-5 text-sm font-medium transition-colors duration-150 ${isActive ? 'border-primary text-primary' : 'border-transparent text-ink-muted hover:text-primary'}`
                 }
               >
                 {l.label}
               </NavLink>
             </li>
           ))}
-          <li className="ml-3">
-            <Link to="/new" className="btn-primary btn-sm">
-              Explore an idea
-            </Link>
+          <li>
+            <Link to="/new" className="btn-primary btn-sm">Explore an idea</Link>
           </li>
         </ul>
         <button className="btn-ghost md:hidden" aria-expanded={open} aria-controls="mobile-menu" onClick={() => setOpen((o) => !o)}>
-          {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          {open ? <X className="h-5 w-5" aria-hidden="true" /> : <Menu className="h-5 w-5" aria-hidden="true" />}
           <span className="sr-only">Menu</span>
         </button>
       </nav>
       {open && (
-        <div id="mobile-menu" className="border-t border-sand/60 bg-ivory px-5 pb-5 md:hidden">
+        <div id="mobile-menu" className="border-t border-line bg-surface px-4 pb-5 md:hidden">
           <ul className="flex flex-col gap-1 pt-3">
             {links.map((l) => (
               <li key={l.to}>
-                <Link to={l.to} className="block py-2.5 text-olive hover:text-oxblood">
+                <NavLink to={l.to} end={l.end} className={({ isActive }) => `block py-2.5 text-sm font-medium ${isActive ? 'text-primary' : 'text-ink-muted hover:text-primary'}`}>
                   {l.label}
-                </Link>
+                </NavLink>
               </li>
             ))}
             <li className="pt-2">
-              <Link to="/new" className="btn-primary w-full">
-                Explore an idea
-              </Link>
+              <Link to="/new" className="btn-primary w-full">Explore an idea</Link>
             </li>
           </ul>
         </div>
@@ -80,36 +86,27 @@ export function Nav() {
 
 export function Footer() {
   return (
-    <footer className="no-print mt-24 border-t border-sand/70 bg-paper/60">
-      <div className="mx-auto grid max-w-6xl gap-10 px-5 py-14 sm:px-8 md:grid-cols-[1.4fr_1fr_1fr]">
-        <div>
-          <Logo />
-          <p className="mt-3 max-w-xs font-display text-lg italic text-olive">A little desk for big ideas.</p>
-          <p className="hand mt-4 text-xl">
-            ideas deserve investigation <Sparkle className="inline h-3 w-3 text-powder" />
+    <footer className="no-print mt-12 border-t border-line bg-surface-low">
+      <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-4 px-4 py-6 sm:flex-row sm:items-center sm:px-6">
+        <div className="max-w-xl">
+          <p className="text-body-sm text-ink-muted">
+            <span className="font-display text-ink">concept desk<span className="text-secondary">.</span></span> Evidence-first idea research.
+            No account or subscription required.
+          </p>
+          <p className="mt-1 text-label-md text-ink-muted">
+            Reports are a starting point for your own judgement, not a guarantee. Every claim cites a retrieved source, and every report
+            lists what was not searched.
           </p>
         </div>
-        <div>
-          <p className="eyebrow mb-3">The desk</p>
-          <ul className="space-y-2 text-sm">
-            <li><Link className="text-moss hover:text-oxblood" to="/new">Explore an idea</Link></li>
-            <li><Link className="text-moss hover:text-oxblood" to="/desk">My desk</Link></li>
-            <li><Link className="text-moss hover:text-oxblood" to="/example">Example report</Link></li>
+        <nav aria-label="Footer">
+          <ul className="flex flex-wrap items-center gap-6 text-label-md font-medium">
+            <li><Link className="text-ink hover:text-secondary" to="/">Overview</Link></li>
+            <li><Link className="text-ink hover:text-secondary" to="/new">New idea</Link></li>
+            <li><Link className="text-ink hover:text-secondary" to="/example">Example report</Link></li>
+            <li><Link className="text-ink hover:text-secondary" to="/desk">My Desk</Link></li>
+            <li><Link className="text-ink hover:text-secondary" to="/#evidence">How evidence is labelled</Link></li>
           </ul>
-        </div>
-        <div>
-          <p className="eyebrow mb-3">Our promise</p>
-          <ul className="space-y-2 text-sm text-moss">
-            <li><Link className="hover:text-oxblood" to="/#evidence">How we handle evidence</Link></li>
-            <li>No invented sources, ever.</li>
-            <li>Limitations shown on every report.</li>
-          </ul>
-        </div>
-      </div>
-      <div className="border-t border-sand/50">
-        <p className="mx-auto max-w-6xl px-5 py-5 text-xs text-olive sm:px-8">
-          © {new Date().getFullYear()} concept desk. Research reports are a starting point for your own judgement, not a guarantee.
-        </p>
+        </nav>
       </div>
     </footer>
   )
@@ -121,7 +118,7 @@ export function Layout() {
     if (hash) {
       const el = document.getElementById(hash.slice(1))
       if (el) {
-        el.scrollIntoView({ behavior: 'smooth' })
+        el.scrollIntoView()
         return
       }
     }

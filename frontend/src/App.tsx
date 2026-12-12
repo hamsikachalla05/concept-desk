@@ -1,6 +1,5 @@
 import { lazy, Suspense } from 'react'
 import { createBrowserRouter, Link, RouterProvider } from 'react-router-dom'
-import { PressedFlower } from './components/Botanicals'
 import { Layout } from './components/Layout'
 import Landing from './pages/Landing'
 
@@ -11,11 +10,11 @@ const Example = lazy(() => import('./pages/Example'))
 
 function NotFound() {
   return (
-    <div className="mx-auto max-w-lg px-5 py-24 text-center">
-      <PressedFlower className="mx-auto h-28 w-28" />
-      <h1 className="mt-5 text-5xl">This page wandered off.</h1>
-      <p className="mt-3 text-bark">We couldn't find what you were looking for.</p>
-      <Link to="/" className="btn-primary mt-7">Back to the desk</Link>
+    <div className="mx-auto max-w-lg px-4 py-24 text-center sm:px-6">
+      <p className="note-lg text-secondary">404</p>
+      <h1 className="mt-2 text-headline-lg">We couldn't find that page.</h1>
+      <p className="mt-3 text-body-md text-ink-muted">The address may be mistyped, or the page may have moved.</p>
+      <Link to="/" className="btn-primary mt-7">Back to the overview</Link>
     </div>
   )
 }

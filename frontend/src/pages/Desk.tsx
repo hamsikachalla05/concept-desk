@@ -1,15 +1,14 @@
-import { ArrowRight, Bookmark, BookmarkCheck, Clock, LoaderCircle, Search, ShieldCheck, Trash2, X } from 'lucide-react'
+import { ArrowRight, Bookmark, BookmarkCheck, Clock, FolderOpen, LoaderCircle, Search, ShieldCheck, Trash2, X } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { PressedFlower, Sparkle } from '../components/Botanicals'
 import { api, ApiError, ensureSession, history } from '../lib/api'
 import { categoryLabel, type AnalysisSummary } from '../lib/types'
 
 const STATUS: Record<string, { label: string; cls: string }> = {
-  queued: { label: 'Queued', cls: 'bg-chalk/60 text-moss' },
-  running: { label: 'Researching', cls: 'bg-sage/15 text-[#6b5f22]' },
-  completed: { label: 'Report ready', cls: 'bg-olive/12 text-olive' },
-  failed: { label: 'Did not finish', cls: 'bg-clay/15 text-clay' },
+  queued: { label: 'Queued', cls: 'bg-surface-mid text-ink-muted' },
+  running: { label: 'In progress', cls: 'bg-tertiary-soft text-tertiary-ink' },
+  completed: { label: 'Completed', cls: 'bg-primary-soft text-primary' },
+  failed: { label: 'Did not finish', cls: 'bg-secondary-soft text-secondary-ink' },
 }
 
 export default function Desk() {
@@ -88,116 +87,142 @@ export default function Desk() {
     }
   }
 
+  async function removeOne(a: AnalysisSummary) {
+    if (!window.confirm(`Delete the report "${a.title}" from your desk? This cannot be undone.`)) return
+    try {
+      await api.remove(a.id)
+      setItems((xs) => xs?.filter((x) => x.id !== a.id) ?? null)
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Could not delete that report.')
+    }
+  }
+
   const all = items ?? []
   const running = all.filter((i) => i.status === 'queued' || i.status === 'running').length
 
   return (
-    <div className="mx-auto max-w-6xl px-5 pt-10 sm:px-8 sm:pt-14">
-      <div className="flex flex-wrap items-end justify-between gap-6">
+    <div className="mx-auto w-full max-w-5xl px-4 py-10 sm:px-6 sm:py-12">
+      <div className="flex flex-col justify-between gap-4 border-b border-line pb-6 sm:flex-row sm:items-end">
         <div>
-          <p className="eyebrow">My desk</p>
-          <h1 className="mt-2 text-5xl leading-tight sm:text-6xl">Your ideas, kept.</h1>
-          <p className="mt-2 max-w-lg text-bark">
-            Every report you run is kept for you on Concept Desk and linked to this browser. <span className="hand text-lg">no account needed</span>
+          <p className="note-lg text-secondary">Private to this browser</p>
+          <h1 className="text-headline-lg">My Desk</h1>
+          <p className="mt-1 max-w-lg text-body-md text-ink-muted">
+            Every report you run is kept for you on Concept Desk and linked to this browser. No account needed.
           </p>
         </div>
-        <Link to="/new" className="btn-primary">New idea <ArrowRight className="h-4 w-4" aria-hidden="true" /></Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="btn-danger btn-sm" onClick={() => { setConfirming(true); setWiped(null) }} aria-controls="wipe-confirm" aria-expanded={confirming}>
+            <Trash2 className="h-4 w-4" aria-hidden="true" /> Delete everything
+          </button>
+          <Link to="/new" className="btn-primary btn-sm">Explore an idea <ArrowRight className="h-4 w-4" aria-hidden="true" /></Link>
+        </div>
       </div>
 
-      <div className="mt-10 flex flex-col gap-4 border-b border-sand/70 pb-4 md:flex-row md:items-center md:justify-between">
-        <div role="tablist" aria-label="Filter" className="flex gap-1">
+      {confirming && (
+        <div id="wipe-confirm" role="alertdialog" aria-labelledby="wipe-q" className="mt-6 rounded-xl border border-secondary/40 bg-secondary-soft p-5">
+          <p id="wipe-q" className="text-body-md text-secondary-ink">
+            Delete all ideas and reports on this desk, including any research still running? This cannot be undone.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-3">
+            <button type="button" className="btn-accent btn-sm" disabled={wiping} onClick={removeEverything}>
+              {wiping ? <><LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> Deleting…</> : 'Yes, delete everything'}
+            </button>
+            <button type="button" className="btn-secondary btn-sm" disabled={wiping} onClick={() => setConfirming(false)}>Cancel</button>
+          </div>
+        </div>
+      )}
+      {wiped && <p role="status" className="mt-4 text-body-sm text-primary">{wiped}</p>}
+
+      <section aria-labelledby="desk-privacy" className="panel mt-6 flex items-start gap-3 p-4">
+        <ShieldCheck className="mt-0.5 h-[18px] w-[18px] shrink-0 text-primary" aria-hidden="true" />
+        <div className="text-pretty text-body-sm text-ink-muted">
+          <h2 id="desk-privacy" className="inline font-sans text-body-sm font-medium text-ink">How your desk is kept: </h2>
+          Your ideas and reports are stored on the Concept Desk server, linked to this browser by an anonymous cookie. There is no
+          account, so clearing this site's cookies, or using another browser, means you can no longer open them.
+          {retention > 0 && <> Everything is deleted automatically {retention} days after it was created.</>} Other visitors cannot
+          list or open your desk.
+        </div>
+      </section>
+
+      <div className="mt-8 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <div role="tablist" aria-label="Filter" className="flex flex-wrap items-center gap-2">
           {(['all', 'saved'] as const).map((t) => (
             <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
-              className={`rounded-[2px] px-3.5 py-1.5 text-sm transition-colors ${tab === t ? 'bg-oxblood text-ivory' : 'text-olive hover:bg-chalk/40 hover:text-oxblood'}`}>
-              {t === 'all' ? 'All analyses' : 'Saved ideas'}
+              className={`rounded-full px-3.5 py-1.5 text-label-md font-medium transition-colors duration-150 ${tab === t ? 'bg-primary text-white' : 'border border-line bg-surface-low text-ink-muted hover:border-primary'}`}>
+              {t === 'all' ? 'All reports' : 'Saved ideas'}
             </button>
           ))}
-          {running > 0 && <span className="ml-3 inline-flex items-center gap-1.5 text-xs text-olive"><LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />{running} researching</span>}
+          {running > 0 && <span className="ml-2 inline-flex items-center gap-1.5 text-label-md text-ink-muted"><LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />{running} researching</span>}
         </div>
         <form role="search" onSubmit={(e) => { e.preventDefault(); runSearch(q) }} className="relative w-full md:w-80">
           <label htmlFor="desk-search" className="sr-only">Search your ideas</label>
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-taupe" aria-hidden="true" />
-          <input id="desk-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search your ideas" className="field py-2 pl-9 pr-8" maxLength={100} />
-          {q && <button type="button" aria-label="Clear search" onClick={() => runSearch('')} className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-taupe hover:text-oxblood"><X className="h-4 w-4" /></button>}
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" />
+          <input id="desk-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search your ideas" className="field py-2 pl-9 pr-9" maxLength={100} />
+          {q && <button type="button" aria-label="Clear search" onClick={() => runSearch('')} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted hover:text-primary"><X className="h-4 w-4" aria-hidden="true" /></button>}
         </form>
       </div>
 
       {recent.length > 0 && (
-        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-          <span className="inline-flex items-center gap-1 text-olive"><Clock className="h-3.5 w-3.5" aria-hidden="true" /> Recent searches:</span>
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-label-md">
+          <span className="inline-flex items-center gap-1 text-ink-muted"><Clock className="h-3.5 w-3.5" aria-hidden="true" /> Recent searches:</span>
           {recent.map((r) => (
-            <button key={r} onClick={() => runSearch(r)} className="rounded-[2px] border border-sand bg-paper px-2 py-0.5 text-moss hover:border-clay hover:text-oxblood">{r}</button>
+            <button key={r} onClick={() => runSearch(r)} className="rounded-full border border-line bg-surface px-2.5 py-0.5 text-ink-muted hover:border-primary hover:text-primary">{r}</button>
           ))}
-          <button onClick={() => { history.clear(); setRecent([]) }} className="text-taupe underline hover:text-oxblood">clear</button>
+          <button onClick={() => { history.clear(); setRecent([]) }} className="text-ink-muted underline hover:text-primary">clear</button>
         </div>
       )}
 
-      {error && <p role="alert" className="mt-6 rounded-[3px] border border-clay/50 bg-clay/10 p-4 text-sm text-oxblood">{error}</p>}
+      {error && <p role="alert" className="mt-6 rounded-xl border border-secondary/40 bg-secondary-soft p-4 text-body-sm text-secondary-ink">{error}</p>}
 
       {items === null ? (
-        <div className="flex justify-center py-20"><LoaderCircle className="h-6 w-6 animate-spin text-olive" aria-label="Loading" /></div>
+        <div className="flex justify-center py-20"><LoaderCircle className="h-6 w-6 animate-spin text-ink-muted" aria-label="Loading" /></div>
       ) : all.length === 0 ? (
-        <div className="py-16 text-center">
-          <PressedFlower className="mx-auto h-32 w-32" />
-          <h2 className="mt-4 text-3xl">{query ? 'Nothing matches that search.' : tab === 'saved' ? 'No saved ideas yet.' : 'Your desk is clear.'}</h2>
-          <p className="mx-auto mt-2 max-w-sm text-bark">
-            {query ? 'Try a different word from the title or description.' : tab === 'saved' ? 'Save an idea from its report and it will wait for you here.' : 'Write down the idea you keep coming back to, and we will go and look.'}
+        <section className="panel mt-10 flex flex-col items-center gap-4 px-6 py-16 text-center">
+          <FolderOpen className="h-8 w-8 text-ink-muted" aria-hidden="true" />
+          <h2 className="text-headline-sm">{query ? 'Nothing matches that search.' : tab === 'saved' ? 'No saved ideas yet.' : 'Your desk is empty'}</h2>
+          <p className="max-w-md text-pretty text-body-md text-ink-muted">
+            {query ? 'Try a different word from the title or description.' : tab === 'saved' ? 'Save an idea from its report and it will appear here.' : 'Submit your first idea to get a source-grounded report covering competitors, GitHub repositories, academic papers and market gaps.'}
           </p>
-          {!query && <Link to="/new" className="btn-primary mt-6">Explore an idea</Link>}
-          {!query && tab === 'all' && <p className="mt-4 text-sm text-olive">Or have a look at <Link to="/example" className="link">an example report</Link>.</p>}
-        </div>
+          {!query && <Link to="/new" className="btn-accent mt-2">Research your first idea</Link>}
+          {!query && tab === 'all' && <p className="text-body-sm text-ink-muted">Or read <Link to="/example" className="link">the example report</Link>.</p>}
+        </section>
       ) : (
-        <ul className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {all.map((a, i) => (
-            <li key={a.id} className="card group relative flex flex-col p-5 transition-shadow hover:shadow-[var(--shadow-lift)]" style={{ animation: `fade-up .4s ease-out ${i * 0.04}s both` }}>
-              <div className="flex items-start justify-between gap-3">
-                <span className={`rounded-[2px] px-2 py-0.5 text-[0.7rem] font-medium uppercase tracking-wider ${STATUS[a.status].cls}`}>{STATUS[a.status].label}</span>
-                <button onClick={() => toggle(a)} aria-pressed={a.bookmarked} aria-label={a.bookmarked ? `Unsave ${a.title}` : `Save ${a.title}`}
-                  className="relative z-10 -m-1 p-1 text-taupe hover:text-oxblood">
-                  {a.bookmarked ? <BookmarkCheck className="h-5 w-5 fill-powder/50 text-oxblood" /> : <Bookmark className="h-5 w-5" />}
-                </button>
-              </div>
-              <h2 className="mt-3 text-2xl leading-snug">
-                <Link to={`/analysis/${a.id}`} className="after:absolute after:inset-0 hover:text-clay">{a.title}</Link>
-              </h2>
-              <p className="mt-2 line-clamp-3 flex-1 text-sm text-bark">{a.headline ?? (a.status === 'failed' ? 'This run did not finish. Open it to try again.' : 'Research in progress…')}</p>
-              <div className="mt-4 flex items-center justify-between border-t border-sand/50 pt-3 text-xs text-olive">
-                <span>{categoryLabel(a.category)}</span>
-                <span>{new Date(a.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</span>
-              </div>
-            </li>
-          ))}
-        </ul>
+        <section className="mt-6" aria-label="Your ideas and reports">
+          <ul className="flex flex-col gap-4">
+            {all.map((a) => {
+              const busy = a.status === 'queued' || a.status === 'running'
+              return (
+                <li key={a.id}>
+                  <article className="flex flex-col justify-between gap-4 rounded-xl border border-line bg-surface p-6 sm:flex-row sm:items-center">
+                    <div className="flex min-w-0 flex-col gap-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className={`badge ${STATUS[a.status].cls}`}>{STATUS[a.status].label}</span>
+                        <span className="meta">{categoryLabel(a.category)}</span>
+                        <span className="text-line" aria-hidden="true">·</span>
+                        <span className="meta tabular-nums">{new Date(a.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+                      </div>
+                      <h2 className="text-title-lg">{a.title}</h2>
+                      <p className="line-clamp-2 text-body-sm text-ink-muted">{a.headline ?? (a.status === 'failed' ? 'This run did not finish. Open it to try again.' : 'Research in progress…')}</p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <Link to={`/analysis/${a.id}`} className="btn-secondary btn-sm mr-1" aria-label={`${busy ? 'View progress' : 'Open report'}: ${a.title}`}>
+                        {busy ? 'View progress' : a.status === 'failed' ? 'Open' : 'Open report'}
+                      </Link>
+                      <button onClick={() => toggle(a)} aria-pressed={a.bookmarked} aria-label={a.bookmarked ? `Unsave ${a.title}` : `Save ${a.title}`}
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-full text-ink-muted transition-colors duration-150 hover:bg-primary-soft hover:text-primary">
+                        {a.bookmarked ? <BookmarkCheck className="h-[18px] w-[18px] fill-primary-soft text-primary" aria-hidden="true" /> : <Bookmark className="h-[18px] w-[18px]" aria-hidden="true" />}
+                      </button>
+                      <button onClick={() => removeOne(a)} aria-label={`Delete report: ${a.title}`} className="btn-icon">
+                        <Trash2 className="h-[18px] w-[18px]" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </article>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
       )}
-      <section aria-labelledby="desk-privacy" className="mx-auto mt-14 max-w-2xl rounded-[3px] border border-sand bg-paper p-5 text-sm text-bark">
-        <h2 id="desk-privacy" className="flex items-center gap-2 font-sans text-sm font-medium text-oxblood">
-          <ShieldCheck className="h-4 w-4" aria-hidden="true" /> How your desk is kept
-        </h2>
-        <p className="mt-2">
-          Your ideas and reports are stored on the Concept Desk server, linked to this browser by an anonymous cookie. There is no
-          account, so clearing this site's cookies, or using another browser, means you can no longer open them.
-          {retention > 0 && <> Everything is deleted automatically {retention} days after it was created.</>}
-        </p>
-        {wiped && <p role="status" className="mt-3 text-olive">{wiped}</p>}
-        {!confirming ? (
-          <button type="button" className="btn-ghost mt-3 text-clay hover:text-oxblood" onClick={() => { setConfirming(true); setWiped(null) }}>
-            <Trash2 className="h-4 w-4" aria-hidden="true" /> Delete everything on this desk
-          </button>
-        ) : (
-          <div role="alertdialog" aria-labelledby="wipe-q" className="mt-3 rounded-[3px] border border-clay/50 bg-clay/10 p-4">
-            <p id="wipe-q" className="text-oxblood">
-              Delete all ideas and reports on this desk, including any research still running? This cannot be undone.
-            </p>
-            <div className="mt-3 flex gap-3">
-              <button type="button" className="btn-primary" disabled={wiping} onClick={removeEverything}>
-                {wiping ? <><LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> Deleting…</> : 'Yes, delete everything'}
-              </button>
-              <button type="button" className="btn-ghost" disabled={wiping} onClick={() => setConfirming(false)}>Cancel</button>
-            </div>
-          </div>
-        )}
-      </section>
-      <p className="mt-6 text-center text-xs text-olive"><Sparkle className="mr-1 inline h-2.5 w-2.5 text-powder" />Your desk is private to this browser: other visitors cannot list or open it.</p>
     </div>
   )
 }

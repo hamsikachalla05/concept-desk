@@ -1,10 +1,9 @@
-import { Bookmark, BookmarkCheck, Check, CircleAlert, FileDown, LoaderCircle, RotateCcw, Trash2 } from 'lucide-react'
+import { Bookmark, BookmarkCheck, Circle, CircleAlert, CircleCheck, FileDown, LoaderCircle, RotateCcw, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { PressedFlower, SeedPacket } from '../components/Botanicals'
 import { ReportView } from '../components/ReportView'
 import { api, ApiError } from '../lib/api'
-import type { AnalysisOut, ProgressEvent } from '../lib/types'
+import { categoryLabel, type AnalysisOut, type ProgressEvent } from '../lib/types'
 
 const STAGES: [string, string][] = [
   ['understand', 'Reading your idea'],
@@ -59,14 +58,14 @@ export default function Analysis() {
   if (error && !data) {
     return (
       <StateCard
-        title={error.status === 404 ? 'We could not find that report.' : 'The desk is out of reach.'}
+        title={error.status === 404 ? 'We could not find that report.' : 'The server is out of reach.'}
         body={error.status === 404 ? 'It may have been deleted (reports are removed automatically after a while), or it belongs to another browser. Reports are linked to the browser that ran them.' : error.message}
       >
-        <Link to="/desk" className="btn-secondary">Go to my desk</Link>
+        <Link to="/desk" className="btn-secondary">Go to My Desk</Link>
       </StateCard>
     )
   }
-  if (!data) return <div className="flex min-h-[50vh] items-center justify-center"><LoaderCircle className="h-6 w-6 animate-spin text-olive" aria-label="Loading" /></div>
+  if (!data) return <div className="flex min-h-[50vh] items-center justify-center"><LoaderCircle className="h-6 w-6 animate-spin text-ink-muted" aria-label="Loading" /></div>
 
   if (data.status === 'queued' || data.status === 'running') return <Progress data={data} />
 
@@ -76,7 +75,7 @@ export default function Analysis() {
         <button className="btn-primary" disabled={!!busy} onClick={() => act('rerun', async () => { const a = await api.rerun(data.id); nav(`/analysis/${a.id}`) })}>
           <RotateCcw className="h-4 w-4" aria-hidden="true" /> Try again
         </button>
-        <Link to="/desk" className="btn-secondary">Back to my desk</Link>
+        <Link to="/desk" className="btn-secondary">Back to My Desk</Link>
       </StateCard>
     )
   }
@@ -87,24 +86,25 @@ export default function Analysis() {
     <>
       <ReportView
         report={data.report}
+        back={{ to: '/desk', label: 'My Desk' }}
         actions={
           <>
-            <button className="btn-primary" disabled={!!busy} onClick={() => act('pdf', () => api.downloadPdf(data.id, `concept-desk-${slug}.pdf`))}>
-              {busy === 'pdf' ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <FileDown className="h-4 w-4" aria-hidden="true" />} Download PDF
+            <button className="btn-secondary btn-sm" disabled={!!busy} onClick={() => act('pdf', () => api.downloadPdf(data.id, `concept-desk-${slug}.pdf`))}>
+              {busy === 'pdf' ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <FileDown className="h-[18px] w-[18px] text-primary" aria-hidden="true" />} Export PDF
             </button>
-            <button className="btn-secondary" aria-pressed={data.bookmarked} disabled={!!busy}
+            <button className="btn-secondary btn-sm" aria-pressed={data.bookmarked} disabled={!!busy}
               onClick={() => act('bm', async () => { await api.bookmark(data.idea_id, !data.bookmarked); setData({ ...data, bookmarked: !data.bookmarked }) })}>
               {data.bookmarked ? <BookmarkCheck className="h-4 w-4" aria-hidden="true" /> : <Bookmark className="h-4 w-4" aria-hidden="true" />}
-              {data.bookmarked ? 'Saved to desk' : 'Save idea'}
+              {data.bookmarked ? 'Saved' : 'Save idea'}
             </button>
-            <button className="btn-ghost" disabled={!!busy} onClick={() => act('rerun', async () => { const a = await api.rerun(data.id); nav(`/analysis/${a.id}`) })}>
+            <button className="btn-ghost btn-sm" disabled={!!busy} onClick={() => act('rerun', async () => { const a = await api.rerun(data.id); nav(`/analysis/${a.id}`) })}>
               <RotateCcw className="h-4 w-4" aria-hidden="true" /> Research again
             </button>
-            <button className="btn-ghost" disabled={!!busy}
+            <button className="btn-ghost btn-sm hover:text-secondary-ink" disabled={!!busy}
               onClick={() => { if (window.confirm('Delete this report from your desk?')) act('del', async () => { await api.remove(data.id); nav('/desk') }) }}>
               <Trash2 className="h-4 w-4" aria-hidden="true" /> Delete
             </button>
-            {actionErr && <p role="alert" className="w-full text-sm text-clay">{actionErr}</p>}
+            {actionErr && <p role="alert" className="w-full text-sm text-secondary">{actionErr}</p>}
           </>
         }
       />
@@ -112,41 +112,70 @@ export default function Analysis() {
   )
 }
 
+const STAGE_NOTES: Record<string, string> = {
+  understand: 'Turning your description into search terms and a structured profile.',
+  search: 'Querying the web, GitHub, OpenAlex and Semantic Scholar.',
+  verify: 'Checking that every link still resolves.',
+  interpret: 'Sorting results into competitors, repositories and papers.',
+  assess: 'Working out feasibility and scores by written rules.',
+  synthesise: 'Writing the report from the retrieved evidence only.',
+  validate: 'Checking every claim against its cited source.',
+}
+
 function Progress({ data }: { data: AnalysisOut }) {
   const byStage = new Map<string, ProgressEvent>()
   for (const p of data.progress) byStage.set(p.stage, p)
   const doneCount = STAGES.filter(([k]) => ['done', 'skipped'].includes(byStage.get(k)?.status ?? '')).length
   return (
-    <div className="mx-auto max-w-3xl px-5 py-14 sm:px-8">
-      <div className="card grid gap-8 p-7 sm:grid-cols-[8rem_1fr] sm:p-10">
-        <SeedPacket className="mx-auto h-36 w-auto" />
-        <div>
-          <p className="eyebrow">Researching</p>
-          <h1 className="mt-1 text-4xl leading-tight">{data.title}</h1>
-          <p className="mt-2 text-sm text-olive" aria-live="polite">
-            {doneCount} of {STAGES.length} steps complete. You can leave this page; the report will be on your desk.
-          </p>
-          <div className="mt-4 h-1 overflow-hidden rounded-full bg-chalk/60" aria-hidden="true">
-            <div className="h-full rounded-full bg-clay transition-[width] duration-700" style={{ width: `${Math.max(6, (doneCount / STAGES.length) * 100)}%` }} />
-          </div>
-          <ol className="mt-6 space-y-2.5">
-            {STAGES.map(([key, label]) => {
-              const ev = byStage.get(key)
-              const st = ev?.status
-              return (
-                <li key={key} className="flex items-start gap-3 text-sm">
-                  <span className="mt-0.5 flex h-5 w-5 items-center justify-center" aria-hidden="true">
-                    {st === 'done' || st === 'skipped' ? <Check className="h-4 w-4 text-olive" /> : st === 'running' ? <LoaderCircle className="h-4 w-4 animate-spin text-clay" /> : <span className="h-1.5 w-1.5 rounded-full bg-chalk" />}
-                  </span>
-                  <span>
-                    <span className={st ? 'text-moss' : 'text-taupe'}>{label}</span>
-                    {ev && <span className="block text-xs text-olive">{ev.message}</span>}
-                  </span>
-                </li>
-              )
-            })}
-          </ol>
+    <div className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6 sm:py-12">
+      <div className="mb-8 flex flex-col gap-2 border-b border-line pb-6">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-secondary" aria-hidden="true" />
+          <span className="note text-secondary">{data.status === 'queued' ? 'Waiting to start' : 'Research in progress'}</span>
+          <span className="text-line" aria-hidden="true">·</span>
+          <span className="meta">{categoryLabel(data.category)}</span>
         </div>
+        <h1 className="text-balance text-headline-lg">{data.title}</h1>
+        <p className="text-pretty text-body-md text-ink-muted" aria-live="polite">
+          {doneCount} of {STAGES.length} steps complete. Each step updates as sources are collected and checked.
+        </p>
+        <div className="mt-2 h-1 overflow-hidden rounded-full bg-surface-mid" aria-hidden="true">
+          <div className="h-full rounded-full bg-primary transition-[width] duration-700" style={{ width: `${Math.max(6, (doneCount / STAGES.length) * 100)}%` }} />
+        </div>
+      </div>
+
+      <section aria-label="Research steps" className="mb-10">
+        <ol className="flex flex-col gap-2">
+          {STAGES.map(([key, label]) => {
+            const ev = byStage.get(key)
+            const st = ev?.status
+            const done = st === 'done' || st === 'skipped'
+            const running = st === 'running'
+            return (
+              <li key={key} className={`flex items-start gap-4 rounded-lg p-4 ${running ? 'border-2 border-primary bg-surface-low' : 'border border-line bg-surface'}`}>
+                <span className="mt-0.5 shrink-0" aria-hidden="true">
+                  {done ? <CircleCheck className="h-5 w-5 fill-primary text-white" /> : running ? <LoaderCircle className="h-5 w-5 animate-spin text-secondary" /> : st === 'failed' ? <CircleAlert className="h-5 w-5 text-secondary" /> : <Circle className="h-5 w-5 text-muted" />}
+                </span>
+                <div className="flex flex-1 flex-col gap-1">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <span className="text-base font-semibold leading-6 text-ink">{label}</span>
+                    {running ? <span className="note text-secondary">In progress</span>
+                      : <span className={`meta ${done ? 'text-primary' : ''}`}>{done ? (st === 'skipped' ? 'Skipped' : 'Completed') : st === 'failed' ? 'Failed' : 'Queued'}</span>}
+                  </div>
+                  <p className="text-body-sm text-ink-muted">{ev?.message ?? STAGE_NOTES[key]}</p>
+                </div>
+              </li>
+            )
+          })}
+        </ol>
+      </section>
+
+      <div className="panel flex flex-col justify-between gap-4 p-6 sm:flex-row sm:items-center">
+        <div className="flex flex-col gap-1">
+          <span className="text-sm font-semibold text-ink">Saved automatically to My Desk</span>
+          <span className="text-body-sm text-ink-muted">You can leave this page; the report will be on My Desk in this browser when it is ready.</span>
+        </div>
+        <Link to="/desk" className="btn-secondary btn-sm shrink-0">Go to My Desk</Link>
       </div>
     </div>
   )
@@ -154,11 +183,13 @@ function Progress({ data }: { data: AnalysisOut }) {
 
 function StateCard({ title, body, children }: { title: string; body: string; children?: React.ReactNode }) {
   return (
-    <div className="mx-auto max-w-xl px-5 py-20 text-center sm:px-8">
-      <PressedFlower className="mx-auto h-28 w-28" />
-      <h1 className="mt-5 text-4xl leading-tight">{title}</h1>
-      <p className="mt-3 flex items-start justify-center gap-2 text-bark"><CircleAlert className="mt-1 h-4 w-4 shrink-0 text-clay" aria-hidden="true" />{body}</p>
-      <div className="mt-7 flex flex-wrap justify-center gap-3">{children}</div>
+    <div className="mx-auto max-w-xl px-4 py-20 sm:px-6">
+      <div className="panel flex flex-col items-center gap-4 px-6 py-12 text-center">
+        <CircleAlert className="h-8 w-8 text-secondary" aria-hidden="true" />
+        <h1 className="text-headline-md">{title}</h1>
+        <p className="max-w-md text-pretty text-body-md text-ink-muted">{body}</p>
+        <div className="mt-2 flex flex-wrap justify-center gap-3">{children}</div>
+      </div>
     </div>
   )
 }

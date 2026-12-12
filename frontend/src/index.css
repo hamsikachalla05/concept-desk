@@ -1,118 +1,175 @@
-@import '@fontsource/cormorant-garamond/500.css';
-@import '@fontsource/cormorant-garamond/600.css';
-@import '@fontsource/cormorant-garamond/500-italic.css';
 @import '@fontsource/dm-sans/400.css';
 @import '@fontsource/dm-sans/500.css';
-@import '@fontsource/dm-sans/700.css';
-@import '@fontsource/caveat/400.css';
+@import '@fontsource/dm-sans/600.css';
+@import '@fontsource/caveat/500.css';
 @import '@fontsource/caveat/600.css';
 @import 'tailwindcss';
 
-/* ───────────────────────────── concept desk design tokens ─────────────────────────────
-   Primary identity: powder pink, clay rose, golden sage, oxblood, smoked moss.
-   Supporting: chalk, sand, olive, plum, taupe. Ivory/paper are the page grounds.      */
-@theme {
-  --color-ivory: #fbf7ee;
-  --color-paper: #f5eee0;
-  --color-cream: #fdfaf3;
-  --color-powder: #d5a18a;
-  --color-clay: #aa5c56;
-  --color-sage: #928238;
-  --color-oxblood: #651f18;
-  --color-moss: #4f4824;
-  --color-chalk: #d7d0b5;
-  --color-sand: #d4bda7;
-  --color-olive: #6a6d51;
-  --color-plum: #653b42;
-  --color-taupe: #b69a81;
-  --color-bark: #3b2a1e; /* dark earthy brown for long-form body text */
+/* Young Serif and Spline Sans Mono (SIL OFL 1.1, see public/fonts/OFL-*.txt), served from this
+   site so the Content-Security-Policy can stay at font-src 'self'. */
+@font-face {
+  font-family: 'Young Serif';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/young-serif-latin-400-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Young Serif';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/young-serif-latin-ext-400-normal.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Spline Sans Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/spline-sans-mono-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Spline Sans Mono';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/fonts/spline-sans-mono-latin-500-normal.woff2') format('woff2');
+}
 
-  --font-display: 'Cormorant Garamond', 'DM Serif Display', Georgia, serif;
+/* ───────────────────────────── concept desk design tokens ─────────────────────────────
+   Deep green (primary), vermilion (secondary), ink blue (tertiary) and amber (warning) on
+   white and warm-grey surfaces. Every text colour below meets WCAG AA on white and on
+   surface-low.                                                                           */
+@theme {
+  --color-primary: #133a2c;
+  --color-primary-soft: #e4efea;
+  --color-secondary: #c83e2b;
+  --color-secondary-ink: #8c2518;
+  --color-secondary-soft: #fcece9;
+  --color-rose: #e3a497; /* decoration only, never text */
+  --color-tertiary: #273663;
+  --color-tertiary-ink: #1c2748;
+  --color-tertiary-soft: #e8ecf5;
+  --color-warning: #b45309;
+  --color-warning-ink: #78350f;
+  --color-warning-soft: #fef3c7;
+  --color-ink: #1b1f1d;
+  --color-ink-muted: #4a544f;
+  --color-muted: #5f6964;
+  --color-line: #d5d8d0;
+  --color-surface: #ffffff;
+  --color-surface-low: #f7f5ee;
+  --color-surface-mid: #efece3;
+  --color-surface-high: #e6e3d8;
+
+  --font-display: 'Young Serif', Georgia, serif;
   --font-sans: 'DM Sans', ui-sans-serif, system-ui, sans-serif;
   --font-hand: 'Caveat', 'Segoe Print', cursive;
+  --font-mono: 'Spline Sans Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --radius-card: 0.375rem;
-  --shadow-paper: 0 1px 0 rgb(79 72 36 / 0.06), 0 12px 30px -18px rgb(101 31 24 / 0.25);
-  --shadow-lift: 0 2px 0 rgb(79 72 36 / 0.08), 0 22px 40px -22px rgb(101 31 24 / 0.35);
+  --text-display-lg: 48px;
+  --text-display-lg--line-height: 56px;
+  --text-display-lg--letter-spacing: -0.5px;
+  --text-display-sm: 34px;
+  --text-display-sm--line-height: 40px;
+  --text-display-sm--letter-spacing: -0.35px;
+  --text-headline-lg: 32px;
+  --text-headline-lg--line-height: 40px;
+  --text-headline-lg--letter-spacing: -0.25px;
+  --text-headline-md: 24px;
+  --text-headline-md--line-height: 32px;
+  --text-headline-md--letter-spacing: -0.15px;
+  --text-headline-sm: 20px;
+  --text-headline-sm--line-height: 28px;
+  --text-title-lg: 18px;
+  --text-title-lg--line-height: 26px;
+  --text-body-lg: 17px;
+  --text-body-lg--line-height: 28px;
+  --text-body-md: 15px;
+  --text-body-md--line-height: 24px;
+  --text-body-sm: 14px;
+  --text-body-sm--line-height: 22px;
+  --text-label-md: 12px;
+  --text-label-md--line-height: 16px;
+  --text-note-lg: 24px;
+  --text-note-lg--line-height: 28px;
+  --text-note-md: 18px;
+  --text-note-md--line-height: 24px;
+  --text-mono-md: 13px;
+  --text-mono-md--line-height: 20px;
+  --text-mono-sm: 11px;
+  --text-mono-sm--line-height: 16px;
 
-  --animate-sprout: sprout 1.8s cubic-bezier(0.22, 1, 0.36, 1) both;
-  --animate-page-in: page-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
-  --animate-fade-up: fade-up 0.5s ease-out both;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+
+  --shadow-lift: 0 1px 2px rgb(27 31 29 / 0.06), 0 12px 28px -16px rgb(19 58 44 / 0.28);
+
+  --animate-fade-up: fade-up 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-@keyframes sprout {
-  from { stroke-dashoffset: 400; opacity: 0.2; }
-  to { stroke-dashoffset: 0; opacity: 1; }
-}
-@keyframes page-in {
-  from { opacity: 0; transform: perspective(1400px) rotateX(4deg) translateY(18px); transform-origin: top center; }
-  to { opacity: 1; transform: none; }
-}
 @keyframes fade-up {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: none; }
 }
-@keyframes ink {
-  0%, 100% { transform: scaleX(0.15); transform-origin: left; }
-  50% { transform: scaleX(1); transform-origin: left; }
-}
-@keyframes sway {
-  0%, 100% { transform: rotate(-2deg); }
-  50% { transform: rotate(2deg); }
+@keyframes cite-pulse {
+  from { background-color: #fef3c7; }
+  to { background-color: transparent; }
 }
 
 @layer base {
-  html { color-scheme: light; -webkit-text-size-adjust: 100%; }
-  body {
-    @apply bg-ivory font-sans text-moss antialiased;
-    /* vintage paper: a very soft grain plus warm vignette */
-    background-image:
-      radial-gradient(ellipse at 20% 0%, rgb(213 161 138 / 0.10), transparent 55%),
-      radial-gradient(ellipse at 100% 100%, rgb(146 130 56 / 0.07), transparent 50%),
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .31 0 0 0 0 .28 0 0 0 0 .14 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-    background-attachment: fixed;
-  }
-  h1, h2, h3 { @apply font-display text-oxblood; font-weight: 600; letter-spacing: -0.01em; }
-  ::selection { background: rgb(213 161 138 / 0.45); color: #651f18; }
-  :focus-visible { outline: 2px solid #651f18; outline-offset: 3px; border-radius: 3px; }
+  html { color-scheme: light; -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+  body { @apply bg-surface font-sans text-body-md text-ink antialiased; }
+  h1, h2, h3 { @apply font-display text-ink; font-weight: 400; }
+  ::selection { background: #e4efea; color: #133a2c; }
+  :focus-visible { outline: 2px solid #133a2c; outline-offset: 2px; border-radius: 4px; }
   a { text-underline-offset: 3px; }
 }
 
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium whitespace-nowrap transition-[opacity,background-color,color,border-color] duration-150 ease-out disabled:cursor-not-allowed disabled:opacity-55;
+}
+
 @layer components {
-  /* Buttons */
-  .btn-primary { @apply inline-flex items-center justify-center gap-2 rounded-[3px] px-5 py-2.5 text-sm font-medium tracking-wide transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-55 bg-oxblood text-ivory hover:bg-clay; }
-  .btn-rose { @apply inline-flex items-center justify-center gap-2 rounded-[3px] px-5 py-2.5 text-sm font-medium tracking-wide transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-55 bg-clay text-cream hover:bg-oxblood; }
-  .btn-secondary { @apply inline-flex items-center justify-center gap-2 rounded-[3px] px-5 py-2.5 text-sm font-medium tracking-wide transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-55 border-[1.5px] border-sage bg-transparent text-moss hover:bg-sage/15; }
-  .btn-ghost { @apply inline-flex items-center justify-center gap-2 rounded-[3px] py-2.5 text-sm font-medium tracking-wide transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-55 px-3 text-olive hover:bg-chalk/40 hover:text-oxblood; }
-  .btn-sm { padding: 0.375rem 0.75rem; font-size: 0.75rem; }
+  /* Buttons: pill-shaped, 150ms state changes */
+  .btn-primary { @apply btn bg-primary text-white hover:opacity-90 focus-visible:outline-primary; }
+  .btn-accent { @apply btn bg-secondary text-white hover:opacity-90 focus-visible:outline-secondary; }
+  .btn-secondary { @apply btn border border-line bg-surface text-primary hover:bg-surface-low; }
+  .btn-outline { @apply btn border-2 border-primary bg-surface text-primary hover:bg-surface-low; }
+  .btn-danger { @apply btn border border-line bg-secondary-soft text-secondary-ink hover:opacity-90 focus-visible:outline-secondary; }
+  .btn-ghost { @apply btn px-3 text-ink-muted hover:bg-surface-mid hover:text-primary; }
+  .btn-sm { @apply px-4 py-2; }
+  .btn-icon { @apply inline-flex h-9 w-9 items-center justify-center rounded-full text-ink-muted transition-colors duration-150 hover:bg-secondary-soft hover:text-secondary-ink; }
 
-  /* Paper cards: warm cream with a hairline, minimal rounding */
-  .card { @apply rounded-[var(--radius-card)] border border-sand/70 bg-cream shadow-[var(--shadow-paper)]; }
-  .card-sand { @apply rounded-[var(--radius-card)] border border-sand bg-sand/25; }
-  .card-chalk { @apply rounded-[var(--radius-card)] border border-chalk bg-chalk/30; }
+  /* Cards and panels */
+  .card { @apply rounded-lg border border-line bg-surface; }
+  .card-lift { @apply transition-[transform,border-color] duration-150 ease-out hover:-translate-y-0.5 hover:border-primary motion-reduce:hover:translate-y-0; }
+  .panel { @apply rounded-xl border border-line bg-surface-low; }
+  .panel-warning { @apply rounded-xl border border-warning/30 bg-warning-soft/40; }
 
-  /* Notebook inputs: ruled-line feel */
-  .field-label { @apply mb-1.5 block text-[0.8rem] font-medium uppercase tracking-[0.12em] text-olive; }
+  /* Form fields */
+  .field-label { @apply mb-1.5 block text-sm font-medium text-ink; }
   .field {
-    @apply w-full rounded-[3px] border border-sand bg-cream/80 px-3.5 py-2.5 text-[0.95rem] text-bark placeholder:text-taupe transition-colors focus:border-oxblood focus:bg-cream focus:outline-none focus:ring-2 focus:ring-powder/40;
-  }
-  .field-ruled {
-    background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 1.74rem, rgb(212 189 167 / 0.55) 1.74rem, rgb(212 189 167 / 0.55) 1.8rem);
-    line-height: 1.8rem;
-    background-attachment: local;
-    padding-top: 0.2rem;
+    @apply w-full rounded-sm border border-line bg-surface px-3.5 py-2.5 text-body-md text-ink placeholder:text-muted transition-colors duration-150 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary;
   }
 
-  .eyebrow { @apply text-[0.72rem] font-medium uppercase tracking-[0.22em] text-olive; }
-  .hand { @apply font-hand text-plum; }
-  .prose-desk p { @apply leading-relaxed text-bark; }
+  /* Type helpers */
+  .note { @apply font-hand text-note-md font-medium; }
+  .note-lg { @apply font-hand text-note-lg font-semibold; }
+  .eyebrow { @apply font-mono text-mono-sm font-medium uppercase tracking-[0.08em] text-ink-muted; }
+  .meta { @apply font-mono text-mono-sm text-ink-muted; }
+  .link { @apply text-primary underline decoration-rose decoration-1 underline-offset-[3px] hover:decoration-primary; }
 
-  .link { @apply text-clay underline decoration-powder decoration-1 underline-offset-[3px] hover:text-oxblood hover:decoration-oxblood; }
-
-  .divider-dots { background-image: radial-gradient(circle, #b69a81 1px, transparent 1.5px); background-size: 10px 4px; background-repeat: repeat-x; height: 4px; }
+  .badge { @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-label-md font-medium; }
+  .cite-flash:target { animation: cite-pulse 1.6s ease-out; }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
 

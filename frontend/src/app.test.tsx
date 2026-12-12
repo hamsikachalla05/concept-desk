@@ -6,6 +6,8 @@ import { ReportView } from './components/ReportView'
 import demo from './data/demo-report.json'
 import type { Report } from './lib/types'
 import NewIdea, { validate } from './pages/NewIdea'
+import Landing from './pages/Landing'
+import { fireEvent } from '@testing-library/react'
 
 const report = demo as unknown as Report
 const base = { title: '', description: '', problem: '', audience: '', solution: '', category: 'software' as const, tech_preferences: '' }
@@ -52,5 +54,27 @@ describe('privacy notice', () => {
     expect(note).toHaveTextContent(/language-model provider/)
     expect(note).toHaveTextContent(/180 days/)
     expect(note).toHaveTextContent(/confidential/)
+  })
+})
+
+describe('landing', () => {
+  it('shows what the example report found, from the demo data, without museum wording', () => {
+    const { container } = render(<MemoryRouter><Landing /></MemoryRouter>)
+    const cards = screen.getAllByRole('button', { pressed: false })
+    expect(screen.getByRole('button', { pressed: true })).toHaveTextContent(`${report.competitors.length} products found`)
+    fireEvent.click(cards.find((c) => c.textContent?.includes('Academic papers'))!)
+    expect(screen.getByRole('button', { pressed: true })).toHaveTextContent(`${report.research.length} papers`)
+    expect(container.textContent).not.toMatch(/museum|curiosity cabinet|specimen|exhibit|curator/i)
+  })
+})
+
+describe('report view', () => {
+  it('has a contents list linking every section, and citations jump to their source', () => {
+    render(<MemoryRouter><ReportView report={report} back={{ to: '/', label: 'Overview' }} /></MemoryRouter>)
+    const toc = screen.getByRole('navigation', { name: 'Table of contents' })
+    expect(toc.querySelectorAll('a').length).toBe(19)
+    expect(screen.getByRole('link', { name: /Overview/ })).toHaveAttribute('href', '/')
+    const first = report.executive_summary.find((c) => c.source_ids.length)!
+    expect(screen.getAllByRole('link', { name: `[${first.source_ids[0]}]` })[0]).toHaveAttribute('href', `#src-${first.source_ids[0]}`)
   })
 })
