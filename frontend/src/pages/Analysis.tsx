@@ -87,6 +87,7 @@ export default function Analysis() {
       <ReportView
         report={data.report}
         back={{ to: '/desk', label: 'My Desk' }}
+        onRerun={busy ? undefined : () => act('rerun', async () => { const a = await api.rerun(data.id); nav(`/analysis/${a.id}`) })}
         actions={
           <>
             <button className="btn-secondary btn-sm" disabled={!!busy} onClick={() => act('pdf', () => api.downloadPdf(data.id, `concept-desk-${slug}.pdf`))}>

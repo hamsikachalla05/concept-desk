@@ -24,6 +24,11 @@ export function checkFile(file: File, maxBytes = MAX_BYTES): string | null {
   return null
 }
 
+/** Pictures in the order they are worth sending: likely charts and diagrams first, then the largest. */
+export function rankForAi(visuals: PdfVisual[]): PdfVisual[] {
+  return visuals.filter((v) => v.preview).sort((a, b) => Number(b.ai_candidate) - Number(a.ai_candidate) || b.area_pct - a.area_pct || a.page - b.page)
+}
+
 const pages = (p: number[]) => (p.length ? `p. ${p.join(', ')}` : '')
 
 /**
@@ -83,7 +88,7 @@ export default function PdfImport({ current, onApply }: { current: DraftValues; 
       setVisuals(out.visuals)
       setAiNotes([])
       setConsent(false)
-      setInclude(out.visuals.filter((v) => v.ai_candidate && v.preview).map((v) => v.id).slice(0, info?.max_vision_images ?? 6))
+      setInclude(rankForAi(out.visuals).filter((v) => v.ai_candidate).map((v) => v.id).slice(0, info?.max_vision_images ?? 6))
       apply(out.draft, current)
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'The PDF could not be read.')
@@ -121,6 +126,9 @@ export default function PdfImport({ current, onApply }: { current: DraftValues; 
 
   const toggle = (id: string) => setInclude((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id]))
   const maxPics = info?.max_vision_images ?? 6
+  const sendable = rankForAi(visuals)
+  const selectAll = () => setInclude(sendable.slice(0, maxPics).map((v) => v.id))
+  const suggested = () => setInclude(sendable.filter((v) => v.ai_candidate).slice(0, maxPics).map((v) => v.id))
   const textProviders = info?.providers ?? []
   const imageProviders = textProviders.filter((p) => p.receives === 'text and images')
 
@@ -206,6 +214,22 @@ export default function PdfImport({ current, onApply }: { current: DraftValues; 
                 Every visual is listed with what happened to it. Decorative ones are guessed by simple rules, so check the skipped ones; tick any
                 you want an AI model to describe (at most {maxPics}).
               </p>
+              {upload.ticket && sendable.length > 0 && (
+                <div className="mb-2 flex flex-wrap items-center gap-2" role="group" aria-label="Choose pictures for the AI model">
+                  <button type="button" className="btn-outline btn-sm" onClick={selectAll}>
+                    {sendable.length > maxPics ? `Select the best ${maxPics}` : `Select all (${sendable.length})`}
+                  </button>
+                  <button type="button" className="btn-ghost btn-sm" onClick={suggested}>Only the suggested ones</button>
+                  <button type="button" className="btn-ghost btn-sm" onClick={() => setInclude([])} disabled={include.length === 0}>Clear</button>
+                  <span className="text-body-sm text-ink-muted" aria-live="polite">{include.length} of {maxPics} selected</span>
+                  {sendable.length > maxPics && (
+                    <p className="w-full text-body-sm text-ink-muted">
+                      This PDF has {sendable.length} pictures but at most {maxPics} can be sent. "Select the best {maxPics}" picks likely charts and
+                      diagrams first, then the largest; the others stay listed as not interpreted.
+                    </p>
+                  )}
+                </div>
+              )}
               <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {visuals.map((v) => (
                   <li key={v.id} className="flex gap-3 rounded border border-line p-2 text-body-sm">
@@ -218,7 +242,7 @@ export default function PdfImport({ current, onApply }: { current: DraftValues; 
                       {v.ocr_text && <details><summary className="cursor-pointer text-primary">Text read</summary><p className="whitespace-pre-line">{v.ocr_text}</p></details>}
                       {v.preview_note && <p className="text-ink-muted">{v.preview_note}</p>}
                       {upload.ticket && v.preview && (
-                        <label className="mt-1 flex items-center gap-1">
+                        <label className="mt-1 flex cursor-pointer items-center gap-2 rounded border border-line px-2 py-1">
                           <input type="checkbox" checked={include.includes(v.id)} onChange={() => toggle(v.id)}
                             disabled={!include.includes(v.id) && include.length >= maxPics} />
                           Send to the AI model

@@ -78,3 +78,20 @@ describe('report view', () => {
     expect(screen.getAllByRole('link', { name: `[${first.source_ids[0]}]` })[0]).toHaveAttribute('href', `#src-${first.source_ids[0]}`)
   })
 })
+
+describe('old reports', () => {
+  it('says plainly that a report made with an earlier method shows old scores, and offers a rerun', () => {
+    const old = { ...report, is_demo: false, methodology: '2026-12-11.3',
+      limitations: { ...report.limitations, notes: ['This report was made with an earlier method. Run it again to update it.', ...report.limitations.notes] } }
+    let reran = 0
+    render(<MemoryRouter><ReportView report={old as Report} onRerun={() => { reran++ }} /></MemoryRouter>)
+    expect(screen.getByRole('alert', { name: 'Old scores' })).toHaveTextContent(/2026-12-11\.3/)
+    fireEvent.click(screen.getByRole('button', { name: /Research again with the current method/ }))
+    expect(reran).toBe(1)
+  })
+
+  it('shows no such banner on a current report', () => {
+    render(<MemoryRouter><ReportView report={report} /></MemoryRouter>)
+    expect(screen.queryByRole('alert', { name: 'Old scores' })).toBeNull()
+  })
+})

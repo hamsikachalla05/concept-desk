@@ -97,3 +97,38 @@ describe('PDF upload', () => {
     expect(validate({ ...base, pdf_notes: 'n'.repeat(3000) })).toEqual({})
   })
 })
+
+describe('choosing pictures for the AI model', () => {
+  const many = {
+    ...upload,
+    visuals: Array.from({ length: 8 }, (_, i) => ({
+      id: `p${i + 1}-v1`, page: i + 1, kind: 'image' as const, area_pct: 10 + i, status: (i < 2 ? 'needs_ai' : 'decorative_skipped') as 'needs_ai',
+      reason: 'r', ocr_text: '', ocr_words: 0, ai_candidate: i < 2, preview: 'data:image/jpeg;base64,AA==',
+    })),
+  }
+
+  it('selects the best six, clears, and goes back to the suggested ones', async () => {
+    uploadPdf.mockResolvedValue(many)
+    render(<PdfImport current={{}} onApply={() => {}} />)
+    fireEvent.change(screen.getByLabelText('Choose a PDF'), { target: { files: [pdf()] } })
+    expect(await screen.findByText('2 of 6 selected')).toBeInTheDocument()
+    expect(screen.getByText(/at most 6 can be sent/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Select the best 6' }))
+    expect(screen.getByText('6 of 6 selected')).toBeInTheDocument()
+    const boxes = screen.getAllByRole('checkbox', { name: /Send to the AI model/ })
+    // the two likely charts first, then the largest of the rest (pages 8, 7, 6, 5)
+    const checked = boxes.map((b, i) => ((b as HTMLInputElement).checked ? i + 1 : 0)).filter(Boolean)
+    expect(checked).toEqual([1, 2, 5, 6, 7, 8])
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
+    expect(screen.getByText('0 of 6 selected')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Only the suggested ones' }))
+    expect(screen.getByText('2 of 6 selected')).toBeInTheDocument()
+  })
+
+  it('says "Select all" when every picture fits', async () => {
+    render(<PdfImport current={{}} onApply={() => {}} />)
+    fireEvent.change(screen.getByLabelText('Choose a PDF'), { target: { files: [pdf()] } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Select all (2)' }))
+    expect(screen.getByText('2 of 6 selected')).toBeInTheDocument()
+  })
+})

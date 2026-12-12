@@ -8,6 +8,7 @@ import {
   FlaskConical,
   FolderGit2,
   Minus,
+  RotateCcw,
   Star,
 } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
@@ -206,7 +207,11 @@ function ReadingProgress() {
 
 const tocLabel = (i: number, label: string) => (i < 16 ? `${i + 1}. ${label}` : label)
 
-export function ReportView({ report, actions, back }: { report: Report; actions?: ReactNode; back?: { to: string; label: string } }) {
+/** The server marks a saved report made with an earlier scoring method with this notice (backend/app/report/notices.py). */
+export const OUTDATED_NOTICE = 'This report was made with an earlier method'
+
+export function ReportView({ report, actions, back, onRerun }: { report: Report; actions?: ReactNode; back?: { to: string; label: string }; onRerun?: () => void }) {
+  const outdated = report.limitations.notes.some((n) => n.startsWith(OUTDATED_NOTICE))
   const sources = useMemo(() => new Map<string, Source>(report.sources.map((s) => [s.id, s])), [report.sources])
   const { idea, profile } = report
   const gen = new Date(report.generated_at)
@@ -254,6 +259,21 @@ export function ReportView({ report, actions, back }: { report: Report; actions?
           {actions && <div className="no-print flex shrink-0 flex-wrap items-center gap-2 lg:max-w-md lg:justify-end">{actions}</div>}
         </header>
 
+        {outdated && (
+          <div role="alert" aria-label="Old scores" className="panel-warning mt-6 flex flex-wrap items-center justify-between gap-3 rounded-lg p-4 text-body-sm">
+            <p className="max-w-3xl text-pretty">
+              <strong className="font-semibold">Old scores.</strong> This report was scored with an earlier method
+              {report.methodology ? ` (${report.methodology})` : ''}. Saved reports are never rescored, so the scores below are the old ones and
+              can't be compared with new reports. Research it again to score it with the current method.
+            </p>
+            {onRerun && (
+              <button type="button" className="btn-primary btn-sm no-print" onClick={onRerun}>
+                <RotateCcw className="h-4 w-4" aria-hidden="true" /> Research again with the current method
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Contents on small screens */}
         <details className="no-print group mt-6 rounded-lg border border-line bg-surface-low p-4 lg:hidden">
           <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-semibold text-ink">
@@ -284,7 +304,7 @@ export function ReportView({ report, actions, back }: { report: Report; actions?
             {/* At a glance */}
             <div className="grid gap-4 xl:grid-cols-[1.25fr_1fr]">
               <div className="card p-6">
-                <p className="note mb-4 text-primary">At a glance</p>
+                <p className="note mb-4 text-primary">At a glance{outdated && <span className="text-secondary"> · old method</span>}</p>
                 <ScoreBars scores={report.scores} />
               </div>
               <div className="panel p-6">
