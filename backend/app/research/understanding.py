@@ -132,6 +132,9 @@ def _heuristic_contributions(idea: IdeaIn, comps: list[str]) -> list[Contributio
     return out
 
 
+MAX_ESSENTIAL = 3
+
+
 def contributions_from(raw: list, idea: IdeaIn) -> list[Contribution]:
     """The model's contributions, numbered, cleaned and with at least one essential."""
     out: list[Contribution] = []
@@ -146,6 +149,11 @@ def contributions_from(raw: list, idea: IdeaIn) -> list[Contribution]:
         return _heuristic_contributions(idea, _components(idea))
     if not any(c.essential for c in out):
         out[0].essential = True
+    # Essential means the idea cannot do without it. A model that marks every part essential makes
+    # the coverage caps meaningless, so only the first MAX_ESSENTIAL it marked keep the mark.
+    marked = [c for c in out if c.essential]
+    for c in marked[MAX_ESSENTIAL:]:
+        c.essential = False
     return out
 
 

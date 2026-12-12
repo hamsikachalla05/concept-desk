@@ -42,6 +42,7 @@ def load_idea(title: str) -> IdeaIn:
 async def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--title", required=True)
+    ap.add_argument("--out", help="also write the report as JSON to this file (not to the app database)")
     args = ap.parse_args()
     logging.basicConfig(level=logging.WARNING, format="  log %(levelname)s %(name)s: %(message)s")
 
@@ -77,9 +78,32 @@ async def main() -> int:
         print(f"  repo: {r.full_name} {r.url}")
     for p in report.research:
         print(f"  paper: {p.title[:80]} ({p.relationship}) {p.url}")
-    print("\nScores:")
+    print(f"\nScores (methodology {report.methodology}):")
     for sc in report.scores:
-        print(f"  {sc.key}: {sc.value} ({sc.band}, confidence {sc.confidence})")
+        print(f"  {sc.key}: {sc.value} ({sc.band}, {sc.state or 'v1'}, confidence {sc.confidence})")
+        if sc.engine != "v2":
+            continue
+        print(f"     {sc.explanation}")
+        for c in sc.criteria_detail:
+            ev = ",".join(e.source_id + ("*" if e.quote_checked else "") for e in c.evidence)
+            print(f"     - {c.key:<20} {c.rating if c.rating is not None else '-'} {c.status:<15} [{ev}] {c.reasoning[:160]}")
+            for a in c.adjustments:
+                print(f"         adjusted: {a}")
+        for cap in sc.confidence_caps:
+            print(f"     cap: {cap}")
+        for lim in sc.limitations:
+            print(f"     limitation: {lim}")
+        for v in sc.variants:
+            print(f"     {v.label}: {v.value} ({v.state})")
+        print(f"     next: {sc.next_action}")
+    if report.evaluation:
+        e = report.evaluation
+        print(f"\nContributions: " + " | ".join(f"{c.id}{'*' if c.essential else ''} {c.text}" for c in e.contributions))
+        print(f"Closest match: {e.closest_match} | searches worked: {e.searches_worked}")
+        for c in e.comparisons[:8]:
+            print(f"  compared {c.source_id} {c.name[:40]} ({c.type}) whole={c.whole_overlap} covers={c.covers}")
+        for n in e.notes:
+            print(f"  note: {n}")
     if report.generation:
         g = report.generation
         print(f"\nLanguage models (prompts {g.prompt_version}): {g.total_tokens} tokens ({g.input_tokens} in, {g.output_tokens} out), {g.cache_hits} cache hits")
@@ -90,6 +114,11 @@ async def main() -> int:
     for n in report.limitations.notes:
         print(f"  - {n}")
     print(f"Validation notes: {len(report.validation)}")
+    for v in report.validation:
+        print(f"  validation: {getattr(v, 'message', v)}")
+    if args.out:
+        from pathlib import Path
+        Path(args.out).write_text(report.model_dump_json(indent=1), encoding="utf-8")
     failure = research_failure(report)
     print("\nRESULT:", "FAILED - " + failure if failure else f"OK - {len(report.sources)} sources retrieved and kept")
     return 1 if failure else 0

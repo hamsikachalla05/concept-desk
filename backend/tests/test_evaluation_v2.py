@@ -395,3 +395,27 @@ def test_direct_match_needs_substantive_overlap():
     assert ev.direct_ok("software", {"problem": 3, "contribution": 2}, False)
     assert not ev.direct_ok("research", {"problem": 4, "contribution": 1, "methodology": 2}, True)
     assert ev.direct_ok("research", {"methodology": 3}, True)
+
+
+def test_at_most_three_contributions_stay_essential():
+    """Found in a live run: a model marked all six contributions essential, so every dimension hit the coverage cap."""
+    from types import SimpleNamespace as NS
+
+    from app.research.understanding import MAX_ESSENTIAL, contributions_from
+    from app.schemas import IdeaIn
+    idea = IdeaIn(title="Agreement study", description="A framework that monitors language model judges with agreement studies and Page-Hinkley detectors.")
+    raw = [NS(text=f"part number {i}", kind="method", essential=True, query="") for i in range(6)]
+    out = contributions_from(raw, idea)
+    assert [c.essential for c in out] == [True] * MAX_ESSENTIAL + [False] * (6 - MAX_ESSENTIAL)
+    raw = [NS(text=f"part number {i}", kind="method", essential=False, query="") for i in range(3)]
+    assert [c.essential for c in contributions_from(raw, idea)] == [True, False, False]
+
+
+def test_v2_answer_schemas_require_every_field_at_every_level():
+    """Found in a live run: Gemini left out the optional per-solution overlap ratings, so nothing could be
+    compared and similarity and novelty were withheld. Every V2 field is now required (null stays allowed)."""
+    from app.llm import prompts as p
+    for m in (p.LLMContribution, p.LLMProfileV2, p.LLMOverlap, p.LLMCompetitorV2, p.LLMPaperNoteV2, p.LLMRepoNoteV2,
+              p.LLMInterpretationV2, p.LLMCriterion, p.LLMDimension, p.LLMAssessment, p.LLMSynthesisV2):
+        sch = m.model_json_schema()
+        assert set(sch["required"]) == set(sch["properties"]), m.__name__

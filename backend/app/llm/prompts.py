@@ -49,6 +49,11 @@ def _compact(value) -> str:
 # ------------------------------------------------------------------ stage 1: understanding
 
 
+def _all_required(schema: dict) -> None:
+    """A model may skip an optional field, which would look the same as finding nothing."""
+    schema["required"] = list(schema["properties"])
+
+
 class LLMQueries(BaseModel):
     web: list[str] = Field(description="4 web searches for existing products or providers that do this job; all different; make one of them about the closest existing kind of product plus the word alternatives")
     github: list[str] = Field(description="2-3 short GitHub searches (2-4 words each) for code that fits this type of idea")
@@ -70,6 +75,8 @@ class LLMProfile(BaseModel):
 
 
 class LLMContribution(BaseModel):
+    model_config = ConfigDict(json_schema_extra=_all_required)  # a model may skip optional fields
+
     text: str = Field(description="one essential contribution of the idea in the submitter's terms, 4-20 words")
     kind: Literal["problem", "method", "capability", "application", "outcome", "integration"]
     essential: bool = Field(description="true if the idea would not be itself without it")
@@ -77,11 +84,13 @@ class LLMContribution(BaseModel):
 
 
 class LLMProfileV2(LLMProfile):
+    model_config = ConfigDict(json_schema_extra=_all_required)  # a model may skip optional fields
+
     contributions: list[LLMContribution] = Field(default_factory=list, description="2-6 contributions, most essential first")
 
 
 CONTRIBUTIONS_ASK = ("\nAlso split the idea into 2-6 contributions (what it adds: its problem framing, methods, capabilities, application, "
-                     "outcomes, or the integration of parts), mark the essential ones, keep the submitter's methods, numbers and "
+                     "outcomes, or the integration of parts), mark as essential only the 1-3 the idea cannot do without, keep the submitter's methods, numbers and "
                      "constraints, and give each a search query.")
 
 
@@ -113,6 +122,8 @@ class LLMCompetitor(BaseModel):
 
 
 class LLMOverlap(BaseModel):
+    model_config = ConfigDict(json_schema_extra=_all_required)  # a model may skip optional fields
+
     problem: int | None = Field(None, description="0 different problem .. 4 same problem, same audience; null if the source does not say")
     contribution: int | None = Field(None, description="0 none of the core contribution .. 4 delivers the same core contribution; null if unclear")
     methodology: int | None = Field(None, description="0 different approach .. 4 same method; null if unclear")
@@ -140,9 +151,6 @@ class LLMPaperNote(BaseModel):
     explanation: str = Field(description="one sentence on how the paper relates to the idea")
 
 
-def _all_required(schema: dict) -> None:
-    """A model may skip an optional field, which would look the same as finding nothing."""
-    schema["required"] = list(schema["properties"])
 
 
 class LLMInterpretation(BaseModel):
@@ -161,16 +169,22 @@ class LLMInterpretation(BaseModel):
 
 
 class LLMCompetitorV2(LLMCompetitor):
+    model_config = ConfigDict(json_schema_extra=_all_required)  # a model may skip optional fields
+
     overlap: LLMOverlap | None = None
     covers: list[str] = Field(default_factory=list, description="ids of CONTRIBUTIONS this product delivers, per its own text")
 
 
 class LLMPaperNoteV2(LLMPaperNote):
+    model_config = ConfigDict(json_schema_extra=_all_required)  # a model may skip optional fields
+
     overlap: LLMOverlap | None = None
     covers: list[str] = Field(default_factory=list, description="ids of CONTRIBUTIONS this paper delivers, per its abstract")
 
 
 class LLMRepoNoteV2(LLMRepoNote):
+    model_config = ConfigDict(json_schema_extra=_all_required)  # a model may skip optional fields
+
     overlap: LLMOverlap | None = None
     covers: list[str] = Field(default_factory=list, description="ids of CONTRIBUTIONS this code delivers")
 
@@ -280,6 +294,8 @@ class LLMSynthesis(BaseModel):
 
 
 class LLMCriterion(BaseModel):
+    model_config = ConfigDict(json_schema_extra=_all_required)  # a model may skip optional fields
+
     criterion: str = Field(description="a criterion key from RUBRICS")
     rating: int | None = Field(description="0-4 by the criterion's anchors; null when the evidence does not allow a rating")
     rating_full: int | None = Field(None, description="feasibility only: the rating for the full vision (rating is the MVP)")
@@ -293,12 +309,16 @@ class LLMCriterion(BaseModel):
 
 
 class LLMDimension(BaseModel):
+    model_config = ConfigDict(json_schema_extra=_all_required)  # a model may skip optional fields
+
     criteria: list[LLMCriterion]
     limitations: list[str] = Field(default_factory=list, description="0-3 short limitations of this assessment")
     next_action: str = Field("", description="the single most useful next step to make this assessment firmer or to improve the idea")
 
 
 class LLMAssessment(BaseModel):
+    model_config = ConfigDict(json_schema_extra=_all_required)  # a model may skip optional fields
+
     novelty: LLMDimension
     differentiation: LLMDimension
     feasibility: LLMDimension
@@ -306,6 +326,8 @@ class LLMAssessment(BaseModel):
 
 
 class LLMSynthesisV2(LLMSynthesis):
+    model_config = ConfigDict(json_schema_extra=_all_required)  # a model may skip optional fields
+
     assessment: LLMAssessment | None = None
 
 
