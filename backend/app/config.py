@@ -7,6 +7,8 @@ limitation instead of inventing replacement data.
 
 from functools import lru_cache
 
+from typing import Literal
+
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -80,6 +82,10 @@ class Settings(BaseSettings):
     limit_reports_per_desk_per_day: int = 3
     limit_reports_per_ip_per_day: int = 15  # generous: a college network can share one address
     limit_reports_total_per_day: int = 20
+    # Evaluation engine (docs/EVALUATION_V2_DESIGN.md). v1 = the count-based scores; v2 = rubric criteria.
+    evaluation_engine: Literal["v1", "v2"] = "v2"
+    eval_min_coverage: float = 0.6  # weighted criteria coverage for a full score: an unvalidated heuristic
+    eval_provisional_coverage: float = 0.4  # below this a score is withheld: an unvalidated heuristic
     limit_llm_tokens_per_day: int = 250_000  # after this, reports are evidence-only until midnight UTC
     trusted_proxy_hops: int = 0  # how many of our own proxies add to X-Forwarded-For
     # The website forwards /api to this server (vercel.json). Every request then arrives from the

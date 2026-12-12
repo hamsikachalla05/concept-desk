@@ -21,7 +21,7 @@ from .. import cache
 from ..config import get_settings
 from ..schemas import Generation, LLMCall
 from .client import LLMClient, LLMError, parse_json_text
-from .prompts import PROMPT_VERSION
+from .prompts import prompt_version
 from .providers import Image, LLMProvider, ProviderError, Usage
 
 log = logging.getLogger("concept_desk.llm")
@@ -106,7 +106,7 @@ class FallbackLLM(LLMClient):
         tried: list[str] = []  # why each provider was passed over, for the reader
         for p in self.providers:
             name = p.model_for(task)
-            key = cache.llm_key(provider=p.name, model=name, prompt_version=PROMPT_VERSION, schema=schema, system=system,
+            key = cache.llm_key(provider=p.name, model=name, prompt_version=prompt_version(), schema=schema, system=system,
                                 prompt=prompt, evidence=evidence)
             t0 = time.monotonic()
             if images and not p.supports_images(name):  # never send a picture to a model that cannot read it
@@ -229,12 +229,12 @@ class FallbackLLM(LLMClient):
         self.calls.append(LLMCall(task=task, provider=p.name, model=model, outcome=outcome, reason=reason, latency_ms=ms,  # type: ignore[arg-type]
                                   input_tokens=usage.input_tokens, output_tokens=usage.output_tokens, total_tokens=usage.total_tokens))
         log.info("llm call provider=%s model=%s task=%s prompt_version=%s cache=%s outcome=%s tokens_in=%d tokens_out=%d tokens_total=%d "
-                 "latency_ms=%d reason=%s", p.name, model, task, PROMPT_VERSION, "hit" if outcome == "cached" else "miss", outcome,
+                 "latency_ms=%d reason=%s", p.name, model, task, prompt_version(), "hit" if outcome == "cached" else "miss", outcome,
                  usage.input_tokens, usage.output_tokens, usage.total_tokens, ms, reason or "-")
 
     def generation(self) -> Generation:
         return Generation(
-            prompt_version=PROMPT_VERSION,
+            prompt_version=prompt_version(),
             calls=self.calls,
             input_tokens=sum(c.input_tokens for c in self.calls),
             output_tokens=sum(c.output_tokens for c in self.calls),

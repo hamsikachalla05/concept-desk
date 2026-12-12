@@ -34,11 +34,25 @@ describe('report view', () => {
     expect(screen.getAllByRole('heading', { level: 2 }).length).toBeGreaterThanOrEqual(19)
   })
 
-  it('shows unscored values honestly instead of a number', () => {
-    const r: Report = { ...report, is_demo: false, scores: report.scores.map((s, i) => (i === 0 ? { ...s, value: null, band: 'insufficient' } : s)) }
+  it('shows withheld V2 scores honestly instead of a number', () => {
+    const r: Report = { ...report, is_demo: false, scores: report.scores.map((s, i) => (i === 0 ? { ...s, value: null, band: 'insufficient', state: 'withheld' } : s)) }
+    render(<MemoryRouter><ReportView report={r} /></MemoryRouter>)
+    expect(screen.getAllByText(/withheld/i).length).toBeGreaterThan(0)
+    expect(screen.queryByRole('note')).toBeNull()
+  })
+
+  it('shows V2 criteria with weights and ratings, and no overall score', () => {
+    render(<MemoryRouter><ReportView report={report} /></MemoryRouter>)
+    expect(report.scores.map((s) => s.key)).toEqual(['novelty', 'similarity', 'differentiation', 'feasibility', 'potential'])
+    expect(screen.getAllByText(/Core contribution/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/there is no overall score/).length).toBeGreaterThan(0)
+  })
+
+  it('still shows old (v1) scores the old way', () => {
+    const r: Report = { ...report, is_demo: false, methodology: '2026-12-12.2',
+      scores: report.scores.map((s, i) => ({ ...s, engine: 'v1' as const, state: null, criteria_detail: [], ...(i === 0 ? { value: null, band: 'insufficient' as const } : {}) })) }
     render(<MemoryRouter><ReportView report={r} /></MemoryRouter>)
     expect(screen.getAllByText(/not scored/).length).toBeGreaterThan(0)
-    expect(screen.queryByRole('note')).toBeNull()
   })
 
   it('renders evidence labels with readable text', () => {

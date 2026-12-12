@@ -79,9 +79,28 @@ export interface Paper {
   relevance: number; cross_verified: boolean; explanation: Claim
 }
 
+export type ScoreState = 'scored' | 'provisional' | 'withheld'
+
+export interface EvidenceRef { source_id: string; exists: string; quote: string; quote_checked: boolean }
+
+export interface CriterionResult {
+  key: string; name: string; weight: number; essential: boolean; basis: string
+  /** 0-4; null = insufficient evidence, never counted as 0 */
+  rating: number | null
+  status: 'supported' | 'submission_only' | 'insufficient'
+  anchor?: string | null; reasoning: string; evidence: EvidenceRef[]; adjustments: string[]
+  benefit?: 'proposed' | 'demonstrated' | 'n/a' | null; contradicted_by: string[]
+}
+
+export interface ScoreVariant { key: string; label: string; value: number | null; state: ScoreState; coverage: number; criteria_detail: CriterionResult[] }
+
 export interface Score {
   key: string; name: string; value: number | null; band: Level | 'insufficient'; criteria: string[]; method: string
   inputs: Record<string, unknown>; explanation: string; source_ids: string[]; confidence: Confidence; disclaimer: string
+  /** Evaluation engine V2 fields; absent on older reports. */
+  engine?: 'v1' | 'v2'; state?: ScoreState | null; coverage?: number | null; higher_is?: string | null; rubric?: string | null
+  criteria_detail?: CriterionResult[]; confidence_parts?: Record<string, number>; confidence_caps?: string[]
+  limitations?: string[]; next_action?: string | null; variants?: ScoreVariant[]
 }
 
 export interface Feasibility {

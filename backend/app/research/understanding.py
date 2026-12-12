@@ -6,8 +6,9 @@ import logging
 import re
 
 from ..llm.client import LLMClient, LLMError
-from ..llm.prompts import GROUND_RULES, LLMProfile, understanding_prompt
-from ..schemas import IdeaIn, IdeaProfile, SearchQueries
+from ..config import get_settings
+from ..llm.prompts import CONTRIBUTIONS_ASK, GROUND_RULES, LLMProfile, LLMProfileV2, understanding_prompt
+from ..schemas import Contribution, IdeaIn, IdeaProfile, SearchQueries
 from .components import method_components, with_components
 from .ideatype import GUIDES, kind_of
 from .text import content_terms, keywords
@@ -90,6 +91,7 @@ def heuristic_profile(idea: IdeaIn) -> IdeaProfile:
     academic = list(dict.fromkeys([" ".join(singles[:3]), " ".join(kws[:2]), " ".join(content_terms(idea.problem or idea.description)[:4])]))
 
     comps = _components(idea)
+    contributions = _heuristic_contributions(idea, comps)
     features, academic = with_components(_feature_phrases(idea), [q for q in academic if q.strip()], comps, _anchor(kws, comps), first=True)
     return IdeaProfile(
         core_problem=idea.problem or _first_sentence(idea.description),
@@ -108,6 +110,7 @@ def heuristic_profile(idea: IdeaIn) -> IdeaProfile:
         ),
         generated_by="heuristic",
         idea_type=kind_of(idea),
+        contributions=contributions,
     )
 
 
@@ -118,6 +121,46 @@ def _distinct(queries: list[str]) -> list[str]:
         if q.strip() and not re.search(r"[<>{}]", q):
             out.setdefault(" ".join(q.lower().split()), q.strip())
     return list(out.values())
+
+
+def _heuristic_contributions(idea: IdeaIn, comps: list[str]) -> list[Contribution]:
+    """Without a model: the idea's own statement of what it does, then its named methods."""
+    lead = _first_sentence(idea.solution or idea.description)[:200]
+    out = [Contribution(id="C1", text=lead, kind="capability", essential=True)]
+    for i, c in enumerate(comps[:4], start=2):
+        out.append(Contribution(id=f"C{i}", text=c, kind="method", essential=False))
+    return out
+
+
+def contributions_from(raw: list, idea: IdeaIn) -> list[Contribution]:
+    """The model's contributions, numbered, cleaned and with at least one essential."""
+    out: list[Contribution] = []
+    seen: set[str] = set()
+    for c in raw[:6]:
+        text = " ".join(str(getattr(c, "text", "") or "").split())[:200]
+        if len(text) < 4 or text.lower() in seen:
+            continue
+        seen.add(text.lower())
+        out.append(Contribution(id=f"C{len(out) + 1}", text=text, kind=getattr(c, "kind", "capability"), essential=bool(getattr(c, "essential", False))))
+    if not out:
+        return _heuristic_contributions(idea, _components(idea))
+    if not any(c.essential for c in out):
+        out[0].essential = True
+    return out
+
+
+def with_contribution_queries(queries: SearchQueries, raw: list, kind: str) -> SearchQueries:
+    """Targeted searches for the essential contributions, first in line within the same budgets."""
+    targeted = [" ".join(str(getattr(c, "query", "") or "").split())[:80] for c in raw if getattr(c, "essential", False)]
+    targeted = [q for q in targeted if len(q) >= 6][:2]
+    if not targeted:
+        return queries
+    if kind == "research":
+        queries.academic = _distinct([*targeted, *queries.academic])[:4]
+    else:
+        queries.web = _distinct([*queries.web[:1], *targeted, *queries.web[1:]])[:6]
+        queries.academic = _distinct([*queries.academic[:2], *targeted[:1], *queries.academic[2:]])[:4]
+    return queries
 
 
 def _components(idea: IdeaIn) -> list[str]:
@@ -135,7 +178,9 @@ async def build_profile(idea: IdeaIn, llm: LLMClient) -> tuple[IdeaProfile, str 
     if not llm.enabled:
         return heuristic_profile(idea), None
     try:
-        out = await llm.generate(GROUND_RULES, understanding_prompt(idea.model_dump(exclude_none=True), "\n".join(f"- {k}: {g.searches}" for k, g in GUIDES.items())), LLMProfile, task="understand")
+        v2 = get_settings().evaluation_engine == "v2"
+        prompt = understanding_prompt(idea.model_dump(exclude_none=True), "\n".join(f"- {k}: {g.searches}" for k, g in GUIDES.items()))
+        out = await llm.generate(GROUND_RULES, prompt + (CONTRIBUTIONS_ASK if v2 else ""), LLMProfileV2 if v2 else LLMProfile, task="understand")
     except LLMError as exc:
         log.warning("understanding stage fell back to heuristics: %s", type(exc).__name__)
         return heuristic_profile(idea), f"The language model could not structure the idea ({exc}); keyword extraction was used instead."
@@ -150,9 +195,14 @@ async def build_profile(idea: IdeaIn, llm: LLMClient) -> tuple[IdeaProfile, str 
     )
     features, queries.academic = with_components(out.key_features, _distinct([*q.academic, *base.search_queries.academic]), comps,
                                                  _anchor(out.keywords or base.keywords, comps))
+    raw = list(getattr(out, "contributions", []) or [])
+    kind = kind_of(idea, out.idea_type)
+    if v2:
+        queries = with_contribution_queries(queries, raw, kind)
     return (
         IdeaProfile(
-            **{**out.model_dump(exclude={"search_queries"}), "key_features": features, "idea_type": kind_of(idea, out.idea_type),
+            **{**out.model_dump(exclude={"search_queries", "contributions"}), "key_features": features,
+               "contributions": contributions_from(raw, idea) if v2 else [], "idea_type": kind_of(idea, out.idea_type),
                **({"target_audience": idea.audience} if idea.audience else {})},
             search_queries=queries,
             generated_by="llm",

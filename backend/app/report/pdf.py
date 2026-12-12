@@ -217,7 +217,14 @@ def render_pdf(report: Report) -> bytes:
     story.append(Paragraph("Scoring methodology", st["h2"]))
     story.append(Paragraph("Scores are transparent heuristics computed from the sources retrieved for this report. "
                            "They are not probabilities and do not predict commercial success.", st["small"]))
+    if any(s.engine == "v2" for s in report.scores):
+        story.append(Paragraph("Each dimension is rated separately on written 0-4 criteria; there is no overall score. Criteria without "
+                               "enough evidence are left unrated, never counted as 0. The weights and the 60% coverage threshold are an "
+                               "unvalidated heuristic.", st["small"]))
     for s in report.scores:
+        if s.engine == "v2":
+            story += _v2_score(s, st, table, W)
+            continue
         story.append(KeepTogether([
             Paragraph(f"<b>{escape(s.name)}: {f'{s.value}/100' if s.value is not None else 'not scored'}</b> ({s.band}, confidence {s.confidence})", st["body"]),
             Paragraph(f"Method: {escape(s.method)}", st["small"]),
@@ -271,3 +278,36 @@ def render_pdf(report: Report) -> bytes:
                             title=f"Concept Desk report: {idea.title}", author="Concept Desk")
     doc.build(story, onFirstPage=frame, onLaterPages=frame)
     return buf.getvalue()
+
+
+STATUS_TEXT = {"supported": "from sources", "submission_only": "from the submission only", "insufficient": "insufficient evidence"}
+
+
+def _v2_score(s, st, table, W) -> list:
+    """One Evaluation Engine V2 dimension: state, criteria with weights and ratings, evidence, confidence."""
+    head = f"{s.value}/100" if s.value is not None else "withheld"
+    out = [Paragraph(f"<b>{escape(s.name)}: {head}</b> ({escape(s.state or '')}, confidence {s.confidence})", st["body"])]
+    if s.higher_is:
+        out.append(Paragraph(f"Higher means {escape(s.higher_is)}.", st["small"]))
+    out.append(Paragraph(escape(s.explanation), st["small"]))
+    for v in s.variants:
+        out.append(Paragraph(f"{escape(v.label)}: {v.value if v.value is not None else 'withheld'} ({v.state})", st["small"]))
+    rows = [["Criterion (weight)", "Rating", "Basis and evidence"]]
+    for c in s.criteria_detail:
+        ev = "; ".join(f"[{e.source_id}] {e.exists}" + (" (quote found)" if e.quote_checked else "") for e in c.evidence)
+        note = " ".join(filter(None, [STATUS_TEXT.get(c.status, c.status), ev, escape(c.reasoning[:300]),
+                                      *(f"Adjusted: {escape(a)}" for a in c.adjustments)]))
+        rows.append([f"{escape(c.name)} ({round(c.weight * 100)}%{', essential' if c.essential else ''})",
+                     "not rated" if c.rating is None else f"{c.rating}/4", note])
+    out.append(table(rows, [W * 0.32, 18 * mm, W * 0.68 - 18 * mm]))
+    if s.confidence_parts:
+        out.append(Paragraph("Confidence: " + ", ".join(f"{k.replace('_', ' ')} {round(v * 100)}%" for k, v in s.confidence_parts.items()), st["small"]))
+    for c in s.confidence_caps:
+        out.append(Paragraph(f"Capped: {escape(c)}", st["small"]))
+    for lim in s.limitations:
+        out.append(Paragraph(f"Limitation: {escape(lim)}", st["small"]))
+    if s.next_action:
+        out.append(Paragraph(f"<b>Next:</b> {escape(s.next_action)}", st["small"]))
+    out.append(Paragraph(f"Method: {escape(s.method)}", st["small"]))
+    out.append(Spacer(1, 6))
+    return out

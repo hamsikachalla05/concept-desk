@@ -16,10 +16,12 @@ recorded and disclosed in the report's limitations.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import re
 import time
 from collections.abc import Awaitable, Callable
+from typing import Any
 from datetime import datetime, timezone
 
 import httpx
@@ -28,10 +30,21 @@ from ..config import get_settings
 from .. import cache
 from ..http import UpstreamError, log_safely, make_client
 from ..llm.client import LLMClient, LLMError, get_llm
-from ..llm.prompts import GROUND_RULES, LLMInterpretation, LLMSynthesis, interpretation_prompt, synthesis_prompt
+from ..llm.prompts import (
+    ASSESSMENT_ASK,
+    GROUND_RULES,
+    OVERLAP_ASK,
+    LLMInterpretation,
+    LLMInterpretationV2,
+    LLMSynthesis,
+    LLMSynthesisV2,
+    interpretation_prompt,
+    synthesis_prompt,
+)
 from ..report.notices import evidence_only_notice, partial_notice
 from ..schemas import (
     METHODOLOGY,
+    current_methodology,
     MVP,
     Claim,
     ComparisonRow,
@@ -45,6 +58,7 @@ from ..schemas import (
     Novelty,
     Paper,
     ProviderStatus,
+    Score,
     Repo,
     Report,
     Risk,
@@ -68,6 +82,8 @@ from .claims import DOCUMENTED, HYPOTHESIS, contradicted_by, need_from, same_nee
 from .evidence import EvidenceRegistry, is_absence
 from .ideatype import BUSINESS_LENS, GUIDES, needs_business_lens, roadmap_for
 from .pages import read_pages
+from . import evaluation as ev
+from . import rubrics as rb
 from .scoring import compute_scores
 from .text import (
     REPO_GENERIC_STEMS, best_passage, content_terms, core_terms, domain_of, feature_mentioned, has_phrase, matched_terms, own_site,
@@ -163,6 +179,12 @@ class ResearchPipeline:
         self.repo_notes: dict[str, tuple[str, list[str]]] | None = None  # what the model made of each repository
         self.dropped_web = 0
         self.judged = False  # did a language model compare the sources with the idea?
+        self.v2 = get_settings().evaluation_engine == "v2"
+        self.overlaps: list[tuple[str, str, str, Any, list[str]]] = []  # v2: (source id, name, type, overlap, covers)
+        self.assessment: Any = None  # v2: the synthesis call's criterion ratings
+        self.assessment_missing: str | None = "the assessment step did not run"
+        self.contributions: list = []
+        self._providers: list[ProviderStatus] = []
         self.dropped_papers = 0
         self.dropped_repos: set[str] = set()
         self.phrases: set[tuple[str, str]] = set()  # two-word phrases that name the idea's topic
@@ -222,6 +244,7 @@ class ResearchPipeline:
         # 2 search ------------------------------------------------------------------------
         await self.progress("search", "running", "Searching the web, GitHub and academic indexes")
         providers = await self._search_all(client, profile, terms)
+        self._providers = providers
         self.merged_sources = self.registry.merge_duplicates()
         self._unify_papers()
         await self.progress("search", "done", f"Kept {len(self.registry.all())} relevant sources")
@@ -264,8 +287,12 @@ class ResearchPipeline:
                                   needs=self.needs, kind=self.kind, factors=factors, similar_repos=self.similar_repos, judged=self.judged,
                                   components=self.components, viability=self._viability())
 
-        scores = score()
-        await self.progress("assess", "done", "Scored with written rules")
+        evaluation = None
+        if self.v2:
+            scores, evaluation = self._evaluate_v2(idea, profile, providers)
+        else:
+            scores = score()
+        await self.progress("assess", "done", "Compared with the solutions found" if self.v2 else "Scored with written rules")
 
         # 6 synthesise --------------------------------------------------------------------
         await self.progress("synthesise", "running", "Writing the report from the evidence")
@@ -273,7 +300,11 @@ class ResearchPipeline:
         await self.progress("synthesise", "done", "Report drafted")
 
         self._business_factors(parts["feasibility"])
-        if parts.get("_llm_ok") or self.business:  # the score and the list of difficulties beside it must agree
+        if self.v2:
+            scores, evaluation = self._evaluate_v2(idea, profile, providers)
+            if parts.get("_llm_ok") or self.business:
+                parts["feasibility"].complexity = self._complexity(feas.technical(parts["feasibility"].factors))
+        elif parts.get("_llm_ok") or self.business:  # the score and the list of difficulties beside it must agree
             scores = score(parts["feasibility"].factors)
             parts["feasibility"].complexity = self._complexity(feas.technical(parts["feasibility"].factors))
 
@@ -303,7 +334,7 @@ class ResearchPipeline:
         )
         return Report(
             mode=mode,  # type: ignore[arg-type]
-            methodology=METHODOLOGY,
+            methodology=current_methodology(),
             generated_at=datetime.now(timezone.utc),
             llm_used=mode == "live",
             idea=idea,
@@ -317,6 +348,7 @@ class ResearchPipeline:
             limitations=limitations,
             validation=self.registry.flags,
             generation=self.llm.generation(),
+            evaluation=evaluation,
             **parts,
         )
 
@@ -514,19 +546,25 @@ class ResearchPipeline:
             try:
                 out = await self.llm.generate(
                     GROUND_RULES,
-                    interpretation_prompt(
+                    self._v2_prompt(interpretation_prompt(
                         self._submission(idea), profile.key_features,
                         [{"id": s.id, "title": s.title[:100], "domain": domain_of(s.url), "text": best_passage(s.excerpt, self.terms, 600)} for s in web],
                         [{"id": s.id, "title": s.title, "year": s.metadata.get("year"), "abstract": best_passage(s.excerpt, self.terms, 450)} for s in papers],
                         [{"id": s.id, "name": s.title, "about": (s.excerpt or "")[:160], "topics": (s.metadata.get("topics") or [])[:5]} for s in repos],
-                    ),
-                    LLMInterpretation, task="interpret", evidence=self._evidence([*web, *papers, *repos]),
+                    ), profile),
+                    LLMInterpretationV2 if self.v2 else LLMInterpretation, task="interpret", evidence=self._evidence([*web, *papers, *repos]),
                 )
                 competitors = self._competitors_from_llm(out, profile)
                 self.judged = True
+                if self.v2:
+                    self._keep_overlaps(out, competitors)
                 for n in out.papers:
                     if self.registry.get(n.source_id) and self.registry.get(n.source_id).type == "paper":  # type: ignore[union-attr]
-                        paper_notes[n.source_id] = (n.relationship, n.explanation)
+                        rel = n.relationship
+                        if self.v2 and rel == "direct" and getattr(n, "overlap", None) is not None \
+                                and not ev.direct_ok(self.kind, ev.overlap_of(n.overlap), True):
+                            rel = "background"  # same domain is not the same work
+                        paper_notes[n.source_id] = (rel, n.explanation)
                     else:
                         self.registry.flag("error", f"Model referred to a paper id that was not retrieved: {n.source_id}")
                 if out.repositories:  # none at all means the model skipped the question
@@ -538,6 +576,75 @@ class ResearchPipeline:
                 self.notes.append(f"The language model could not interpret sources ({exc}); rule-based extraction was used.")
                 self.notices.append(f"a language model could not compare the sources with your idea ({exc})")
         return self._competitors_heuristic(profile), paper_notes
+
+    # ---------------------------------------------------------------- evaluation engine v2
+
+    def _v2_prompt(self, prompt: str, profile: IdeaProfile) -> str:
+        if not self.v2:
+            return prompt
+        contribs = [{"id": c.id, "text": c.text, "kind": c.kind, "essential": c.essential} for c in profile.contributions]
+        return prompt + OVERLAP_ASK + f"\n\nCONTRIBUTIONS:\n{json.dumps(contribs, ensure_ascii=False)}"
+
+    def _keep_overlaps(self, out: Any, competitors: list[Competitor]) -> None:
+        """Per-solution overlap ratings from the interpret call, keyed by retrieved source."""
+        names = {c.source_ids[0]: c for c in competitors}
+        for c in out.competitors:
+            comp = names.get(c.source_id)
+            if comp is None:
+                continue
+            self.overlaps.append((c.source_id, comp.name, "product", getattr(c, "overlap", None), list(getattr(c, "covers", []) or [])))
+            ov = getattr(c, "overlap", None)
+            if ov is not None and comp.kind == "direct" and not ev.direct_ok(self.kind, ev.overlap_of(ov), False):
+                comp.kind = "indirect"  # sharing a domain is not doing the same job
+        for n in out.papers:
+            src = self.registry.get(n.source_id)
+            if src and src.type == "paper" and n.relationship != "unrelated":
+                self.overlaps.append((n.source_id, src.title[:120], "paper", getattr(n, "overlap", None), list(getattr(n, "covers", []) or [])))
+        for n in out.repositories:
+            src = self.registry.get(n.source_id)
+            if src and src.type == "github" and n.role != "unrelated":
+                self.overlaps.append((n.source_id, src.title[:120], "repository", getattr(n, "overlap", None), list(getattr(n, "covers", []) or [])))
+
+    def _searches_worked(self, providers: list[ProviderStatus]) -> dict[str, float]:
+        pmap = {p.provider: p for p in providers}
+
+        def share(name: str) -> float:
+            p = pmap.get(name)
+            if not p or not p.available:
+                return 0.0
+            return p.queries_ok / max(1, p.queries_ok + p.queries_failed)
+        return {"web": share("tavily"), "papers": max(share("openalex"), share("semantic_scholar"))}
+
+    def _evaluate_v2(self, idea: IdeaIn, profile: IdeaProfile, providers: list[ProviderStatus]) -> tuple[list[Score], Any]:
+        from ..uploads.draft import detect_category
+
+        s = get_settings()
+        sources = {x.id: x for x in self.registry.all()}
+        contributions = profile.contributions
+        comparisons = ev.compare(self.overlaps, contributions, sources)
+        rubric_name, rubric = rb.potential_rubric(idea.category, self.kind)
+        note = None
+        said, why = detect_category("\n".join(filter(None, [idea.description, idea.problem, idea.solution, idea.pdf_notes])))
+        if said and rb.CATEGORY_RUBRIC.get(said) != rubric_name:
+            note = (f"Your submission reads like {said} ({why}), but it is filed under '{idea.category}', so potential was judged with the "
+                    f"{rubric.name.split('(')[-1].rstrip(')')} rubric. Change the category and run it again if that is wrong.")
+        gen = self.llm.generation()
+        calls = [c for c in (gen.calls if gen else []) if c.outcome in ("ok", "cached")]
+        by_task = {c.task: f"{c.provider}/{c.model}" for c in calls}
+        pnote = None
+        if by_task.get("interpret") and by_task.get("synthesise") and by_task["interpret"].split("/")[0] != by_task["synthesise"].split("/")[0]:
+            pnote = (f"The solutions were compared by {by_task['interpret']} and the criteria rated by {by_task['synthesise']}, "
+                     "because a provider was unavailable; the two models may judge differently.")
+        ctx = ev.Context(sources=sources, contributions=contributions, comparisons=comparisons, kind=self.kind, category=idea.category,
+                         searches_worked=self._searches_worked(providers),
+                         quote_found=lambda q, sid: bool(q) and self.registry.quote_found(q, sid),
+                         viability_problem=self._viability(), category_note=note, provider_note=pnote,
+                         min_coverage=s.eval_min_coverage, provisional_coverage=s.eval_provisional_coverage,
+                         assessment_missing=None if self.assessment is not None else self.assessment_missing)
+        scores, record = ev.evaluate(self.assessment, ctx)
+        for f in ctx.flags:
+            self.registry.flag("warning", f)
+        return scores, record
 
     def _check_needs(self) -> None:
         """Sort the needs the model quoted. Done once the products are known, so their own pages can be recognised."""
@@ -889,10 +996,17 @@ class ResearchPipeline:
             digest["components_covered_by"] = {c: [p.source_id for p in papers if c in (self.registry.get(p.source_id).metadata.get("components") or [])][:4]  # type: ignore[union-attr]
                                                for c in self.components}
             digest["guarantees_stated_by_submitter"] = ig.guarantee_facts(ig.stated_guarantees(idea, self.components))
+        if self.v2:
+            digest.update(self._v2_digest(idea, profile, digest))
         try:
-            out = await self.llm.generate(GROUND_RULES, synthesis_prompt(digest, self._guide(idea)), LLMSynthesis,
+            out = await self.llm.generate(GROUND_RULES, synthesis_prompt(digest, self._guide(idea)) + (ASSESSMENT_ASK if self.v2 else ""),
+                                          LLMSynthesisV2 if self.v2 else LLMSynthesis,
                                           task="synthesise", evidence=self._evidence(self.registry.all()))
+            self.assessment = getattr(out, "assessment", None)
+            if self.v2 and self.assessment is None:
+                self.assessment_missing = "the language model returned no criterion ratings"
         except LLMError as exc:
+            self.assessment_missing = f"the assessment step failed ({exc})"
             self.notes.append(f"The language model could not write the synthesis ({exc}); evidence-only templates were used.")
             self.notices.append(f"the language model could not write it ({exc})")
             return base
@@ -910,6 +1024,21 @@ class ResearchPipeline:
             self.notes.append("The language model's synthesis could not be used; evidence-only templates were used.")
             self.notices.append("the language model's answer could not be used")
             return base
+
+    def _v2_digest(self, idea: IdeaIn, profile: IdeaProfile, digest: dict) -> dict:
+        sources = {x.id: x for x in self.registry.all()}
+        comparisons = ev.compare(self.overlaps, profile.contributions, sources)
+        _, potential = rb.potential_rubric(idea.category, self.kind)
+        worked = self._searches_worked(self._providers or [])
+        digest["known_difficulties"] = [f"{d} (keyword hint only; may be wrong)" for d in digest.get("known_difficulties", [])]
+        return {
+            "contributions": [{"id": c.id, "text": c.text, "essential": c.essential} for c in profile.contributions],
+            "comparisons": [{"source_id": c.source_id, "name": c.name, "type": c.type, "overlap": c.overlap, "covers": c.covers}
+                            for c in comparisons[:12]],
+            "searches_worked": {k: round(v, 2) for k, v in worked.items()},
+            "category": idea.category,
+            "RUBRICS": "\n".join(rb.prompt_text(r) for r in (rb.NOVELTY, rb.DIFFERENTIATION, rb.FEASIBILITY, potential)),
+        }
 
     def _guide(self, idea: IdeaIn) -> str:
         return GUIDES[self.kind].guide + (f"\n{BUSINESS_LENS}" if self.business else "")

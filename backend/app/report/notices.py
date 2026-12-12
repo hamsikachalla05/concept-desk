@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ..schemas import METHODOLOGY, Claim, Report
+from ..schemas import Claim, Report, current_methodology
 
 EVIDENCE_ONLY = "This is an evidence-only report, not a complete AI analysis"
 PARTIAL = "Part of the AI analysis did not run"
@@ -35,7 +35,7 @@ def is_outdated(report: dict | Report | None) -> bool:
         return False
     made_with = report.get("methodology") if isinstance(report, dict) else report.methodology
     demo = report.get("is_demo") if isinstance(report, dict) else report.is_demo
-    return not demo and made_with != METHODOLOGY
+    return not demo and made_with != current_methodology()
 
 
 def with_notices(report: Report) -> Report:

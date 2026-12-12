@@ -184,6 +184,70 @@ def answers(ids: dict[str, str]) -> dict:
     }
 
 
+CONTRIBUTIONS = [
+    {"text": "Diagnose houseplant problems from a photo of a leaf", "kind": "capability", "essential": True, "query": ""},
+    {"text": "A step-by-step care plan with a recovery journal that tracks the plant over time", "kind": "integration", "essential": True, "query": ""},
+    {"text": "Before-and-after photos to show what treatment worked", "kind": "outcome", "essential": False, "query": ""},
+]
+
+
+def v2_answers(ids: dict[str, str]) -> dict:
+    """Evaluation Engine V2 fields for the demo, written by hand about the same fictional sources."""
+    base = answers(ids)
+    lens, notes, sprout, shed = (ids[k] for k in ("leaflens", "greenhousenotes", "sproutcheck", "pottingshed"))
+    classifier, journal, paper, study = (ids[k] for k in ("leaf-disease-classifier", "plant-care-journal", "demo.0001", "demo.0002"))
+    ov = {lens: ({"problem": 4, "contribution": 2, "methodology": 3, "capability": 2, "outcomes": 2}, ["C1"]),
+          notes: ({"problem": 2, "contribution": 2, "methodology": 1, "capability": 2, "outcomes": 2}, ["C2"]),
+          sprout: ({"problem": 2, "contribution": 1, "methodology": 2, "capability": 1, "outcomes": 1}, []),
+          shed: ({"problem": 3, "contribution": 1, "methodology": 0, "capability": 1, "outcomes": 2}, []),
+          paper: ({"problem": 3, "contribution": 1, "methodology": 3, "capability": 1, "outcomes": 1}, ["C1"]),
+          study: ({"problem": 2, "contribution": 1, "methodology": 1, "capability": 1, "outcomes": 2}, ["C3"]),
+          classifier: ({"problem": 2, "contribution": 1, "methodology": 3, "capability": 1, "outcomes": 1}, ["C1"]),
+          journal: ({"problem": 2, "contribution": 2, "methodology": 1, "capability": 2, "outcomes": 1}, ["C2"])}
+    interp = {**base["LLMInterpretation"]}
+    for group in ("competitors", "papers", "repositories"):
+        interp[group] = [{**x, "overlap": ov[x["source_id"]][0], "covers": ov[x["source_id"]][1]} if x["source_id"] in ov else x for x in interp[group]]
+
+    def c(key, rating, status, ids_, why, quote="", full=None, benefit="n/a"):
+        return {"criterion": key, "rating": rating, "rating_full": full, "status": status, "reasoning": why, "source_ids": ids_,
+                "quote": quote, "contradicting_source_ids": [], "benefit": benefit}
+    assessment = {
+        "novelty": {"criteria": [
+            c("core_contribution", 2, "supported", [lens, notes], "Diagnosis exists (LeafLens) and journals exist (Greenhouse Notes); joining them is the new part."),
+            c("methodological", 1, "supported", [paper, classifier], "Leaf photo classification is an established method."),
+            c("integration", 2, "supported", [lens, notes], "Diagnosis linked to a tracked recovery is not offered by either product."),
+            c("application", 1, "supported", [lens], "Houseplant owners are already served."),
+            c("capability", 2, "supported", [shed], "Follow-up after a diagnosis is missing in most apps.",
+              quote="Most plant apps lack a follow-up after the first diagnosis of a sick houseplant")],
+            "limitations": [], "next_action": ""},
+        "differentiation": {"criteria": [
+            c("advantages", 3, "submission_only", [], "A record of what worked would help owners choose the next step.", benefit="proposed"),
+            c("improvement", 3, "supported", [lens], "Better than LeafLens only if the journal changes what owners do.", benefit="proposed"),
+            c("limitations", 3, "supported", [shed], "Addresses the missing follow-up.",
+              quote="Most plant apps lack a follow-up after the first diagnosis of a sick houseplant"),
+            c("distinctiveness", 2, "supported", [lens, notes], "Two familiar parts joined.")],
+            "limitations": [], "next_action": ""},
+        "feasibility": {"criteria": [
+            c("implementability", 3, "supported", [classifier], "An open classifier exists to start from.", full=2),
+            c("data_resources", 2, "supported", [paper], "Home photos vary in light, which lowers accuracy.", full=2),
+            c("complexity", 3, "submission_only", [], "A photo upload, a classifier call and a journal.", full=2),
+            c("cost_time", 3, "submission_only", [], "A small team could build the MVP in weeks.", full=2),
+            c("dependencies", 3, "submission_only", [], "Few outside services.", full=3),
+            c("validation", 3, "submission_only", [], "Ten owners can test it.", full=2)],
+            "limitations": [], "next_action": ""},
+        "potential": {"criteria": [
+            c("usefulness", 3, "submission_only", [], "Helps owners save plants they would lose."),
+            c("user_need", 3, "supported", [paper], "Owners struggle to tell problems apart.",
+              quote="First-time houseplant owners struggle to tell overwatering from pests using photos alone"),
+            c("workflow", 2, "submission_only", [], "Replaces guessing and contradictory advice."),
+            c("adoption", 2, "supported", [lens, sprout], "Owners already use plant apps, so switching is the barrier."),
+            c("extensibility", 2, "submission_only", [], "Could add more plant types.")],
+            "limitations": [], "next_action": ""},
+    }
+    return {**base, "LLMProfileV2": {**PROFILE, "contributions": CONTRIBUTIONS}, "LLMInterpretationV2": interp,
+            "LLMSynthesisV2": {**base["LLMSynthesis"], "assessment": assessment}}
+
+
 def pipeline(llm) -> ResearchPipeline:
     adapters = [
         FakeAdapter("tavily", "web", WEB, label="Web search (Tavily)"),
@@ -196,11 +260,11 @@ def pipeline(llm) -> ResearchPipeline:
 
 async def main() -> None:
     # A first pass, only to learn which id each source gets.
-    first = pipeline(FakeLLM({"LLMProfile": PROFILE}))
+    first = pipeline(FakeLLM({"LLMProfile": PROFILE, "LLMProfileV2": {**PROFILE, "contributions": CONTRIBUTIONS}}))
     await first.run(IDEA)
     keys = [s.url.split("//")[1].split(".example")[0].split("/")[-1] for s in first.registry.all()]
     ids = dict(zip(keys, (s.id for s in first.registry.all()), strict=True))
-    report = await pipeline(FakeLLM(answers(ids))).run(IDEA)
+    report = await pipeline(FakeLLM(v2_answers(ids))).run(IDEA)
     report.is_demo = True
     report.mode = "demo"
     for s in report.sources:

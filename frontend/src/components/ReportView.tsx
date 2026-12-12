@@ -13,7 +13,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import type { Report, Score, Source } from '../lib/types'
+import type { CriterionResult, Report, Score, Source } from '../lib/types'
 import { categoryLabel } from '../lib/types'
 import { Cites, ClaimList, ConfidenceDots, ExtLink, LabelBadge, LabelLegend, SourcesContext } from './Evidence'
 
@@ -91,11 +91,11 @@ function ScoreBars({ scores }: { scores: Score[] }) {
             <div className="mb-1 flex items-baseline justify-between gap-3 text-sm">
               <span className="text-ink-muted">{s.name}</span>
               {s.value === null ? (
-                <span className="badge bg-warning-soft text-warning-ink">Insufficient evidence</span>
+                <span className="badge bg-warning-soft text-warning-ink">{s.state === 'withheld' ? 'Withheld' : 'Insufficient evidence'}</span>
               ) : (
                 <span className="tabular-nums text-ink">
                   <span className="font-display text-xl text-primary">{s.value}</span>
-                  <span className="text-ink-muted">/100 · {s.band}</span>
+                  <span className="text-ink-muted">/100 · {s.band}{s.state === 'provisional' ? ' · provisional' : ''}</span>
                 </span>
               )}
             </div>
@@ -119,13 +119,109 @@ function ScoreBars({ scores }: { scores: Score[] }) {
         ))}
       </ul>
       <figcaption className="mt-4 text-xs text-ink-muted">
-        Transparent heuristics over the sources retrieved. Not probabilities, and not a prediction of success.
+        {scores.some((s) => s.engine === 'v2')
+          ? 'Each dimension is separate: there is no overall score. Similarity: higher means more like existing work. Ratings are an unvalidated heuristic over the sources retrieved, not a probability or a prediction of success.'
+          : 'Transparent heuristics over the sources retrieved. Not probabilities, and not a prediction of success.'}
       </figcaption>
     </figure>
   )
 }
 
+const STATE_TEXT = {
+  scored: 'scored',
+  provisional: 'provisional: limited evidence',
+  withheld: 'withheld: not enough evidence',
+} as const
+
+const STATUS_TEXT = { supported: 'from sources', submission_only: 'from your submission only', insufficient: 'insufficient evidence' } as const
+
+function CriterionRow({ c }: { c: CriterionResult }) {
+  return (
+    <li className="border-t border-line/70 py-2.5 first:border-t-0">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <span className="font-medium text-ink">
+          {c.name} <span className="font-normal text-ink-muted">({Math.round(c.weight * 100)}%{c.essential ? ', essential' : ''})</span>
+        </span>
+        <span className="tabular-nums text-ink">
+          {c.rating === null ? <span className="text-warning-ink">not rated</span> : <><strong>{c.rating}</strong><span className="text-ink-muted">/4</span></>}
+        </span>
+      </div>
+      <p className="text-xs text-ink-muted">
+        {STATUS_TEXT[c.status]}
+        {c.benefit === 'proposed' ? ' · proposed benefit, not yet demonstrated' : c.benefit === 'demonstrated' ? ' · demonstrated benefit' : ''}
+      </p>
+      {c.anchor && <p className="mt-1 text-xs italic text-ink-muted">Level {c.rating}: {c.anchor}</p>}
+      {c.reasoning && <p className="mt-1 text-xs text-ink">{c.reasoning}</p>}
+      {c.evidence.length > 0 && (
+        <ul className="mt-1 space-y-0.5 text-xs text-ink-muted">
+          {c.evidence.map((e) => (
+            <li key={e.source_id}>
+              <Cites ids={[e.source_id]} /> source {e.exists}
+              {e.quote ? (e.quote_checked ? <> · quote found in the source: “{e.quote}”</> : ' · quoted words not found in the source') : ' · claim not checked against a quote'}
+            </li>
+          ))}
+        </ul>
+      )}
+      {c.contradicted_by.length > 0 && <p className="mt-1 text-xs text-warning-ink">Contradicted by <Cites ids={c.contradicted_by} /></p>}
+      {c.adjustments.map((a) => <p key={a} className="mt-1 text-xs text-secondary-ink">Adjusted: {a}</p>)}
+    </li>
+  )
+}
+
+function ScoreMethodV2({ s }: { s: Score }) {
+  const state = s.state ?? 'withheld'
+  return (
+    <div className={`p-5 ${state === 'withheld' ? 'panel-warning' : 'card'}`}>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="text-title-lg">{s.name}</h3>
+        {s.value === null ? (
+          <span className="text-body-sm text-warning-ink">withheld</span>
+        ) : (
+          <span className="font-display text-2xl text-primary">
+            {s.value}
+            <span className="font-sans text-sm font-normal text-ink-muted">/100</span>
+          </span>
+        )}
+      </div>
+      <div className="mt-1 flex flex-wrap items-center gap-3">
+        <Pill tone={state === 'scored' ? 'sand' : 'plum'}>{STATE_TEXT[state]}</Pill>
+        {s.value !== null && <Pill tone="sand">{s.band}</Pill>}
+        <ConfidenceDots level={s.confidence} />
+      </div>
+      {s.higher_is && <p className="mt-2 text-xs text-ink-muted">Higher means {s.higher_is}.</p>}
+      <p className="mt-3 text-sm text-ink">{s.explanation}</p>
+      {s.next_action && <p className="mt-2 text-sm"><span className="font-medium text-primary">Next: </span>{s.next_action}</p>}
+      {(s.variants ?? []).map((v) => (
+        <p key={v.key} className="mt-2 text-sm text-ink-muted">
+          {v.label}: {v.value === null ? 'withheld' : <><strong className="text-ink">{v.value}</strong>/100</>} ({v.state})
+        </p>
+      ))}
+      {(s.limitations ?? []).length > 0 && (
+        <ul className="mt-2 list-disc pl-5 text-xs text-ink-muted">{s.limitations!.map((l) => <li key={l}>{l}</li>)}</ul>
+      )}
+      <Details summary="Criteria, ratings and evidence">
+        {s.rubric && <p className="eyebrow mb-1">{s.rubric}{s.coverage != null ? ` · ${Math.round(s.coverage * 100)}% of the weight rated` : ''}</p>}
+        <ul className="mb-3">{(s.criteria_detail ?? []).map((c) => <CriterionRow key={c.key} c={c} />)}</ul>
+        <p className="eyebrow mb-1">Formula</p>
+        <p className="mb-3 font-mono text-xs text-ink">{s.method}</p>
+        <p className="eyebrow mb-1">Confidence ({s.confidence})</p>
+        <dl className="mb-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
+          {Object.entries(s.confidence_parts ?? {}).map(([k, v]) => (
+            <div key={k} className="contents">
+              <dt className="text-ink-muted">{k.replace(/_/g, ' ')}</dt>
+              <dd className="font-mono text-ink">{Math.round(v * 100)}%</dd>
+            </div>
+          ))}
+        </dl>
+        {(s.confidence_caps ?? []).map((c) => <p key={c} className="text-xs text-warning-ink">Capped: {c}</p>)}
+        <p className="mt-2 text-xs italic text-ink-muted">{s.disclaimer}</p>
+      </Details>
+    </div>
+  )
+}
+
 function ScoreMethod({ s }: { s: Score }) {
+  if (s.engine === 'v2') return <ScoreMethodV2 s={s} />
   return (
     <div className={`p-5 ${s.value === null ? 'panel-warning' : 'card'}`}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">

@@ -12,7 +12,16 @@ from pydantic import BaseModel, Field, field_validator
 
 # How reports are scored and labelled. Change it whenever the rules change: saved reports
 # made another way are then marked as outdated, and saved model answers are not reused.
-METHODOLOGY = "2026-12-12.2"
+METHODOLOGY_V1 = "2026-12-12.2"
+METHODOLOGY_V2 = "2026-12-12.v2"
+METHODOLOGY = METHODOLOGY_V2  # the default engine's; see current_methodology()
+
+
+def current_methodology() -> str:
+    """The method new reports are made with, which depends on the EVALUATION_ENGINE setting."""
+    from .config import get_settings
+
+    return METHODOLOGY_V2 if get_settings().evaluation_engine == "v2" else METHODOLOGY_V1
 
 EvidenceLabel = Literal["VERIFIED", "INFERRED", "UNVERIFIED", "NOT_FOUND"]
 Confidence = Literal["high", "medium", "low"]
@@ -115,6 +124,13 @@ class SearchQueries(BaseModel):
     academic: list[str] = Field(default_factory=list)
 
 
+class Contribution(BaseModel):
+    id: str
+    text: str
+    kind: str = "capability"
+    essential: bool = False
+
+
 class IdeaProfile(BaseModel):
     core_problem: str
     proposed_solution: str
@@ -124,6 +140,7 @@ class IdeaProfile(BaseModel):
     technical_requirements: list[str] = Field(default_factory=list)
     keywords: list[str] = Field(default_factory=list)
     alternative_terms: list[str] = Field(default_factory=list)
+    contributions: list[Contribution] = Field(default_factory=list)  # evaluation engine v2: what the idea adds, C1..Cn
     competing_categories: list[str] = Field(default_factory=list)
     search_queries: SearchQueries = Field(default_factory=SearchQueries)
     generated_by: Literal["llm", "heuristic"] = "heuristic"
@@ -187,6 +204,43 @@ class Paper(BaseModel):
     explanation: Claim
 
 
+class EvidenceRef(BaseModel):
+    """One source behind a criterion rating. `exists` is whether the source itself was retrieved and
+    reachable; `quote_checked` is whether the words quoted for this claim were found in it."""
+
+    source_id: str
+    exists: str = "retrieved"
+    quote: str = ""
+    quote_checked: bool = False
+
+
+class CriterionResult(BaseModel):
+    key: str
+    name: str
+    weight: float
+    essential: bool = False
+    basis: str = "judgement"
+    rating: int | None = None  # 0-4; None = insufficient evidence (never counted as 0)
+    status: Literal["supported", "submission_only", "insufficient"] = "insufficient"
+    anchor: str | None = None  # the written description of the level given
+    reasoning: str = ""
+    evidence: list[EvidenceRef] = Field(default_factory=list)
+    adjustments: list[str] = Field(default_factory=list)  # caps and corrections Python applied, and why
+    benefit: Literal["proposed", "demonstrated", "n/a"] | None = None
+    contradicted_by: list[str] = Field(default_factory=list)
+
+
+class ScoreVariant(BaseModel):
+    """Another reading of the same dimension (feasibility of the full vision)."""
+
+    key: str
+    label: str
+    value: int | None
+    state: Literal["scored", "provisional", "withheld"]
+    coverage: float
+    criteria_detail: list[CriterionResult] = Field(default_factory=list)
+
+
 class Score(BaseModel):
     key: str
     name: str
@@ -199,6 +253,18 @@ class Score(BaseModel):
     source_ids: list[str] = Field(default_factory=list)
     confidence: Confidence
     disclaimer: str = "A transparent heuristic over the sources retrieved. Not a probability or a prediction of success."
+    # Evaluation engine v2 (empty for v1 scores)
+    engine: Literal["v1", "v2"] = "v1"
+    state: Literal["scored", "provisional", "withheld"] | None = None
+    coverage: float | None = None  # share of the criteria weight that could be rated
+    higher_is: str | None = None
+    rubric: str | None = None
+    criteria_detail: list[CriterionResult] = Field(default_factory=list)
+    confidence_parts: dict[str, float] = Field(default_factory=dict)
+    confidence_caps: list[str] = Field(default_factory=list)
+    limitations: list[str] = Field(default_factory=list)
+    next_action: str | None = None
+    variants: list[ScoreVariant] = Field(default_factory=list)
 
 
 class FeasibilityFactor(BaseModel):
@@ -284,6 +350,38 @@ class Generation(BaseModel):
     cache_hits: int = 0
 
 
+class SolutionComparison(BaseModel):
+    """One retrieved solution compared with the idea on the similarity criteria."""
+
+    source_id: str
+    name: str
+    type: str
+    overlap: dict[str, int | None] = Field(default_factory=dict)
+    covers: list[str] = Field(default_factory=list)  # contribution ids
+    whole_overlap: int | None = None  # 0-100 over the rated similarity criteria
+    coverage: float = 0.0
+
+
+class ContributionCoverage(BaseModel):
+    id: str
+    text: str
+    essential: bool
+    covered_by: list[str] = Field(default_factory=list)
+
+
+class Evaluation(BaseModel):
+    engine: Literal["v2"] = "v2"
+    schema_version: int = 2
+    rubric: str  # which potential rubric was used
+    contributions: list[Contribution] = Field(default_factory=list)
+    comparisons: list[SolutionComparison] = Field(default_factory=list)
+    distributed: list[ContributionCoverage] = Field(default_factory=list)
+    closest_match: str | None = None
+    searches_worked: dict[str, float] = Field(default_factory=dict)
+    literature: dict[str, int] = Field(default_factory=dict)  # relevance and coverage, no longer a score
+    notes: list[str] = Field(default_factory=list)
+
+
 class Report(BaseModel):
     version: int = 1
     methodology: str | None = None  # None: made before this was recorded
@@ -313,6 +411,7 @@ class Report(BaseModel):
     limitations: Limitations
     validation: list[ValidationFlag] = Field(default_factory=list)
     generation: Generation | None = None
+    evaluation: Evaluation | None = None
 
 
 # --------------------------------------------------------------------------- API out

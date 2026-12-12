@@ -21,7 +21,7 @@ from app.research.pipeline import ResearchPipeline
 from app.research.provenance import origin
 from app.research.text import core_terms
 from app.llm.client import LLMClient
-from app.schemas import METHODOLOGY, Claim
+from app.schemas import METHODOLOGY_V1 as METHODOLOGY, Claim
 
 from .factories import IDEA, adapters, desk_cookie
 from .test_api import client, wait_done  # noqa: F401
@@ -324,9 +324,14 @@ def test_old_reports_are_marked_in_the_app_list_and_pdf(client):  # noqa: F811
     assert client.get(f"/api/analyses/{aid}/pdf", headers=DESK).status_code == 200
 
 
-def test_saved_model_answers_from_older_methods_are_not_reused():
-    from app.llm.prompts import PROMPT_VERSION
-    assert METHODOLOGY in PROMPT_VERSION  # which is part of every saved answer's key
+def test_saved_model_answers_from_older_methods_are_not_reused(monkeypatch):
+    from app.config import get_settings
+    from app.llm.prompts import prompt_version
+    from app.schemas import METHODOLOGY_V2
+    assert METHODOLOGY in prompt_version()  # which is part of every saved answer's key
+    monkeypatch.setenv("EVALUATION_ENGINE", "v2")
+    get_settings.cache_clear()
+    assert METHODOLOGY_V2 in prompt_version() and METHODOLOGY not in prompt_version()
 
 
 # ------------------------------------------------------------------ 8. privacy
@@ -395,7 +400,8 @@ def test_the_example_shows_todays_rules():
               ("shared/demo-report.json", "backend/app/assets/demo-report.json", "frontend/src/data/demo-report.json")]
     assert len(set(copies)) == 1
     demo = json.loads(copies[0])
-    assert demo["methodology"] == METHODOLOGY, "run: python -m scripts.build_demo"
+    from app.schemas import METHODOLOGY_V2
+    assert demo["methodology"] == METHODOLOGY_V2, "run: python -m scripts.build_demo"
     assert demo["is_demo"] and demo["limitations"]["notes"][0].startswith("DEMO DATA")
     assert {g["label"] for g in demo["gaps"]} >= {"VERIFIED", "INFERRED", "UNVERIFIED"}
     assert {c["kind"] for c in demo["competitors"]} == {"direct", "indirect", "alternative"}

@@ -17,6 +17,8 @@ os.environ.update({
     "VERIFY_URLS": "false",
     "HTTP_MAX_RETRIES": "1",
     "RATE_LIMIT_ANALYSES_PER_HOUR": "100",
+    # The v1 tests pin the v1 engine; the v2 tests switch it on themselves (tests/test_evaluation_v2.py).
+    "EVALUATION_ENGINE": "v1",
 })
 for k in ("CONCEPT_DESK_GITHUB_TOKEN", "SEMANTIC_SCHOLAR_API_KEY", "OPENALEX_API_KEY"):
     os.environ.pop(k, None)

@@ -11,10 +11,15 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..schemas import METHODOLOGY
+from ..schemas import METHODOLOGY, current_methodology
 
 # Part of every cache key: change it whenever a prompt or output model below changes.
 PROMPT_VERSION = f"2026-12-12.1/{METHODOLOGY}"
+
+
+def prompt_version() -> str:
+    """The cache-key version for the engine in use, so a v1 answer is never read as a v2 one."""
+    return f"2026-12-12.1/{current_methodology()}"
 
 GROUND_RULES = """You are the research analyst inside Concept Desk, an evidence-first idea research tool.
 Non-negotiable rules:
@@ -64,6 +69,22 @@ class LLMProfile(BaseModel):
     search_queries: LLMQueries
 
 
+class LLMContribution(BaseModel):
+    text: str = Field(description="one essential contribution of the idea in the submitter's terms, 4-20 words")
+    kind: Literal["problem", "method", "capability", "application", "outcome", "integration"]
+    essential: bool = Field(description="true if the idea would not be itself without it")
+    query: str = Field(description="a 3-8 word search query that would find existing work delivering exactly this contribution")
+
+
+class LLMProfileV2(LLMProfile):
+    contributions: list[LLMContribution] = Field(default_factory=list, description="2-6 contributions, most essential first")
+
+
+CONTRIBUTIONS_ASK = ("\nAlso split the idea into 2-6 contributions (what it adds: its problem framing, methods, capabilities, application, "
+                     "outcomes, or the integration of parts), mark the essential ones, keep the submitter's methods, numbers and "
+                     "constraints, and give each a search query.")
+
+
 def understanding_prompt(idea: dict, searches: str = "") -> str:
     return (
         "Restructure this idea submission. Use only what the submitter wrote plus general "
@@ -89,6 +110,14 @@ class LLMCompetitor(BaseModel):
     kind: Literal["direct", "indirect", "adjacent", "alternative"]
     description: str = Field(description="one sentence on what the product does, stated in the source")
     features: list[LLMFeatureEvidence] = Field(default_factory=list, description="KEY FEATURES this source shows the product has")
+
+
+class LLMOverlap(BaseModel):
+    problem: int | None = Field(None, description="0 different problem .. 4 same problem, same audience; null if the source does not say")
+    contribution: int | None = Field(None, description="0 none of the core contribution .. 4 delivers the same core contribution; null if unclear")
+    methodology: int | None = Field(None, description="0 different approach .. 4 same method; null if unclear")
+    capability: int | None = Field(None, description="0 none of the key capabilities .. 4 all of them; null if unclear")
+    outcomes: int | None = Field(None, description="0 different outcomes .. 4 the same intended outcomes; null if unclear")
 
 
 class LLMRepoNote(BaseModel):
@@ -129,6 +158,36 @@ class LLMInterpretation(BaseModel):
     def skipped(self) -> bool:
         """Nothing about any source. Some models answer like this; it must not be reported as "no competitors exist"."""
         return not (self.competitors or self.papers or self.repositories or self.needs or self.irrelevant_web)
+
+
+class LLMCompetitorV2(LLMCompetitor):
+    overlap: LLMOverlap | None = None
+    covers: list[str] = Field(default_factory=list, description="ids of CONTRIBUTIONS this product delivers, per its own text")
+
+
+class LLMPaperNoteV2(LLMPaperNote):
+    overlap: LLMOverlap | None = None
+    covers: list[str] = Field(default_factory=list, description="ids of CONTRIBUTIONS this paper delivers, per its abstract")
+
+
+class LLMRepoNoteV2(LLMRepoNote):
+    overlap: LLMOverlap | None = None
+    covers: list[str] = Field(default_factory=list, description="ids of CONTRIBUTIONS this code delivers")
+
+
+class LLMInterpretationV2(LLMInterpretation):
+    model_config = ConfigDict(json_schema_extra=_all_required)
+
+    competitors: list[LLMCompetitorV2] = Field(description="only sources that describe an actual product or service")
+    papers: list[LLMPaperNoteV2]
+    repositories: list[LLMRepoNoteV2] = Field(default_factory=list, description="one entry for every REPOSITORY")
+
+
+OVERLAP_ASK = ("\n(f) For every competitor, paper and repository you return, rate overlap with the idea on five criteria, each 0-4 or null "
+               "when the source does not let you tell: problem, contribution (the CONTRIBUTIONS marked essential), methodology, capability "
+               "(the KEY FEATURES), outcomes. Rate each source on its own, from its own text only. Sharing a domain or words is 0-1, not more. "
+               "List in covers the CONTRIBUTIONS ids it actually delivers. A product is direct only if it solves the same problem and delivers "
+               "the core contribution or most key features; a paper is direct only if it delivers the core contribution or uses the same method.")
 
 
 def interpretation_prompt(idea: dict, features: list[str], web_sources: list[dict], papers: list[dict], repos: list[dict]) -> str:
@@ -218,6 +277,46 @@ class LLMSynthesis(BaseModel):
     roadmap: list[LLMPhase]
     risks: list[LLMRisk]
     final_assessment: list[LLMClaim] = Field(description="2-4 claims")
+
+
+class LLMCriterion(BaseModel):
+    criterion: str = Field(description="a criterion key from RUBRICS")
+    rating: int | None = Field(description="0-4 by the criterion's anchors; null when the evidence does not allow a rating")
+    rating_full: int | None = Field(None, description="feasibility only: the rating for the full vision (rating is the MVP)")
+    status: Literal["supported", "submission_only", "insufficient"] = Field(
+        description="supported = cited sources back it; submission_only = judged from the submission alone; insufficient = not rated")
+    reasoning: str = Field(description="one or two sentences: why this level and not the next one up or down")
+    source_ids: list[str] = Field(default_factory=list)
+    quote: str = Field("", description="up to 20 words copied exactly from the first cited source, if any")
+    contradicting_source_ids: list[str] = Field(default_factory=list, description="sources that point the other way")
+    benefit: Literal["proposed", "demonstrated", "n/a"] = Field("n/a", description="for an advantage or performance gain: is it only proposed, or demonstrated by results or sources?")
+
+
+class LLMDimension(BaseModel):
+    criteria: list[LLMCriterion]
+    limitations: list[str] = Field(default_factory=list, description="0-3 short limitations of this assessment")
+    next_action: str = Field("", description="the single most useful next step to make this assessment firmer or to improve the idea")
+
+
+class LLMAssessment(BaseModel):
+    novelty: LLMDimension
+    differentiation: LLMDimension
+    feasibility: LLMDimension
+    potential: LLMDimension
+
+
+class LLMSynthesisV2(LLMSynthesis):
+    assessment: LLMAssessment | None = None
+
+
+ASSESSMENT_ASK = (
+    "\nFinally fill assessment: rate every criterion in RUBRICS (novelty, differentiation, feasibility, potential) 0-4 using its own "
+    "anchors, from the digest only. Use status insufficient and rating null when the evidence does not allow a rating; that is better "
+    "than guessing. Never rate novelty high because something was not found unless the digest shows the searches worked and returned "
+    "on-topic sources; never treat failed searches as originality. Use comparisons (per-solution overlap ratings) for novelty and "
+    "differentiation. Cite only source ids that appear in the digest. Say whether each advantage is proposed or demonstrated: the "
+    "submitter's plans are proposed. Rate feasibility twice: rating for a minimal first version, rating_full for the full vision. Do not "
+    "use any other dimension's rating inside potential.")
 
 
 def synthesis_prompt(digest: dict, guide: str = "") -> str:

@@ -52,9 +52,10 @@ class FakeLLM(LLMClient):
         return True
 
     async def generate(self, system: str, prompt: str, model: type[BaseModel], **_):  # type: ignore[override]
-        if model.__name__ in self.fail:
+        base = model.__name__.removesuffix("V2")  # a v2 output model falls back to the recorded v1 answer
+        if model.__name__ in self.fail or base in self.fail:
             raise LLMError("simulated model failure")
-        out = self.outputs.get(model.__name__)
+        out = self.outputs.get(model.__name__, self.outputs.get(base))
         if out is None:
             raise LLMError("no canned output")
         return model.model_validate(out)
