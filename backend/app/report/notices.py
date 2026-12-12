@@ -9,9 +9,16 @@ PARTIAL = "Part of the AI analysis did not run"
 OUTDATED = "This report was made with an earlier method"
 
 
-def evidence_only_notice(why: str) -> str:
-    return (f"{EVIDENCE_ONLY}: {why}. Products and papers were picked by simple rules and the advice comes from standard templates. "
-            "Run it again later for a full analysis.")
+def evidence_only_notice(why: str, judged: bool = False) -> str:
+    picked = ("A language model did choose the products and papers, but the summary, assessment, plan and advice come from standard templates."
+              if judged else "Products and papers were picked by simple rules and the advice comes from standard templates.")
+    return f"{EVIDENCE_ONLY}: {why}. {picked} Run it again later for a full analysis."
+
+
+def _judged(report: Report) -> bool:
+    """Did a language model compare the sources with the idea? Read from the report's own record of calls."""
+    calls = getattr(report.generation, "calls", None) or []
+    return any(c.task == "interpret" and c.outcome in ("ok", "cached", "shared") for c in calls)
 
 
 def partial_notice(why: str) -> str:
@@ -41,7 +48,7 @@ def with_notices(report: Report) -> Report:
     if is_outdated(out):
         needed.append((OUTDATED, outdated_notice()))
     if out.mode == "evidence_only":
-        needed.append((EVIDENCE_ONLY, evidence_only_notice("no language model wrote it")))
+        needed.append((EVIDENCE_ONLY, evidence_only_notice("no language model wrote it", _judged(out))))
     for start, text in reversed(needed):
         if start not in said:
             out.limitations.notes.insert(0, text)

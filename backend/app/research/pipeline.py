@@ -288,7 +288,7 @@ class ResearchPipeline:
 
         notice = None
         if mode == "evidence_only":
-            notice = evidence_only_notice("; ".join(dict.fromkeys(self.notices)) or "no language model was available")
+            notice = evidence_only_notice("; ".join(dict.fromkeys(self.notices)) or "no language model was available", self.judged)
         elif self.notices:
             notice = partial_notice("; ".join(dict.fromkeys(self.notices)))
         if notice:  # added last, so it is neither edited nor missed

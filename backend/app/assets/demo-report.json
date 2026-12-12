@@ -3,7 +3,7 @@
   "methodology": "2026-12-12.1",
   "is_demo": true,
   "mode": "demo",
-  "generated_at": "2026-12-12T01:20:41.739456Z",
+  "generated_at": "2026-12-12T01:51:28.745846Z",
   "llm_used": true,
   "idea": {
     "title": "Petal Clinic",
@@ -561,11 +561,11 @@
         "Direct competitors: same job, same audience",
         "Your key features shown in their own text"
       ],
-      "method": "10 = only adjacent products, 30 = indirect competitors, 50 = one or two direct competitors, 70 = three or more, or one that shows at least half of your key features, 90 = three that each show at least half. Confidence measures how complete the evidence is: 0.25 × share of your idea's named parts the sources cover + 0.20 × source quality + 0.15 × independence + 0.15 × relevance + 0.10 × consistency + 0.10 × share read in full + 0.05 × searches that worked. High from 0.75, medium from 0.5; at most medium with fewer than three independent sources or under half of the parts covered, low with one source or under a quarter covered.",
+      "method": "10 = only adjacent products, 30 = indirect competitors, 50 = one or two direct competitors, 70 = three or more, or one that shows at least half of your key features, 90 = three that each show at least half. Confidence measures how complete the evidence is: 0.25 × share of your idea's named parts the sources cover + 0.20 × source quality + 0.15 × independence + 0.15 × relevance + 0.10 × consistency + 0.10 × share read in full + 0.05 × searches that worked. High from 0.75, medium from 0.5; at most medium with fewer than three independent sources or under half of the parts covered, low with one source or under a quarter covered; one level lower if any search failed, low if fewer than half worked.",
       "inputs": {
         "direct": 1,
         "indirect": 1,
-        "direct_showing_half_the_features": 0,
+        "showing_half_the_features": 0,
         "features_compared": 5,
         "confidence_parts": {
           "components": 0.4,
@@ -577,7 +577,7 @@
           "searches": 1.0
         }
       },
-      "explanation": "1 direct and 1 indirect competitors were found; 0 of the direct ones show at least half of your key features.",
+      "explanation": "1 direct and 1 indirect competitors were found; 0 of them show at least half of your key features.",
       "source_ids": [
         "S1"
       ],
@@ -593,11 +593,12 @@
         "How close the competitors found are",
         "Needs or limitations quoted from sources"
       ],
-      "method": "10 = three or more close direct competitors, 30 = any direct competitor, 50 = indirect competitors only; one level higher if a source states an unmet need. Never above 70. Features we did not see are not counted as missing. Confidence measures how complete the evidence is: 0.25 × share of your idea's named parts the sources cover + 0.20 × source quality + 0.15 × independence + 0.15 × relevance + 0.10 × consistency + 0.10 × share read in full + 0.05 × searches that worked. High from 0.75, medium from 0.5; at most medium with fewer than three independent sources or under half of the parts covered, low with one source or under a quarter covered.",
+      "method": "10 = three or more close competitors (showing at least half your key features), 30 = any direct or close competitor, 50 = indirect competitors only; one level higher if a source states an unmet need. Never above 70, and not scored above 30 when fewer than three quarters of the searches worked. Features we did not see are not counted as missing. Confidence measures how complete the evidence is: 0.25 × share of your idea's named parts the sources cover + 0.20 × source quality + 0.15 × independence + 0.15 × relevance + 0.10 × consistency + 0.10 × share read in full + 0.05 × searches that worked. High from 0.75, medium from 0.5; at most medium with fewer than three independent sources or under half of the parts covered, low with one source or under a quarter covered; one level lower if any search failed, low if fewer than half worked.",
       "inputs": {
         "direct": 1,
-        "close_direct": 0,
+        "close": 0,
         "stated_needs": 1,
+        "searches_worked": 1.0,
         "confidence_parts": {
           "components": 0.4,
           "quality": 0.7,
@@ -608,7 +609,7 @@
           "searches": 1.0
         }
       },
-      "explanation": "0 of 1 direct competitors show at least half of your key features, and 1 unmet need is stated in the sources.",
+      "explanation": "0 competitors show at least half of your key features and 1 are direct, and 1 unmet need is stated in the sources.",
       "source_ids": [
         "S1",
         "S9"
@@ -661,7 +662,7 @@
         "Papers on the same question or method",
         "Background papers"
       ],
-      "method": "10 = one or two background papers, 30 = three or more, 50 = one or two papers on the same question, 70 = three or four, 90 = five or more. Confidence measures how complete the evidence is: 0.25 × share of your idea's named parts the sources cover + 0.20 × source quality + 0.15 × independence + 0.15 × relevance + 0.10 × consistency + 0.10 × share read in full + 0.05 × searches that worked. High from 0.75, medium from 0.5; at most medium with fewer than three independent sources or under half of the parts covered, low with one source or under a quarter covered.",
+      "method": "10 = one or two background papers, 30 = three or more, 50 = one or two papers on the same question, 70 = three or four, 90 = five or more. Confidence measures how complete the evidence is: 0.25 × share of your idea's named parts the sources cover + 0.20 × source quality + 0.15 × independence + 0.15 × relevance + 0.10 × consistency + 0.10 × share read in full + 0.05 × searches that worked. High from 0.75, medium from 0.5; at most medium with fewer than three independent sources or under half of the parts covered, low with one source or under a quarter covered; one level lower if any search failed, low if fewer than half worked.",
       "inputs": {
         "direct_papers": 1,
         "background_papers": 1,
@@ -693,7 +694,7 @@
         "Differentiation",
         "Feasibility"
       ],
-      "method": "The differentiation level, but at most 30 if feasibility is below 50. Scored only when a retrieved source states an unmet need. Confidence measures how complete the evidence is: 0.25 × share of your idea's named parts the sources cover + 0.20 × source quality + 0.15 × independence + 0.15 × relevance + 0.10 × consistency + 0.10 × share read in full + 0.05 × searches that worked. High from 0.75, medium from 0.5; at most medium with fewer than three independent sources or under half of the parts covered, low with one source or under a quarter covered.",
+      "method": "The differentiation level, but at most 30 if feasibility is below 50. Scored only when a retrieved source states an unmet need. Confidence measures how complete the evidence is: 0.25 × share of your idea's named parts the sources cover + 0.20 × source quality + 0.15 × independence + 0.15 × relevance + 0.10 × consistency + 0.10 × share read in full + 0.05 × searches that worked. High from 0.75, medium from 0.5; at most medium with fewer than three independent sources or under half of the parts covered, low with one source or under a quarter covered; one level lower if any search failed, low if fewer than half worked.",
       "inputs": {
         "stated_needs": 1,
         "differentiation": 50,
@@ -724,7 +725,7 @@
       "provider": "tavily",
       "title": "LeafLens - Houseplant disease diagnosis from a photo",
       "url": "https://leaflens.example/",
-      "retrieved_at": "2026-12-12T01:20:41.724707Z",
+      "retrieved_at": "2026-12-12T01:51:28.712535Z",
       "query": "Petal Clinic",
       "metadata": {
         "providers": [
@@ -746,7 +747,7 @@
       "provider": "tavily",
       "title": "Greenhouse Notes | Plant care journal and reminders",
       "url": "https://greenhousenotes.example/",
-      "retrieved_at": "2026-12-12T01:20:41.724770Z",
+      "retrieved_at": "2026-12-12T01:51:28.712684Z",
       "query": "Petal Clinic",
       "metadata": {
         "providers": [
@@ -768,7 +769,7 @@
       "provider": "tavily",
       "title": "SproutCheck: identify plants from a photo",
       "url": "https://sproutcheck.example/",
-      "retrieved_at": "2026-12-12T01:20:41.724815Z",
+      "retrieved_at": "2026-12-12T01:51:28.712787Z",
       "query": "Petal Clinic",
       "metadata": {
         "providers": [
@@ -789,7 +790,7 @@
       "provider": "tavily",
       "title": "The Potting Shed Helpline - ask a horticulturist",
       "url": "https://pottingshed.example/helpline",
-      "retrieved_at": "2026-12-12T01:20:41.724871Z",
+      "retrieved_at": "2026-12-12T01:51:28.712977Z",
       "query": "Petal Clinic",
       "metadata": {
         "providers": [
@@ -811,7 +812,7 @@
       "provider": "tavily",
       "title": "10 best plant care apps (2026 review)",
       "url": "https://blog.example.com/best-plant-apps",
-      "retrieved_at": "2026-12-12T01:20:41.724904Z",
+      "retrieved_at": "2026-12-12T01:51:28.713115Z",
       "query": "Petal Clinic",
       "metadata": {
         "providers": [
@@ -834,7 +835,7 @@
       "provider": "github",
       "title": "demo-garden/leaf-disease-classifier",
       "url": "https://example.com/demo/repos/leaf-disease-classifier",
-      "retrieved_at": "2026-12-12T01:20:41.725696Z",
+      "retrieved_at": "2026-12-12T01:51:28.715013Z",
       "query": "plant disease classification",
       "metadata": {
         "full_name": "demo-garden/leaf-disease-classifier",
@@ -873,7 +874,7 @@
       "provider": "github",
       "title": "demo-garden/plant-care-journal",
       "url": "https://example.com/demo/repos/plant-care-journal",
-      "retrieved_at": "2026-12-12T01:20:41.725832Z",
+      "retrieved_at": "2026-12-12T01:51:28.715311Z",
       "query": "plant disease classification",
       "metadata": {
         "full_name": "demo-garden/plant-care-journal",
@@ -911,7 +912,7 @@
       "provider": "github",
       "title": "fern-lab/plant-symptom-dataset",
       "url": "https://example.com/demo/repos/plant-symptom-dataset",
-      "retrieved_at": "2026-12-12T01:20:41.725968Z",
+      "retrieved_at": "2026-12-12T01:51:28.715613Z",
       "query": "plant disease classification",
       "metadata": {
         "full_name": "fern-lab/plant-symptom-dataset",
@@ -949,7 +950,7 @@
       "provider": "openalex",
       "title": "Diagnosing houseplant leaf disease from smartphone photos",
       "url": "https://doi.org/10.5555/demo.0001",
-      "retrieved_at": "2026-12-12T01:20:41.726875Z",
+      "retrieved_at": "2026-12-12T01:51:28.717610Z",
       "query": "houseplant leaf disease photo diagnosis",
       "metadata": {
         "doi": "10.5555/demo.0001",
@@ -982,7 +983,7 @@
       "provider": "openalex",
       "title": "Care journals and novice gardener persistence",
       "url": "https://doi.org/10.5555/demo.0002",
-      "retrieved_at": "2026-12-12T01:20:41.726978Z",
+      "retrieved_at": "2026-12-12T01:51:28.717836Z",
       "query": "houseplant leaf disease photo diagnosis",
       "metadata": {
         "doi": "10.5555/demo.0002",
@@ -1007,7 +1008,7 @@
     }
   ],
   "limitations": {
-    "retrieved_at": "2026-12-12T01:20:41.723067Z",
+    "retrieved_at": "2026-12-12T01:51:28.708510Z",
     "providers": [
       {
         "provider": "tavily",

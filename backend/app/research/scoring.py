@@ -18,7 +18,8 @@ the evidence is, not whether the searches ran. It is the weighted mean of seven 
 
 High is 0.75 or more, medium 0.5 or more. With fewer than three independent sources it can
 be medium at most, and with one it is low. If the sources cover fewer than half of the idea's
-parts it can be medium at most, and with under a quarter it is low.
+parts it can be medium at most, and with under a quarter it is low. If any planned search for
+the score failed, confidence drops one level, and to low if fewer than half worked.
 """
 
 from __future__ import annotations
@@ -36,7 +37,7 @@ QUALITY = {"full page read": 1.0, "paper in two indexes": 1.0, "paper": 0.9, "re
 CONFIDENCE_RULE = ("Confidence measures how complete the evidence is: 0.25 × share of your idea's named parts the sources cover + 0.20 × source quality "
                    "+ 0.15 × independence + 0.15 × relevance + 0.10 × consistency + 0.10 × share read in full + 0.05 × searches that worked. "
                    "High from 0.75, medium from 0.5; at most medium with fewer than three independent sources or under half of the parts covered, "
-                   "low with one source or under a quarter covered.")
+                   "low with one source or under a quarter covered; one level lower if any search failed, low if fewer than half worked.")
 ORDER = ["low", "medium", "high"]
 
 
@@ -88,6 +89,11 @@ def confidence(sources: list[Source], providers: list[ProviderStatus], needed: l
     }
     total = sum(WEIGHTS[k] * v for k, v in parts.items())
     level = "high" if total >= 0.75 else ("medium" if total >= 0.5 else "low")
+    # Searches that failed leave evidence out, so what was found is less certain, never more.
+    if runs and parts["searches"] < 0.5:
+        level = "low"
+    elif runs and parts["searches"] < 1:
+        level = ORDER[max(0, ORDER.index(level) - 1)]
     if owners < 2 or (components and share < 0.25):
         level = "low"
     elif owners < 3 or (components and share < 0.5):
@@ -129,7 +135,13 @@ def compute_scores(
     direct = [c for c in competitors if c.kind == "direct"]
     indirect = [c for c in competitors if c.kind == "indirect"]
     half = max(1, (len(comparison.features) + 1) // 2)
-    close = [c for c in direct if shown_features(comparison, c.name) >= half]
+    # Close = the product's own page shows at least half of the key features. This is read from its text, so it
+    # does not change when the model labels the same product direct one run and indirect the next.
+    close = [c for c in [*direct, *indirect] if shown_features(comparison, c.name) >= half]
+
+    def share_ok(names: list[str]) -> float:
+        tried = [(pmap[n].queries_ok, pmap[n].queries_failed) for n in names if n in pmap and pmap[n].available]
+        return sum(o for o, _ in tried) / max(1, sum(o + f for o, f in tried)) if tried else 0.0
     direct_papers = [p for p in papers if p.relationship == "direct"]
     is_research = kind == "research"
 
@@ -160,14 +172,14 @@ def compute_scores(
             level = (90 if len(close) >= 3 else 70 if close or len(direct) >= 3 else 50 if direct else 30 if indirect else 10)
         similarity = make(
             "similarity", "Similarity to existing solutions", level,
-            f"{len(direct)} direct and {len(indirect)} indirect competitors were found; {len(close)} of the direct ones show at least half of your key features."
+            f"{len(direct)} direct and {len(indirect)} indirect competitors were found; {len(close)} of them show at least half of your key features."
             if level else ("web search unavailable, so products could not be compared." if not web_ok else unjudged if not judged else
                            "no comparable products were found, which does not mean none exist."),
             ("" if web_ok else "Web search unavailable. ") +
             "10 = only adjacent products, 30 = indirect competitors, 50 = one or two direct competitors, 70 = three or more, or one that shows at least half "
             "of your key features, 90 = three that each show at least half.",
             ["Direct competitors: same job, same audience", "Your key features shown in their own text"],
-            {"direct": len(direct), "indirect": len(indirect), "direct_showing_half_the_features": len(close), "features_compared": len(comparison.features)},
+            {"direct": len(direct), "indirect": len(indirect), "showing_half_the_features": len(close), "features_compared": len(comparison.features)},
             [i for c in (direct or competitors)[:6] for i in c.source_ids], ["tavily"], [c.kind for c in competitors])
 
     # 2. Differentiation -------------------------------------------------------------------
@@ -178,21 +190,30 @@ def compute_scores(
         why = f"{len(direct_papers)} papers study the same question or method"
         missing = "no closely comparable papers were found, so there is nothing to judge a difference against."
     else:
-        base = None if not web_ok else 10 if len(close) >= 3 else 30 if direct else 50 if indirect else None
-        why = f"{len(close)} of {len(direct)} direct competitors show at least half of your key features" if direct else f"{len(indirect)} indirect competitors were found"
+        base = None if not web_ok else 10 if len(close) >= 3 else 30 if direct or close else 50 if indirect else None
+        why = (f"{len(close)} competitors show at least half of your key features and {len(direct)} are direct" if direct or close
+               else f"{len(indirect)} indirect competitors were found")
         missing = ("web search did not run, so competitors could not be compared." if not web_ok else
                    "no direct or indirect competitor was found, so there is nothing to judge a difference against.")
     if not judged and web_ok:
         base, missing = None, unjudged
+    # A level above 30 rests on not finding close competitors. If many searches failed, that absence says little.
+    searched = share_ok(["openalex", "semantic_scholar"] if is_research else ["tavily"])
+    if is_research:
+        searched = max(share_ok(["openalex"]), share_ok(["semantic_scholar"]))  # one complete index is a full search
+    if base is not None and base >= 50 and searched < 0.75:
+        base, missing = None, (f"only {round(searched * 100)}% of the planned searches worked and the competitors found are not close, so some searches failed "
+                               "and closer products may have been missed. Not finding them is not evidence of a difference.")
     if base is not None:
         level = min(70, base + (20 if needs else 0))
         why += f", and {len(needs)} unmet need{'s are' if len(needs) != 1 else ' is'} stated in the sources." if needs else ", and no source stated an unmet need."
     differentiation = make(
         "differentiation", "Differentiation potential", level, why if level else missing,
-        "10 = three or more close direct competitors, 30 = any direct competitor, 50 = indirect competitors only; one level higher if a source states an unmet "
-        "need. Never above 70. Features we did not see are not counted as missing.",
+        "10 = three or more close competitors (showing at least half your key features), 30 = any direct or close competitor, 50 = indirect competitors "
+        "only; one level higher if a source states an unmet need. Never above 70, and not scored above 30 when fewer than three quarters of the searches "
+        "worked. Features we did not see are not counted as missing.",
         ["How close the competitors found are", "Needs or limitations quoted from sources"],
-        {"direct": len(direct_papers if is_research else direct), "close_direct": len(close), "stated_needs": len(needs)},
+        {"direct": len(direct_papers if is_research else direct), "close": len(close), "stated_needs": len(needs), "searches_worked": round(searched, 2)},
         [*([p.source_id for p in direct_papers] if is_research else [i for c in (direct or indirect)[:6] for i in c.source_ids]), *need_ids],
         ["openalex"] if is_research else ["tavily"], [c.kind for c in competitors] or [p.relationship for p in papers])
 

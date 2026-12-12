@@ -149,3 +149,64 @@ Results: **backend 391 passed** (317 before this work, plus 74 new). **Frontend 
 6. **The unit-economics parser reads simple stated flows** ("pay ₹100 … ₹50 to …"). Multi-tier pricing, subscriptions with variable usage and costs stated only in prose are not modelled; the report then shows no economics claim rather than a wrong one.
 7. **Groq synthesis occasionally fails schema validation.** Two of the first five runs failed this way. The fallback is the template report, and retries succeeded. This existed before (the prompt is long), but it is worth watching.
 8. **Gemini's synthesis quota was exhausted all day**, so every synthesis, before and after, came from Groq. That makes the before/after comparison fair, but neither set shows Gemini's synthesis.
+
+## Pre-merge verification (offline, no live AI or search calls)
+
+### 1. Why food-waste similarity went from 70 to 30
+
+The cause was the model's labels, not the scoring code.
+- I fed the before-run's own evidence into today's scoring code. It gives 70 again.
+- In the after run, the interpret step (Gemini) labelled HungerBox "indirect" instead of "direct". HungerBox's own page shows 3 of the 6 key features: predicting consumption, attendance and academic schedules.
+- The model also left FoodLoop (S5, "Smart Hostel Food Management & Waste Reduction") out of the competitor list, although the search retrieved it. MealPe was not retrieved at all.
+- With no direct competitor, the old rule fell to 30. Differentiation rose to 70, because the run also found one stated need, and opportunity followed it.
+
+**Fix.** A competitor counts as close when its own page shows at least half of the key features, whatever the model calls it. Re-scoring the saved after run with the fix gives similarity 70, differentiation 50 and opportunity 50. That is consistent with the before run, and the one stated need explains the difference.
+
+### 2. Determinism
+
+The same recorded evidence and model answers, run three times through the full offline pipeline (food waste and GCACE), give identical scores, levels, confidence, labels, statement text and paper choice. The same holds for five repeats of the scoring alone. I found no source of randomness: nothing in the code reads the clock, uses random numbers, or depends on set or dict order. Run-to-run differences come only from live searches and from model answers.
+
+### 3. Are novelty, differentiation and opportunity independent?
+
+They are not fully independent.
+
+| Score | Inputs | Category criteria |
+|---|---|---|
+| Similarity | Software, business, social impact, hardware and consumer: number of direct, indirect and close competitors (page text). Research: number of directly related papers. | Two rule sets only: research vs everything else |
+| Differentiation | The same competitor (or paper) counts as similarity, read the other way round, plus one level if a source states an unmet need. Capped at 70. | Same two sets |
+| Opportunity | Differentiation, capped at 30 if feasibility < 50. Only scored if a source states an unmet need. | Same for all |
+| Novelty (text only, no number) | A hypothesis checked against the closest paper (research) or closest competitor (other categories) | Research vs other |
+
+Two places double count:
+- **Differentiation mirrors similarity.** Both come from the same competitor counts.
+- **Opportunity counts a stated need twice.** The need decides whether opportunity is scored at all, and it already raised differentiation by one level.
+
+Business, social-impact and consumer ideas use the same numeric rules as software. Their category-specific criteria (unit economics, sustainability, operations, accessibility, acquisition) appear in the feasibility factors and the text, not in these numbers. I have not changed any of this; it is a design decision for you.
+
+### 4. Incomplete retrieval
+
+**Before the fix**, failed searches could raise differentiation. With fewer competitors found, the absence of competitors pushed differentiation up, and confidence barely moved: the searches part weighs only 5%.
+
+**Fixed:**
+- If any planned search behind a score failed, confidence drops one level, and drops to low if fewer than half worked.
+- Differentiation above 30 rests on not finding close competitors, so it is withheld if fewer than three quarters of the searches worked. The report says that closer products may have been missed.
+- For research, one paper index that completed in full counts as a full search for differentiation.
+- Similarity and research confidence are still lowered when Semantic Scholar fails, which is every run without a key.
+
+Tests compare full evidence, half the searches failing, and nothing found. Differentiation never goes up and confidence always goes down.
+
+### 5. Provider failures and template fallbacks
+
+What was already in place:
+- The report's first summary line and first limitation say when it is evidence-only.
+- The PDF cover and every page footer say "EVIDENCE ONLY".
+- The UI header shows the mode.
+
+Problems I fixed:
+- The reason was vague ("no configured language model could complete this step"). It now names each provider and why it failed, for example "gemini: daily quota used up; groq: temporarily rate limited; openrouter: request timed out". No keys appear; a test checks this.
+- When only the writing step failed, the notice wrongly said that products and papers "were picked by simple rules". It now says that a language model chose them and only the summary, assessment, plan and advice come from templates.
+- The UI label now reads "Evidence only: the AI writing step did not run (see the first line of the summary)".
+
+Saved reports work this out from their own record of model calls.
+
+**One gap remains:** the per-step record of model calls (which provider was used and why one failed) is stored with each report but not shown in the UI.

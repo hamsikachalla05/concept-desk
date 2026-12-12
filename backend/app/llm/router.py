@@ -101,6 +101,7 @@ class FallbackLLM(LLMClient):
 
     async def _generate(self, system: str, prompt: str, schema: type[T], task: str, evidence: Any) -> T:
         reason: str | None = None  # why the previous provider was passed over
+        tried: list[str] = []  # why each provider was passed over, for the reader
         for p in self.providers:
             name = p.model_for(task)
             key = cache.llm_key(provider=p.name, model=name, prompt_version=PROMPT_VERSION, schema=schema, system=system,
@@ -115,6 +116,7 @@ class FallbackLLM(LLMClient):
             if blocked:
                 self._record(p, name, task, "skipped", t0, Usage(), blocked)
                 reason = f"{p.name}: {blocked}"
+                tried.append(reason)
                 continue
             if self.remaining() <= 0:
                 self._record(p, name, task, "skipped", t0, Usage(), "time budget used up")
@@ -135,7 +137,10 @@ class FallbackLLM(LLMClient):
                 usage.add(exc.usage)
                 self._record(p, name, task, "failed", t0, usage, str(exc))
                 reason = f"{p.name}: {exc}"
-        raise LLMError("no configured language model could complete this step")
+                tried.append(reason)
+        if not tried:
+            raise LLMError("no language model is configured")
+        raise LLMError("every configured language model failed (" + "; ".join(dict.fromkeys(tried)) + ")")
 
     @staticmethod
     def _from_cache(key: str, schema: type[T]) -> T | None:

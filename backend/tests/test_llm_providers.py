@@ -700,3 +700,16 @@ def test_request_urls_are_not_logged():
 
 def test_router_is_one_per_report(keys):
     assert isinstance(get_llm(), FallbackLLM) and get_llm() is not get_llm()
+
+
+@respx.mock
+async def test_when_every_model_fails_the_reason_names_each_provider_without_keys(keys, naps):
+    respx.post(GEMINI_FAST).mock(return_value=DAILY)
+    respx.post(prov.GROQ_URL).mock(return_value=httpx.Response(400, json={"error": {"code": "json_validate_failed", "message": "bad json"}}))
+    respx.post(prov.OPENROUTER_URL).mock(side_effect=httpx.ReadTimeout("slow"))
+    with pytest.raises(LLMError) as err:
+        await ask(get_llm())
+    msg = str(err.value)
+    assert "gemini" in msg and "groq" in msg and "openrouter" in msg
+    assert "quota" in msg and "expected structure" in msg and "timed out" in msg
+    assert "TESTSECRET" not in msg

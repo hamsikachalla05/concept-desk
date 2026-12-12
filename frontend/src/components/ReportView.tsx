@@ -202,7 +202,7 @@ export function ReportView({ report, actions }: { report: Report; actions?: Reac
             <span>{report.sources.length} sources from {searchedProviders} of {lim.providers.length} search services</span>
             <span aria-hidden="true">·</span>
             <span>
-              {report.mode === 'live' ? 'Written by a language model from retrieved evidence' : report.mode === 'demo' ? 'Demo report' : 'Evidence-only mode (no language model)'}
+              {report.mode === 'live' ? 'Written by a language model from retrieved evidence' : report.mode === 'demo' ? 'Demo report' : 'Evidence only: the AI writing step did not run (see the first line of the summary)'}
             </span>
           </div>
           {actions && <div className="no-print mt-7 flex flex-wrap gap-3">{actions}</div>}

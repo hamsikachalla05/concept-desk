@@ -404,3 +404,49 @@ async def test_an_unseen_social_venture_keeps_its_model_and_surfaces_its_economi
     assert all(ig.NOT_FOUND_PHRASE in c.text.lower() for c in [*r.executive_summary, r.novelty.statement] if ig.claims_novelty(c.text))
     # Kinds.
     assert any(c.text.startswith("Recommendation: ") for c in r.final_assessment)
+
+
+# ====================================================================== when the writing step fails
+
+
+async def test_a_failed_writing_step_is_named_and_does_not_misstate_what_the_model_did():
+    d = DATA["velnora"]
+    ads = [Replay("tavily", "web", d["search"].get("tavily", {})), Replay("github", "github", d["search"].get("github", {})),
+           Replay("openalex", "paper", d["search"].get("openalex", {})), Replay("semantic_scholar", "paper", d["search"].get("semantic_scholar", {}))]
+    r = await ResearchPipeline(adapters=ads, llm=FakeLLM(d["model"], fail={"LLMSynthesis"}), verify_urls=False).run(IdeaIn(**d["idea"]))
+    first = r.executive_summary[0].text
+    assert r.mode == "evidence_only" and first.startswith("This is an evidence-only report")
+    assert "could not write it" in first and "simulated model failure" in first
+    assert "language model did choose the products and papers" in first and "simple rules" not in first
+    assert r.limitations.notes[0] == first
+    # The ₹0 margin is still worked out without the model.
+    assert any("keeps ₹0" in c.text for c in r.executive_summary)
+
+
+async def test_when_no_model_ran_at_all_the_notice_says_simple_rules_were_used():
+    d = DATA["velnora"]
+    ads = [Replay("tavily", "web", d["search"].get("tavily", {}))]
+    r = await ResearchPipeline(adapters=ads, llm=FakeLLM(d["model"], fail={"LLMProfile", "LLMInterpretation", "LLMSynthesis"}), verify_urls=False).run(IdeaIn(**d["idea"]))
+    assert r.mode == "evidence_only" and "picked by simple rules" in r.executive_summary[0].text
+
+
+def test_the_pdf_marks_an_evidence_only_report_on_the_cover(monkeypatch):
+    import asyncio  # noqa: PLC0415
+
+    from app.report import pdf  # noqa: PLC0415
+
+    seen: list[str] = []
+    real = pdf.Paragraph
+
+    class spy(real):  # noqa: N801
+        def __init__(self, text, *a, **kw):
+            seen.append(str(text))
+            super().__init__(text, *a, **kw)
+
+    monkeypatch.setattr(pdf, "Paragraph", spy)
+    d = DATA["velnora"]
+    ads = [Replay("tavily", "web", d["search"].get("tavily", {}))]
+    r = asyncio.run(ResearchPipeline(adapters=ads, llm=FakeLLM(d["model"], fail={"LLMSynthesis"}), verify_urls=False).run(IdeaIn(**d["idea"])))
+    assert pdf.render_pdf(r)[:4] == b"%PDF"
+    assert any(t.startswith("EVIDENCE ONLY") for t in seen[:6])  # on the cover
+    assert any("could not write it" in t for t in seen)  # and the reason, in the summary
