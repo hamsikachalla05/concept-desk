@@ -201,6 +201,17 @@ export default function PdfImport({ current, onApply }: { current: DraftValues; 
                     </div>
                     <p className="mt-1 line-clamp-3 whitespace-pre-line text-ink-muted">{fd.value}</p>
                     {fd.flags.map((x, i) => <p key={i} className="mt-1 text-secondary">{x}</p>)}
+                    {(fd.alternatives ?? []).length > 0 && (
+                      <div className="mt-1 flex flex-wrap items-center gap-1" role="group" aria-label={`Other candidates for the ${FIELD_LABELS[f].toLowerCase()}`}>
+                        <span className="note text-ink-muted">Use instead:</span>
+                        {fd.alternatives!.map((alt) => (
+                          <button key={alt} type="button" className="btn-ghost btn-sm" onClick={() => {
+                            onApply({ [f]: alt }); setApplied((a) => ({ ...a, [f]: alt })); setKept((k) => k.filter((x) => x !== f))
+                            setDraft((d) => d && { ...d, fields: { ...d.fields, [f]: { ...fd, value: alt, alternatives: [fd.value, ...fd.alternatives!.filter((x) => x !== alt)] } } })
+                          }}>{alt}</button>
+                        ))}
+                      </div>
+                    )}
                   </li>
                 )
               })}

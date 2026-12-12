@@ -114,3 +114,185 @@ def blank_pdf(n: int = 1) -> bytes:
 
 def pages_pdf(n: int) -> bytes:
     return build([{"text": [f"Page {i + 1} of the idea document. Students forget lectures quickly."]} for i in range(n)])
+
+
+# ------------------------------------------------------------------ academic and other real-world layouts
+
+
+def _lines(c, x: float, y: float, lines: list[str], size: float = 10, font: str = "Helvetica", lead: float = 1.35) -> float:
+    for ln in lines:
+        c.setFont(font, size)
+        c.drawString(x, y, ln)
+        y -= size * lead
+    return y
+
+
+def _running(c, page: int, header: str = "NWU  |  Research proposal: quality engineering", footer: str = "Northwind University") -> None:
+    c.setFont("Helvetica", 8)
+    c.drawString(72, H - 40, header)
+    c.drawString(72, 30, footer)
+    c.drawRightString(W - 72, 30, str(page))
+
+
+def research_pdf() -> bytes:
+    """A GCACE-like research proposal: running header and footer with an institution, a control chart
+    whose labels (UCL, CL, LCL) are drawn before the title, a label line, a big title, a subtitle, a
+    project acronym, authors, a figure caption, an abstract, a two-column body with maths, citations
+    and a reference list."""
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=A4)
+    # page 1
+    _running(c, 1)
+    c.setFont("Helvetica", 7)  # a little control chart drawn first, with its limit labels
+    for lab, y in (("UCL", H - 70), ("CL", H - 85), ("LCL", H - 100)):
+        c.line(W - 230, y, W - 90, y)
+        c.drawString(W - 80, y - 2, lab)
+    _lines(c, 72, H - 130, ["RESEARCH PROPOSAL · AI QUALITY ENGINEERING"], 9)
+    _lines(c, 72, H - 165, ["Scoring with a Shifting Scale"], 24, "Helvetica-Bold")
+    _lines(c, 72, H - 192, ["Process Monitoring under an Imperfect, Drifting Instrument"], 12)
+    _lines(c, 72, H - 220, ["GCACE — Grounded, Calibrated, Audited Control for LLM Evaluation"], 13, "Helvetica-Bold")
+    _lines(c, 72, H - 245, ["A. Author, B. Author", "Department of Statistics, Northwind University"], 9)
+    _lines(c, 72, H - 290, ["Figure 1: A control chart run on a drifting gauge raises false alarms."], 8, "Helvetica-Oblique")
+    y = _lines(c, 72, H - 320, ["Abstract"], 12, "Helvetica-Bold")
+    _lines(c, 72, y, [
+        "Production LLM systems are monitored by another LLM acting as a judge, yet the judge itself is an",
+        "uncalibrated and drifting measuring instrument. GCACE treats the judge as an instrument: it quantifies the",
+        "judge's measurement error with a Bland-Altman analysis, corrects it with a small human-audit stream using",
+        "doubly robust estimation (DRE), and monitors true quality with confidence-sequence Page-Hinkley detectors. Alarms",
+        "are attributed to the system, the judge or the input distribution (change-point estimation), and an",
+        "AI-specific HAZOP ranks the failure modes that the monitoring should watch.",
+    ])
+    c.showPage()
+    # page 2: two columns
+    _running(c, 2)
+    left = ["1 Introduction",
+            "Figure 2 summarises the GCACE pipeline.",
+            "Quality gates in CI/CD assume the",
+            "metric is reliable [1]. In LLM systems",
+            "faithfulness is itself measured by a",
+            "model whose errors drift (Smith et al.,",
+            "2021). We propose to treat the judge as",
+            "a gauge with known error.",
+            "",
+            "2 Research questions",
+            "RQ1: How large is the judge's gauge",
+            "error on production traffic?",
+            "RQ2: Can a small audit stream rectify",
+            "it without delaying detection [2]?",
+            "E_t = prod_{s<=t} (1 + l_s (X_s - m_0))"]
+    right = ["3 Methodology",
+             "We run a Bland-Altman analysis on the judge,",
+             "estimate true defect rates with",
+             "doubly robust estimation, and",
+             "monitor them with confidence-sequence",
+             "Page-Hinkley detectors [3]. Change-point estimation",
+             "separates system, judge and input",
+             "changes. An AI-specific HAZOP ranks",
+             "the failure modes to monitor.",
+             "",
+             "Table 1: Error sources and controls.",
+             "4 Related work",
+             "Conformal monitoring [4] and LLM",
+             "evaluation suites (Lee et al., 2023)",
+             "assume a fixed, reliable judge."]
+    _lines(c, 72, H - 90, left, 9.5)
+    _lines(c, W / 2 + 12, H - 90, right, 9.5)
+    c.showPage()
+    # page 3: references
+    _running(c, 3)
+    _lines(c, 72, H - 90, ["References", "[1] A. Smith. Quality gates for ML. 2021.", "[2] B. Lee. Judges that drift. 2023.",
+                           "[3] C. Wu. Confidence-sequence inference. 2022.", "[4] D. Roe. Conformal monitoring. 2020."], 9)
+    c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
+def _doc(pages: list[list[tuple[str, float, str]]], header: str | None = None) -> bytes:
+    """pages: lists of (text, size, font) lines, set top-down."""
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=A4)
+    for i, lines in enumerate(pages, 1):
+        if header:
+            _running(c, i, header, header)
+        y = H - 90
+        for text, size, font in lines:
+            c.setFont(font, size)
+            c.drawString(72, y, text)
+            y -= size * 1.45
+        c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
+B, R = "Helvetica-Bold", "Helvetica"
+
+
+def soil_proposal_pdf() -> bytes:
+    """A different research proposal, one column, plain headings, author-year citations."""
+    return _doc([[
+        ("Imperial College Business School", 8, R),
+        ("Microbial Indicators of Soil Recovery after Wildfire", 20, B),
+        ("J. Doe and K. Roe", 10, R),
+        ("Summary", 12, B),
+        ("We test whether soil microbial diversity predicts vegetation recovery two years after wildfire,", 10, R),
+        ("using paired burned and unburned plots and 16S amplicon sequencing.", 10, R),
+        ("Aims and objectives", 12, B),
+        ("Aim 1: measure microbial diversity across a burn-severity gradient (Garcia et al., 2019).", 10, R),
+        ("Aim 2: model recovery with mixed-effects regression (Bates et al., 2015; Zuur et al., 2009).", 10, R),
+        ("Hypotheses", 12, B),
+        ("H1: plots with higher fungal diversity recover faster (Smith et al., 2020).", 10, R),
+        ("Methodology", 12, B),
+        ("Soil cores from 40 paired plots, sequenced and analysed with mixed-effects regression.", 10, R),
+        ("References", 12, B),
+        ("Bates, D. et al. (2015). Mixed models. Journal of Statistical Software.", 9, R),
+    ]], header="Draft for review")
+
+
+def business_plan_pdf() -> bytes:
+    return _doc([[
+        ("CONFIDENTIAL", 8, R),
+        ("FreshCrate", 26, B),
+        ("Business plan 2027", 12, R),
+        ("Executive summary", 12, B),
+        ("FreshCrate delivers surplus produce boxes from local farms to city households every week.", 10, R),
+        ("Business model", 12, B),
+        ("Subscription at 25 GBP per month; revenue from boxes and a delivery fee. Market size: 2M households.", 10, R),
+        ("Go-to-market", 12, B),
+        ("Launch in two boroughs, customer acquisition through farm partners; pricing tested in the MVP.", 10, R),
+        ("Related work", 12, B),
+        ("Competitors include Oddbox and Too Good To Go (Smith et al., 2022) [1] [2] [3].", 10, R),
+        ("References", 12, B),
+        ("[1] Market report on food boxes, 2025.", 9, R),
+    ]])
+
+
+def hardware_spec_pdf() -> bytes:
+    return _doc([[
+        ("Rev B", 8, R),
+        ("TrailBeacon Hardware Specification", 22, B),
+        ("Overview", 12, B),
+        ("A solar-powered beacon that reports trail conditions over LoRa from remote paths.", 10, R),
+        ("Electronics", 12, B),
+        ("ESP32 microcontroller, LoRa radio, temperature and soil-moisture sensors on a custom PCB.", 10, R),
+        ("Enclosure", 12, B),
+        ("IP67 enclosure, 18650 battery with 6-month battery life; schematic and bill of materials attached.", 10, R),
+        ("Firmware", 12, B),
+        ("Firmware wakes every 15 minutes, reads the sensors and sends a 20-byte packet.", 10, R),
+    ]])
+
+
+def product_spec_pdf() -> bytes:
+    """A software product spec that has a related-work section and references: still a product."""
+    return _doc([[
+        ("ShiftSwap Product Specification", 22, B),
+        ("Overview", 12, B),
+        ("ShiftSwap is an app that lets hospital staff swap shifts with manager approval in two taps.", 10, R),
+        ("Requirements", 12, B),
+        ("Users can post a shift, offer a swap, and see approvals on a dashboard; onboarding in under 5 minutes.", 10, R),
+        ("Pricing", 12, B),
+        ("Per user per month subscription; the MVP launches with two hospitals.", 10, R),
+        ("Related work", 12, B),
+        ("Rota tools such as Allocate and Rotageek [1] focus on scheduling, not swaps (Brown et al., 2021) [2].", 10, R),
+        ("References", 12, B),
+        ("[1] Rota software review, 2024.", 9, R),
+    ]])

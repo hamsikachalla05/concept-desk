@@ -132,3 +132,17 @@ describe('choosing pictures for the AI model', () => {
     expect(screen.getByText('2 of 6 selected')).toBeInTheDocument()
   })
 })
+
+describe('title candidates', () => {
+  it('lets the person pick another title the PDF suggests', async () => {
+    const withAlts = { ...upload, draft: { ...upload.draft, fields: { ...upload.draft.fields,
+      title: { value: 'GCACE — Grounded, Calibrated Control', pages: [1], flags: [], alternatives: ['Scoring with a Shifting Scale'] } } } }
+    uploadPdf.mockResolvedValue(withAlts)
+    const onApply = vi.fn()
+    render(<PdfImport current={{}} onApply={onApply} />)
+    fireEvent.change(screen.getByLabelText('Choose a PDF'), { target: { files: [pdf()] } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Scoring with a Shifting Scale' }))
+    expect(onApply).toHaveBeenLastCalledWith({ title: 'Scoring with a Shifting Scale' })
+    expect(screen.getByRole('button', { name: 'GCACE — Grounded, Calibrated Control' })).toBeInTheDocument()
+  })
+})

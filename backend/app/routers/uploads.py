@@ -264,7 +264,8 @@ def _result(out: worker.Outcome, filename: str, desk: str, seconds: float) -> Up
         limitations.append(f"{len(needs)} visual{'s' if len(needs) != 1 else ''} (charts, diagrams, photos or screenshots) "
                            "can only be described by an image-capable AI model. Until then they are not interpreted.")
 
-    draft = drafting.local_draft([p.model_dump() for p in pages], raw_visuals)
+    first_lines = next((p.get("lines") or [] for p in out.pages if p["page"] == 1), [])
+    draft = drafting.local_draft([p.model_dump() for p in pages], raw_visuals, first_lines)
     ticket = secrets.token_urlsafe(24)
     now = time.time()
     _prune(now)

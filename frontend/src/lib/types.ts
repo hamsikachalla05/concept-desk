@@ -168,7 +168,7 @@ export interface PdfVisual {
   ocr_text: string; ocr_words: number; ai_candidate: boolean; preview: string | null; preview_note?: string | null; ai_reading?: string | null
 }
 export interface PdfPage { page: number; kind: 'text' | 'scanned' | 'mixed' | 'visual' | 'blank' | 'not_processed'; text: string; notes: string[] }
-export interface FieldDraft { value: string; pages: number[]; flags: string[] }
+export interface FieldDraft { value: string; pages: number[]; flags: string[]; alternatives?: string[] }
 export interface PdfDraft {
   method: 'local' | 'ai'; fields: Partial<Record<DraftField, FieldDraft>>; category?: Category | null
   omitted: string[]; flags: string[]; provider?: string | null

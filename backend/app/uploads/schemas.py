@@ -43,6 +43,7 @@ class FieldDraft(BaseModel):
     value: str
     pages: list[int] = []
     flags: list[str] = []  # anything the person should check: shortened, unsupported wording, bad page reference
+    alternatives: list[str] = []  # other likely values (the title), for the person to pick from
 
 
 class DraftOut(BaseModel):

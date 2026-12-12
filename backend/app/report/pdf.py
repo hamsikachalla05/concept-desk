@@ -221,6 +221,7 @@ def render_pdf(report: Report) -> bytes:
         story.append(KeepTogether([
             Paragraph(f"<b>{escape(s.name)}: {f'{s.value}/100' if s.value is not None else 'not scored'}</b> ({s.band}, confidence {s.confidence})", st["body"]),
             Paragraph(f"Method: {escape(s.method)}", st["small"]),
+            *([Paragraph("Criteria: " + escape("; ".join(s.criteria)), st["small"])] if s.criteria else []),
             Paragraph(f"Inputs: {escape(str(s.inputs))}", st["small"]),
             Paragraph(escape(s.explanation), st["small"]), Spacer(1, 5)]))
 

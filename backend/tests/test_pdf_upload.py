@@ -655,3 +655,94 @@ def test_real_ocr_through_the_api_with_no_leftover_files(client, monkeypatch):
     out = post_pdf(client, pf.scanned_pdf()).json()
     assert out["ocr_available"] and out["draft"]["fields"]["title"]["value"].startswith("Lecture to Flashcards")
     assert set(Path(tempfile.gettempdir()).glob(f"{worker.TEMP_PREFIX}*")) == before
+
+
+# ------------------------------------------------------------------ academic PDFs and other layouts
+
+
+def _draft(client, data):
+    r = post_pdf(client, data)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_research_proposal_keeps_its_title_abstract_and_category(client, fake_ocr):
+    out = _draft(client, pf.research_pdf())
+    f = out["draft"]["fields"]
+    # the project's own name, not the chart label 'UCL', the running header or the label line
+    assert f["title"]["value"] == "GCACE — Grounded, Calibrated, Audited Control for LLM Evaluation"
+    assert "Scoring with a Shifting Scale" in f["title"]["alternatives"]
+    # the abstract, not the figure caption printed above it or 'Figure 2 summarises ...'
+    assert f["description"]["value"].startswith("Production LLM systems are monitored")
+    assert "Figure" not in f["description"]["value"]
+    assert out["draft"]["category"] == "research"
+    # aims and methods named as the document names them
+    sol = f["solution"]["value"]
+    assert "RQ1" in sol and "Bland-Altman analysis" in sol and "doubly robust estimation" in sol
+    assert "E_t =" not in sol  # an equation is not idea text
+    notes = f["pdf_notes"]["value"]
+    assert "E_t =" in notes and "Figure 1:" in notes  # but nothing is dropped silently
+    # running headers and footers are not text of the idea
+    for field in f.values():
+        assert "Research proposal: AI quality engineering" not in field["value"]
+        assert "Northwind University" not in field["value"].replace("Department of Statistics, Northwind University", "")
+    assert not any("[1] A. Smith" in x["value"] for x in f.values())  # the reference list stays out
+    assert any("reference list" in x for x in out["draft"]["flags"])
+
+
+def test_two_column_page_is_read_column_by_column(client, fake_ocr):
+    out = _draft(client, pf.research_pdf())
+    text = out["pages"][1]["text"]
+    # the whole left column comes before the right one, instead of lines interleaved across columns
+    assert text.index("2 Research questions") < text.index("3 Methodology") < text.index("4 Related work")
+    assert "We propose to treat the judge as\na gauge" in text
+
+
+def test_other_research_proposal_is_research(client, fake_ocr):
+    out = _draft(client, pf.soil_proposal_pdf())
+    f = out["draft"]["fields"]
+    assert f["title"]["value"] == "Microbial Indicators of Soil Recovery after Wildfire"
+    assert f["description"]["value"].startswith("We test whether soil microbial diversity")
+    assert out["draft"]["category"] == "research"
+    assert "Aim 1" in f["solution"]["value"] and "H1" in f["solution"]["value"]
+
+
+def test_business_plan_is_not_research(client, fake_ocr):
+    out = _draft(client, pf.business_plan_pdf())
+    f = out["draft"]["fields"]
+    assert f["title"]["value"] == "FreshCrate"
+    assert f["description"]["value"].startswith("FreshCrate delivers surplus produce")
+    assert out["draft"]["category"] is None  # the person's own category stands
+
+
+def test_product_spec_with_related_work_stays_a_product(client, fake_ocr):
+    out = _draft(client, pf.product_spec_pdf())
+    assert out["draft"]["fields"]["title"]["value"] == "ShiftSwap Product Specification"
+    assert out["draft"]["category"] is None
+
+
+def test_hardware_spec_is_hardware(client, fake_ocr):
+    out = _draft(client, pf.hardware_spec_pdf())
+    assert out["draft"]["fields"]["title"]["value"] == "TrailBeacon Hardware Specification"
+    assert out["draft"]["category"] == "hardware"
+
+
+def test_detect_category_needs_structure_not_topic():
+    from app.uploads.draft import detect_category
+    assert detect_category("An app that uses research papers to suggest reading lists for students.")[0] is None
+    assert detect_category("Abstract\nWe propose a study.\nMethodology\nInterviews.\nReferences\n[1] A. 2020.")[0] == "research"
+
+
+def test_ai_draft_category_and_label_title_are_checked():
+    from app.uploads import draft as d
+    raw = d.LLMPdfDraft(
+        title=d.LLMField(value="UCL", pages=[1]),
+        description=d.LLMField(value="Figure 2 summarises the GCACE pipeline and its parts.", pages=[1]),
+        problem=d.LLMField(value="", pages=[]), audience=d.LLMField(value="", pages=[]),
+        solution=d.LLMField(value="", pages=[]), tech_preferences=d.LLMField(value="", pages=[]),
+        pdf_notes=d.LLMField(value="", pages=[]), category="software", visuals=[], condensed_or_omitted=[])
+    src = "Abstract\nWe propose GCACE.\nResearch questions\nRQ1.\nMethodology\nBland-Altman analysis.\nReferences\n[1] A. 2020."
+    out, _ = d.validate_ai(raw, page_count=1, sent_pages=[1], picture_ids=[], source_text=src)
+    assert out.category == "research" and any("set research" in x for x in out.flags)
+    assert any("label or an abbreviation" in x for x in out.fields["title"].flags)
+    assert any("figure or table reference" in x for x in out.fields["description"].flags)

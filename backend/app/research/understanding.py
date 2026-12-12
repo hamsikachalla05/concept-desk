@@ -8,6 +8,7 @@ import re
 from ..llm.client import LLMClient, LLMError
 from ..llm.prompts import GROUND_RULES, LLMProfile, understanding_prompt
 from ..schemas import IdeaIn, IdeaProfile, SearchQueries
+from .components import method_components, with_components
 from .ideatype import GUIDES, kind_of
 from .text import content_terms, keywords
 
@@ -88,12 +89,14 @@ def heuristic_profile(idea: IdeaIn) -> IdeaProfile:
     github = list(dict.fromkeys([" ".join(singles[:2]), " ".join(singles[1:3]), " ".join(singles[:1] + singles[2:3])]))
     academic = list(dict.fromkeys([" ".join(singles[:3]), " ".join(kws[:2]), " ".join(content_terms(idea.problem or idea.description)[:4])]))
 
+    comps = _components(idea)
+    features, academic = with_components(_feature_phrases(idea), [q for q in academic if q.strip()], comps, _anchor(kws, comps), first=True)
     return IdeaProfile(
         core_problem=idea.problem or _first_sentence(idea.description),
         proposed_solution=idea.solution or idea.description,
         target_audience=idea.audience or "Not specified in the submission.",
         main_functionality=_first_sentence(idea.solution or idea.description),
-        key_features=_feature_phrases(idea),
+        key_features=features,
         technical_requirements=[t.strip() for t in (idea.tech_preferences or "").split(",") if t.strip()],
         keywords=kws,
         alternative_terms=cat_terms,
@@ -117,6 +120,16 @@ def _distinct(queries: list[str]) -> list[str]:
     return list(out.values())
 
 
+def _components(idea: IdeaIn) -> list[str]:
+    text = " ".join(filter(None, [idea.description, idea.solution, idea.problem, getattr(idea, "pdf_notes", None)]))
+    return method_components(text, exclude=idea.title)
+
+
+def _anchor(keywords: list[str], comps: list[str]) -> str:
+    joined = " ".join(comps).lower()
+    return next((k for k in keywords if k.lower() not in joined and len(k) > 2), "")
+
+
 async def build_profile(idea: IdeaIn, llm: LLMClient) -> tuple[IdeaProfile, str | None]:
     """Return (profile, warning). Falls back to the heuristic profile if the LLM fails."""
     if not llm.enabled:
@@ -128,15 +141,19 @@ async def build_profile(idea: IdeaIn, llm: LLMClient) -> tuple[IdeaProfile, str 
         return heuristic_profile(idea), f"The language model could not structure the idea ({exc}); keyword extraction was used instead."
     base = heuristic_profile(idea)
     q = out.search_queries
+    comps = _components(idea)
     # Always also search the submitter's own title, not just the model's rewording.
     queries = SearchQueries(
         web=_distinct([idea.title, *q.web, *out.alternative_terms[:2], *base.search_queries.web])[:6],
         github=_distinct(q.github or base.search_queries.github)[:4],
         academic=_distinct([*q.academic, *base.search_queries.academic])[:4],
     )
+    features, queries.academic = with_components(out.key_features, _distinct([*q.academic, *base.search_queries.academic]), comps,
+                                                 _anchor(out.keywords or base.keywords, comps))
     return (
         IdeaProfile(
-            **{**out.model_dump(exclude={"search_queries"}), "idea_type": kind_of(idea, out.idea_type), **({"target_audience": idea.audience} if idea.audience else {})},
+            **{**out.model_dump(exclude={"search_queries"}), "key_features": features, "idea_type": kind_of(idea, out.idea_type),
+               **({"target_audience": idea.audience} if idea.audience else {})},
             search_queries=queries,
             generated_by="llm",
         ),

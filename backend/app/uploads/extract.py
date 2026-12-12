@@ -199,6 +199,76 @@ def _survey(page, w: float, h: float) -> dict[str, Any]:
     return {"images": images, "paths": paths, "too_many": too_many}
 
 
+def _ordered_text(tp, w: float, h: float) -> tuple[str, int]:
+    """The page's text in reading order. pdfium returns text in the order it was drawn; for a
+    page set in two columns that can interleave lines, so the columns are read one after the
+    other, below any full-width part at the top (title, abstract). Returns (text, columns)."""
+    full = tp.get_text_bounded()
+    try:
+        n = tp.count_rects()
+        rects = [tp.get_rect(i) for i in range(min(n, 4000))]
+    except Exception:
+        return full, 1
+    mid = w / 2
+    left = [r for r in rects if r[2] < mid - 2]
+    right = [r for r in rects if r[0] > mid + 2]
+    span = [r for r in rects if r[0] < mid - 2 and r[2] > mid + 2]
+    if len(left) < 8 or len(right) < 8 or len(span) > (len(left) + len(right)) / 2:
+        return full, 1
+    col_top = max(max(r[3] for r in left), max(r[3] for r in right))
+    above = [r for r in span if r[1] >= col_top - 2]  # full-width lines over the columns
+    cut = min((r[1] for r in above), default=h)
+    cut = min(cut, col_top + 2) if above else col_top + 2
+    parts = [tp.get_text_bounded(0, cut, w, h) if above else "",
+             tp.get_text_bounded(0, 0, mid, cut), tp.get_text_bounded(mid, 0, w, cut)]
+    return "\n\n".join(p.strip() for p in parts if p.strip()), 2
+
+
+def _sized_lines(tp, limit: int = 80) -> list[dict[str, Any]]:
+    """The first page's lines with their font size and height on the page, to find the title. A new
+    line starts at a line break or where the baseline moves by more than half the type size."""
+    import ctypes
+
+    import pypdfium2.raw as raw
+
+    out: list[dict[str, Any]] = []
+    cur: list[str] = []
+    size, top, base = 0.0, 0.0, None
+    x, y = ctypes.c_double(), ctypes.c_double()
+    try:
+        n = min(tp.count_chars(), 6000)
+    except Exception:
+        return out
+
+    def flush() -> None:
+        text = " ".join(clean_text("".join(cur)).split())
+        if text:
+            out.append({"text": text, "size": round(size, 1), "top": round(top, 1)})
+
+    for i in range(n):
+        ch = chr(raw.FPDFText_GetUnicode(tp.raw, i) or 32)
+        if ch in "\r\n":
+            flush()
+            cur, size, base = [], 0.0, None
+            if len(out) >= limit:
+                break
+            continue
+        fs = float(raw.FPDFText_GetFontSize(tp.raw, i))
+        if raw.FPDFText_GetCharOrigin(tp.raw, i, ctypes.byref(x), ctypes.byref(y)) and not ch.isspace():
+            if base is not None and cur and abs(y.value - base) > 0.6 * max(min(fs, size or fs), 1.0):
+                flush()
+                cur, size = [], 0.0
+            if not cur or not "".join(cur).strip():
+                top = y.value
+            base = y.value
+        cur.append(ch)
+        if not ch.isspace():
+            size = max(size, fs)
+    if cur:
+        flush()
+    return out[:limit]
+
+
 def _render(page, box, w: float, h: float, max_side: int, max_scale: float):
     """A picture of one area of a page (PDF points), at most max_side pixels on its longer side."""
     bw, bh = max(1.0, box[2] - box[0]), max(1.0, box[3] - box[1])
@@ -276,7 +346,8 @@ def _page(page, page_no: int, s: dict, seen: dict[str, set[int]], budget: Budget
     w, h = s["w"], s["h"]
     tp = page.get_textpage()
     try:
-        text = clean_text(tp.get_text_bounded())
+        text, columns = _ordered_text(tp, w, h)
+        text = clean_text(text)
         bad_text = garbled(text)
         has_text = len(text) >= MIN_PAGE_TEXT and not bad_text
         visuals: list[dict] = []
@@ -401,7 +472,8 @@ def _page(page, page_no: int, s: dict, seen: dict[str, set[int]], budget: Budget
         if scanned:  # the OCR text is the page's text
             text, has_text = visuals[0]["ocr_text"], bool(visuals[0]["ocr_text"])
         return {"page": page_no, "kind": kind, "text": text if has_text else "", "chars": len(text) if has_text else 0,
-                "visuals": visuals, "notes": notes}
+                "visuals": visuals, "notes": notes, "columns": columns,
+                "lines": _sized_lines(tp) if page_no == 1 else []}
     finally:
         tp.close()
 
