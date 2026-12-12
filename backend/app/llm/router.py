@@ -22,7 +22,7 @@ from ..config import get_settings
 from ..schemas import Generation, LLMCall
 from .client import LLMClient, LLMError, parse_json_text
 from .prompts import PROMPT_VERSION
-from .providers import LLMProvider, ProviderError, Usage
+from .providers import Image, LLMProvider, ProviderError, Usage
 
 log = logging.getLogger("concept_desk.llm")
 
@@ -81,6 +81,7 @@ class FallbackLLM(LLMClient):
         self.spent = 0.0
         self.calls: list[LLMCall] = []
         self._started: float | None = None
+        self.private = False  # True: no saved answers are read or written (PDF drafts)
 
     @property
     def enabled(self) -> bool:
@@ -91,15 +92,16 @@ class FallbackLLM(LLMClient):
         left = self.budget - self.spent - (now - self._started if self._started is not None else 0.0)
         return left if self.deadline is None else min(left, self.deadline - now)
 
-    async def generate(self, system: str, prompt: str, model: type[T], *, task: str = "synthesise", evidence: Any = None) -> T:
+    async def generate(self, system: str, prompt: str, model: type[T], *, task: str = "synthesise", evidence: Any = None,
+                       images: list[Image] | None = None) -> T:
         self._started = time.monotonic()
         try:
-            return await self._generate(system, prompt, model, task, evidence)
+            return await self._generate(system, prompt, model, task, evidence, images or None)
         finally:
             self.spent += time.monotonic() - self._started
             self._started = None
 
-    async def _generate(self, system: str, prompt: str, schema: type[T], task: str, evidence: Any) -> T:
+    async def _generate(self, system: str, prompt: str, schema: type[T], task: str, evidence: Any, images: list[Image] | None = None) -> T:
         reason: str | None = None  # why the previous provider was passed over
         tried: list[str] = []  # why each provider was passed over, for the reader
         for p in self.providers:
@@ -107,7 +109,12 @@ class FallbackLLM(LLMClient):
             key = cache.llm_key(provider=p.name, model=name, prompt_version=PROMPT_VERSION, schema=schema, system=system,
                                 prompt=prompt, evidence=evidence)
             t0 = time.monotonic()
-            if not self.force_refresh:
+            if images and not p.supports_images(name):  # never send a picture to a model that cannot read it
+                self._record(p, name, task, "skipped", t0, Usage(), "does not accept images")
+                reason = f"{p.name}: does not accept images"
+                tried.append(reason)
+                continue
+            if not self.force_refresh and not self.private:
                 hit = self._from_cache(key, schema)
                 if hit is not None:
                     self._record(p, name, task, "cached", t0, Usage(), reason)
@@ -123,10 +130,11 @@ class FallbackLLM(LLMClient):
                 raise LLMError("the time allowed for writing this report ran out")
             usage = Usage()
             try:
-                (value, spent), shared = await asyncio.wait_for(
-                    _flight.run(key, lambda p=p, name=name, key=key: self._call(p, name, system, prompt, schema, task, key)),
-                    timeout=max(0.05, self.remaining()),
-                )
+                call = (lambda p=p, name=name, key=key: self._call(p, name, system, prompt, schema, task, key, images))
+                if self.private:  # a PDF draft: never shared with or saved for another request
+                    (value, spent), shared = await asyncio.wait_for(call(), timeout=max(0.05, self.remaining())), False
+                else:
+                    (value, spent), shared = await asyncio.wait_for(_flight.run(key, call), timeout=max(0.05, self.remaining()))
                 # Someone else's identical request was already running: its tokens are counted there.
                 self._record(p, name, task, "shared" if shared else "ok", t0, Usage() if shared else spent, reason)
                 return schema.model_validate(value)
@@ -153,7 +161,7 @@ class FallbackLLM(LLMClient):
             return None
 
     async def _call(self, p: LLMProvider, model: str, system: str, prompt: str, schema: type[BaseModel], task: str,
-                    key: str) -> tuple[dict, Usage]:
+                    key: str, images: list[Image] | None = None) -> tuple[dict, Usage]:
         """One provider, with bounded retries. Returns the validated answer as plain data."""
         usage = Usage()
         turns = [prompt]
@@ -164,7 +172,9 @@ class FallbackLLM(LLMClient):
                 raise ProviderError("unavailable", "time budget used up", usage=usage)
             timeout = min(self.request_timeout, left)
             try:
-                done = await asyncio.wait_for(p.complete(model, system, turns, schema, timeout), timeout)
+                done = await asyncio.wait_for(
+                    p.complete(model, system, turns, schema, timeout, images) if images else p.complete(model, system, turns, schema, timeout),
+                    timeout)
                 usage.add(done.usage)
                 try:
                     value = schema.model_validate(parse_json_text(done.text))
@@ -179,7 +189,8 @@ class FallbackLLM(LLMClient):
                 err = exc
             else:
                 data = value.model_dump(mode="json")
-                cache.put_llm_result(key, data, provider=p.name, model=model, task=task, tag=self.cache_tag)
+                if not self.private:
+                    cache.put_llm_result(key, data, provider=p.name, model=model, task=task, tag=self.cache_tag)
                 return data, usage
 
             delay = self._retry_delay(p, model, err, rate_retries, outages, repairs)

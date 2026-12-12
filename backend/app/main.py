@@ -22,7 +22,8 @@ from .llm.providers import all_providers
 from .llm.router import health as llm_health
 from .report.pdf import render_pdf
 from .research.pipeline import default_adapters
-from .routers import analyses
+from .routers import analyses, uploads
+from .uploads import worker as upload_worker
 from .schemas import CapabilityOut, HealthOut, Report
 from .session import apply_cookie, check_origin
 
@@ -80,6 +81,7 @@ async def lifespan(app: FastAPI):
     init_db()
     analyses.mark_interrupted()
     clean_up()
+    upload_worker.sweep_stale()  # temporary folders left by a PDF worker that was killed
     s = get_settings()
     log.info("Concept Desk API %s starting (env=%s, llm=%s)", VERSION, s.app_env, "on" if s.llm_enabled else "off")
     if s.limits_on:
@@ -113,7 +115,7 @@ app.add_middleware(
     allow_origins=settings.cors_origin_list,
     allow_credentials=True,  # the session cookie; only for the origins listed in CORS_ORIGINS
     allow_methods=["GET", "POST", "PATCH", "DELETE"],
-    allow_headers=["Content-Type", "X-Desk-Id"],
+    allow_headers=["Content-Type", "X-Desk-Id", "X-Filename"],
     expose_headers=["Location", "Retry-After", "Content-Disposition"],
 )
 
@@ -152,6 +154,7 @@ async def access_log(request: Request, call_next):
 
 
 app.include_router(analyses.router)
+app.include_router(uploads.router)
 
 
 @app.get("/api/health", response_model=HealthOut, tags=["meta"])

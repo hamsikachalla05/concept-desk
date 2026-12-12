@@ -14,6 +14,7 @@ export interface IdeaIn {
   solution?: string | null
   category: Category
   tech_preferences?: string | null
+  pdf_notes?: string | null
 }
 
 export interface Source {
@@ -158,3 +159,28 @@ export const CATEGORIES: { value: Category; label: string }[] = [
   { value: 'other', label: 'Other' },
 ]
 export const categoryLabel = (c: string) => CATEGORIES.find((x) => x.value === c)?.label ?? c
+
+// ------------------------------------------------------------------ PDF upload
+
+export type VisualStatus = 'read_by_ocr' | 'read_from_text_layer' | 'decorative_skipped' | 'needs_ai' | 'not_interpreted' | 'interpreted_by_ai' | 'not_processed'
+export interface PdfVisual {
+  id: string; page: number; kind: 'image' | 'drawing' | 'page_scan'; area_pct: number; status: VisualStatus; reason: string
+  ocr_text: string; ocr_words: number; ai_candidate: boolean; preview: string | null; preview_note?: string | null; ai_reading?: string | null
+}
+export interface PdfPage { page: number; kind: 'text' | 'scanned' | 'mixed' | 'visual' | 'blank' | 'not_processed'; text: string; notes: string[] }
+export interface FieldDraft { value: string; pages: number[]; flags: string[] }
+export interface PdfDraft {
+  method: 'local' | 'ai'; fields: Partial<Record<DraftField, FieldDraft>>; category?: Category | null
+  omitted: string[]; flags: string[]; provider?: string | null
+}
+export type DraftField = 'title' | 'description' | 'problem' | 'audience' | 'solution' | 'tech_preferences' | 'pdf_notes'
+export interface PdfUpload {
+  ticket: string | null; ticket_expires_minutes: number; filename: string; page_count: number; pages: PdfPage[]; visuals: PdfVisual[]
+  draft: PdfDraft; limitations: string[]; ocr_available: boolean; seconds: number
+}
+export interface ProviderPolicy { provider: string; label: string; receives: 'text and images' | 'text only'; policy: string; url: string }
+export interface UploadInfo {
+  max_bytes: number; max_pages: number; ocr_available: boolean; ocr_languages: string[]; vision_available: boolean
+  max_vision_images: number; providers: ProviderPolicy[]; consent_version: string; retention: string
+}
+export interface PdfDraftResult { draft: PdfDraft; visuals: PdfVisual[]; limitations: string[] }

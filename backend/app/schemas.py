@@ -35,8 +35,9 @@ class IdeaIn(BaseModel):
     solution: str | None = Field(None, max_length=1000)
     category: Category = "other"
     tech_preferences: str | None = Field(None, max_length=300)
+    pdf_notes: str | None = Field(None, max_length=3000, description="notes taken from the submitter's own PDF, reviewed by them")
 
-    @field_validator("title", "description", "problem", "audience", "solution", "tech_preferences")
+    @field_validator("title", "description", "problem", "audience", "solution", "tech_preferences", "pdf_notes")
     @classmethod
     def strip(cls, v: str | None) -> str | None:
         if v is None:

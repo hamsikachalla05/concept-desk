@@ -46,6 +46,8 @@ Browser (React SPA)                         FastAPI service                     
 | `cache.py` | Saved model answers and searches; sharing of identical live requests |
 | `report/pdf.py` | Branded PDF export |
 | `routers/analyses.py` | REST endpoints, background runs, rate limiting, desk scoping |
+| `routers/uploads.py` | PDF upload and the consent-gated AI draft ([PDF_UPLOADS.md](PDF_UPLOADS.md)) |
+| `uploads/` | PDF reading page by page (`extract.py`), local OCR (`ocr.py`), the worker process with its time limit (`worker.py`), form drafts (`draft.py`) |
 
 ## Anti-hallucination design
 
@@ -219,6 +221,8 @@ reused. `report/notices.py` also marks evidence-only and half-finished analyses.
 | Reports per internet address (shared Wi-Fi counts as one) | 15 | `LIMIT_REPORTS_PER_IP_PER_DAY` |
 | Reports for everyone | 20 | `LIMIT_REPORTS_TOTAL_PER_DAY` |
 | Model tokens, then evidence-only reports | 250,000 | `LIMIT_LLM_TOKENS_PER_DAY` |
+| PDF uploads per browser / network / everyone | 3 / 10 / 20 | `LIMIT_UPLOADS_*` ([PDF_UPLOADS.md](PDF_UPLOADS.md#limits-and-safety)) |
+| Model tokens for AI drafts from PDFs | 100,000 | `LIMIT_PDF_TOKENS_PER_DAY` |
 
 One report at a time per browser. How each way round is closed:
 

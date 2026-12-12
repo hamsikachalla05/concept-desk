@@ -67,7 +67,7 @@ def _feature_phrases(idea: IdeaIn, limit: int = 6) -> list[str]:
 
 
 def heuristic_profile(idea: IdeaIn) -> IdeaProfile:
-    full = " ".join(filter(None, [idea.title, idea.description, idea.problem, idea.solution, idea.audience]))
+    full = " ".join(filter(None, [idea.title, idea.description, idea.problem, idea.solution, idea.audience, idea.pdf_notes]))
     kws = keywords(full, 12)
     singles = [k for k in kws if " " not in k]
     top = kws[:4]

@@ -86,7 +86,7 @@ desk_id = desk_session  # every private endpoint depends on this
 def _idea_in(idea: Idea) -> IdeaIn:
     return IdeaIn.model_construct(
         title=idea.title, description=idea.description, problem=idea.problem, audience=idea.audience,
-        solution=idea.solution, category=idea.category, tech_preferences=idea.tech_preferences,
+        solution=idea.solution, category=idea.category, tech_preferences=idea.tech_preferences, pdf_notes=idea.pdf_notes,
     )
 
 

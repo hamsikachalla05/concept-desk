@@ -10,7 +10,7 @@ import Landing from './pages/Landing'
 import { fireEvent } from '@testing-library/react'
 
 const report = demo as unknown as Report
-const base = { title: '', description: '', problem: '', audience: '', solution: '', category: 'software' as const, tech_preferences: '' }
+const base = { title: '', description: '', problem: '', audience: '', solution: '', category: 'software' as const, tech_preferences: '', pdf_notes: '' }
 
 describe('idea validation', () => {
   it('needs only a title and description', () => {

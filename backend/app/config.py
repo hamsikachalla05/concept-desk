@@ -86,6 +86,27 @@ class Settings(BaseSettings):
     # forwarder's addresses, so limits per network would count all visitors as one and are skipped.
     behind_vercel_forward: bool = False
 
+    # PDF uploads (app/uploads). Nothing from a PDF is stored; see docs/PDF_UPLOADS.md.
+    pdf_max_bytes: int = 10 * 1024 * 1024
+    pdf_max_pages: int = 30
+    pdf_timeout_seconds: float = 90.0  # the whole extraction; the worker process is killed after this
+    pdf_ocr_timeout_seconds: float = 20.0  # one OCR run (a page or a figure)
+    pdf_max_workers: int = 1  # extraction processes at once, for the whole server
+    pdf_queue_wait_seconds: float = 20.0  # how long an upload waits for a free worker before "busy"
+    pdf_max_ocr_regions: int = 40  # figures and scanned pages read by OCR in one document
+    pdf_max_previews: int = 24  # pictures of visuals sent back for review
+    pdf_max_vision_images: int = 6  # visuals sent to an image-capable model in one draft
+    pdf_max_prompt_chars: int = 60_000  # document text sent to a model in one draft
+    pdf_max_image_pixels: int = 40_000_000  # an embedded image larger than this is not decoded
+    pdf_render_max_side: int = 2400  # pixels, for OCR renders
+    pdf_ticket_minutes: int = 30  # how long the extracted text can be sent for an AI draft
+    tesseract_cmd: str | None = None  # path to tesseract; found on PATH or in the usual Windows folder when unset
+    llm_vision_models: str = Field("", description="extra model ids (Groq/OpenRouter) that accept images; Gemini models always do")
+    limit_uploads_per_desk_per_day: int = 3
+    limit_uploads_per_ip_per_day: int = 10
+    limit_uploads_total_per_day: int = 20
+    limit_pdf_tokens_per_day: int = 100_000  # language-model tokens for AI drafts from PDFs, apart from reports
+
     # Anonymous sessions and keeping data
     session_cookie_secure: bool | None = Field(None, description="unset: on unless APP_ENV is development or test")
     data_retention_days: int = 180  # ideas and reports older than this are deleted; 0 keeps them

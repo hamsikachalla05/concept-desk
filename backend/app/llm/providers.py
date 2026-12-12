@@ -27,7 +27,7 @@ OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 Tier = Literal["fast", "strong"]
 
 # Short, mechanical tasks use the cheaper model; writing the report uses the stronger one.
-TASK_TIER: dict[str, Tier] = {"understand": "fast", "interpret": "fast", "synthesise": "strong"}
+TASK_TIER: dict[str, Tier] = {"understand": "fast", "interpret": "fast", "synthesise": "strong", "pdf_draft": "fast"}
 
 ErrorKind = Literal[
     "rate_limit",  # temporary: worth a short wait
@@ -67,6 +67,19 @@ class Usage:
             self.input_tokens += other.input_tokens
             self.output_tokens += other.output_tokens
             self.total_tokens += other.total_tokens
+
+
+@dataclass(frozen=True)
+class Image:
+    """A picture for a model that reads images (a PDF figure). Never logged."""
+
+    mime: str
+    data: bytes
+
+    def b64(self) -> str:
+        import base64
+
+        return base64.b64encode(self.data).decode("ascii")
 
 
 @dataclass
@@ -202,15 +215,23 @@ class LLMProvider:
     def model_for(self, task: str) -> str:
         return self.models[TASK_TIER.get(task, "strong")]
 
-    def _request(self, model: str, system: str, turns: list[str], schema: type[BaseModel]) -> tuple[str, dict, dict]:
+    def supports_images(self, model: str) -> bool:
+        """Whether this model accepts pictures. Only such models are ever sent one."""
+        return False
+
+    def _request(self, model: str, system: str, turns: list[str], schema: type[BaseModel],
+                 images: list[Image] | None = None) -> tuple[str, dict, dict]:
         """(url, headers, body)"""
         raise NotImplementedError
 
     def _read(self, data: dict[str, Any]) -> Completion:
         raise NotImplementedError
 
-    async def complete(self, model: str, system: str, turns: list[str], schema: type[BaseModel], timeout: float) -> Completion:
-        url, headers, body = self._request(model, system, turns, schema)
+    async def complete(self, model: str, system: str, turns: list[str], schema: type[BaseModel], timeout: float,
+                       images: list[Image] | None = None) -> Completion:
+        if images and not self.supports_images(model):
+            raise ProviderError("rejected", "this model does not accept images")
+        url, headers, body = self._request(model, system, turns, schema, images) if images else self._request(model, system, turns, schema)
         client = self._http or make_client(timeout=timeout)
         try:
             resp = await client.post(url, headers=headers, json=body, timeout=httpx.Timeout(timeout, connect=min(10.0, timeout)))
@@ -237,10 +258,16 @@ class GeminiProvider(LLMProvider):
     label = "Language model (Gemini)"
     key_env = "GEMINI_API_KEY"
 
-    def _request(self, model, system, turns, schema):
+    def supports_images(self, model):
+        return True  # every Gemini model we use (flash, flash-lite) reads images
+
+    def _request(self, model, system, turns, schema, images=None):
+        contents = [{"role": "user", "parts": [{"text": t}]} for t in turns]
+        if images:  # pictures go with the first turn, after its text
+            contents[0]["parts"] += [{"inline_data": {"mime_type": im.mime, "data": im.b64()}} for im in images]
         body = {
             "systemInstruction": {"parts": [{"text": system}]},
-            "contents": [{"role": "user", "parts": [{"text": t}]} for t in turns],
+            "contents": contents,
             "generationConfig": {
                 "temperature": 0.2,
                 "responseMimeType": "application/json",
@@ -271,14 +298,18 @@ class OpenAICompatibleProvider(LLMProvider):
 
     def __init__(self, name: str, label: str, key_env: str, url: str, api_key: str | None, models: dict[Tier, str],
                  json_schema_models: set[str], extra_body: dict[str, Any] | None = None, quota_per_model: bool = True,
-                 http: httpx.AsyncClient | None = None):
+                 http: httpx.AsyncClient | None = None, vision_models: set[str] | None = None):
         super().__init__(api_key, models, http)
         self.name, self.label, self.key_env, self.url = name, label, key_env, url
         self.json_schema_models = json_schema_models
+        self.vision_models = vision_models or set()
         self.extra_body = extra_body or {}
         self.quota_per_model = quota_per_model
 
-    def _request(self, model, system, turns, schema):
+    def supports_images(self, model):
+        return model in self.vision_models
+
+    def _request(self, model, system, turns, schema, images=None):
         shape = strict_schema(schema)
         if model in self.json_schema_models:
             fmt: dict[str, Any] = {"type": "json_schema", "json_schema": {"name": schema.__name__, "strict": True, "schema": shape}}
@@ -292,6 +323,9 @@ class OpenAICompatibleProvider(LLMProvider):
             "response_format": fmt,
             **self.extra_body,
         }
+        if images:  # pictures go with the first turn, after its text
+            body["messages"][1]["content"] = [{"type": "text", "text": turns[0]}, *(
+                {"type": "image_url", "image_url": {"url": f"data:{im.mime};base64,{im.b64()}"}} for im in images)]
         if self.name == "groq" and model.startswith("openai/gpt-oss"):
             body["reasoning_effort"] = "low"  # reasoning tokens count against Groq's small per-minute allowance
         return self.url, {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}, body
@@ -318,18 +352,21 @@ def all_providers(s: Settings | None = None, http: httpx.AsyncClient | None = No
     """Every known provider in the configured order, whether or not it has a key."""
     s = s or get_settings()
     extra = {m.strip() for m in s.llm_json_schema_models.split(",") if m.strip()}
+    # Groq's and OpenRouter's default models read text only; a model is sent pictures only if listed here.
+    vision = {m.strip() for m in s.llm_vision_models.split(",") if m.strip()}
     known: dict[str, LLMProvider] = {
         "gemini": GeminiProvider(s.gemini_api_key, {"fast": s.gemini_model_fast or s.gemini_model, "strong": s.gemini_model_strong or s.gemini_model}, http),
         "groq": OpenAICompatibleProvider(
             "groq", "Language model fallback (Groq)", "GROQ_API_KEY", GROQ_URL, s.groq_api_key,
-            {"fast": s.groq_model_fast, "strong": s.groq_model_strong}, GROQ_JSON_SCHEMA_MODELS | extra, http=http),
+            {"fast": s.groq_model_fast, "strong": s.groq_model_strong}, GROQ_JSON_SCHEMA_MODELS | extra, http=http,
+            vision_models=vision),
         "openrouter": OpenAICompatibleProvider(
             "openrouter", "Language model fallback (OpenRouter)", "OPENROUTER_API_KEY", OPENROUTER_URL, s.openrouter_api_key,
             {"fast": s.openrouter_model_fast, "strong": s.openrouter_model_strong}, OPENROUTER_JSON_SCHEMA_MODELS | extra,
             # "deny" routes only to hosts that do not store or train on prompts.
             extra_body={"provider": {"require_parameters": True,
                                      "data_collection": "allow" if s.openrouter_allow_data_collection else "deny"}},
-            quota_per_model=False, http=http),
+            quota_per_model=False, http=http, vision_models=vision),
     }
     order = [n.strip().lower() for n in s.llm_provider_order.split(",")]
     return [known[n] for n in dict.fromkeys(order) if n in known]

@@ -1,4 +1,4 @@
-import type { AnalysisOut, AnalysisSummary, Health, IdeaIn } from './types'
+import type { AnalysisOut, AnalysisSummary, Health, IdeaIn, PdfDraftResult, PdfUpload, UploadInfo } from './types'
 
 const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ?? ''
 const HISTORY_KEY = 'concept-desk:search-history'
@@ -108,6 +108,19 @@ export const api = {
     session = null // the server ended the session; the next request starts a new one
     return out
   },
+  uploadInfo: () => req<UploadInfo>('/api/uploads/info', {}, false),
+  /** Send a PDF to be read on the server. The file is the request body; nothing is sent anywhere else. */
+  uploadPdf: (file: File) =>
+    req<PdfUpload>('/api/uploads/pdf', {
+      method: 'POST',
+      body: file,
+      headers: { 'Content-Type': 'application/pdf', 'X-Filename': encodeURIComponent(file.name) },
+    }),
+  /** Only after the person agreed: sends the extracted text and the chosen pictures to an AI model. */
+  draftPdf: (body: {
+    ticket: string; consent: boolean; consent_version: string; pages: { page: number; text: string }[]
+    visuals: { id: string; page: number; kind: string; ocr_text: string; preview: string | null }[]; include_visuals: string[]
+  }) => req<PdfDraftResult>('/api/uploads/draft', { method: 'POST', body: JSON.stringify(body) }),
   bookmark: (ideaId: string, bookmarked: boolean) =>
     req<AnalysisSummary | null>(`/api/ideas/${ideaId}/bookmark`, { method: 'PATCH', body: JSON.stringify({ bookmarked }) }),
   async downloadPdf(id: string | 'demo', filename: string) {

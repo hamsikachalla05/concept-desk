@@ -43,7 +43,11 @@ def normalise(text: str | None) -> str:
 def idea_fingerprint(idea: Any) -> str:
     """The same for two submissions that differ only in capitals or spacing."""
     fields = ("title", "description", "problem", "audience", "solution", "category", "tech_preferences")
-    return _digest("idea", *(re.sub(r"\s+", " ", str(getattr(idea, f, None) or "")).strip().lower() for f in fields))
+    parts = [re.sub(r"\s+", " ", str(getattr(idea, f, None) or "")).strip().lower() for f in fields]
+    notes = re.sub(r"\s+", " ", str(getattr(idea, "pdf_notes", None) or "")).strip().lower()
+    if notes:  # only when there are notes, so ideas without them keep the fingerprint they always had
+        parts.append(notes)
+    return _digest("idea", *parts)
 
 
 def llm_key(*, provider: str, model: str, prompt_version: str, schema: type[BaseModel], system: str, prompt: str, evidence: Any) -> str:

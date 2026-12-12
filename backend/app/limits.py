@@ -14,7 +14,7 @@ import logging
 from datetime import datetime, time, timedelta, timezone
 
 from fastapi import HTTPException, Request, status
-from sqlalchemy import delete, select, update
+from sqlalchemy import case, delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -140,5 +140,89 @@ def add_tokens(n: int) -> None:
     try:
         _add(db, _key("tokens"), n)
         db.commit()
+    finally:
+        db.close()
+
+
+# ------------------------------------------------------------------ PDF uploads
+
+
+UPLOAD_SCOPES = ("upload-desk", "upload-ip", "upload-all")
+
+
+def take_upload(db: Session, desk: str, request: Request) -> list[str]:
+    """Count one PDF upload before the file is read, or raise a 429. Returns the keys counted,
+    so an upload refused before any parsing can be given back with `refund_upload`.
+
+    Behind the website's /api forward every request comes from the forwarder, so the network
+    limit is skipped there (as for reports) and the limit for everyone together stands in for it."""
+    s = get_settings()
+    if not s.limits_on:
+        return []
+    retry = _seconds_to_midnight()
+    checks = [(s.limit_uploads_per_desk_per_day, _key("upload-desk", desk), "You have used today's PDF uploads.")]
+    if s.network_limits_on:
+        checks.append((s.limit_uploads_per_ip_per_day, _key("upload-ip", client_ip(request)), "Too many PDFs have been uploaded from your network today."))
+    checks.append((s.limit_uploads_total_per_day, _key("upload-all"), "Concept Desk has reached its limit of PDF uploads for today."))
+    taken: list[str] = []
+    for limit, key, message in checks:
+        if limit > 0:
+            if not _add(db, key, 1, limit):
+                db.rollback()  # gives back the places already taken
+                _refuse(message, retry)
+            taken.append(key)
+    db.commit()
+    return taken
+
+
+def refund_upload(keys: list[str]) -> None:
+    """Give back an upload that was refused before anything was parsed (wrong type, too large)."""
+    if not keys:
+        return
+    db = session_scope()
+    try:
+        for key in keys:
+            db.execute(update(UsageRow).where(UsageRow.key == key, UsageRow.count > 0).values(count=UsageRow.count - 1)
+                       .execution_options(synchronize_session=False))
+        db.commit()
+    finally:
+        db.close()
+
+
+def reserve_pdf_tokens(n: int) -> bool:
+    """Set aside an estimate of the tokens one AI draft will use, in one statement, so two drafts
+    at once cannot both take the last of the day's PDF budget. False: not enough left today."""
+    cap = get_settings().limit_pdf_tokens_per_day
+    if cap <= 0:
+        return True
+    db = session_scope()
+    try:
+        ok = _add(db, _key("pdf-tokens"), max(1, n), cap)
+        db.commit() if ok else db.rollback()
+        return ok
+    finally:
+        db.close()
+
+
+def settle_pdf_tokens(reserved: int, used: int) -> None:
+    """Replace a reservation with what the draft actually used (more or less)."""
+    if get_settings().limit_pdf_tokens_per_day <= 0 or used == reserved:
+        return
+    db = session_scope()
+    try:
+        key = _key("pdf-tokens")
+        _add(db, key, 0)  # make sure the row exists
+        new = UsageRow.count + (used - reserved)
+        db.execute(update(UsageRow).where(UsageRow.key == key).values(count=case((new < 0, 0), else_=new))
+                   .execution_options(synchronize_session=False))
+        db.commit()
+    finally:
+        db.close()
+
+
+def pdf_tokens_used() -> int:
+    db = session_scope()
+    try:
+        return _count(db, _key("pdf-tokens"))
     finally:
         db.close()

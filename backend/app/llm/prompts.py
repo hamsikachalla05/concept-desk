@@ -69,7 +69,9 @@ def understanding_prompt(idea: dict, searches: str = "") -> str:
         "Restructure this idea submission. Use only what the submitter wrote plus general "
         "terminology; do not research or name existing products in this step. key_features must be things a user or reader would notice, "
         "in the submitter's words.\nPlan 4 web, 2-3 GitHub and 3 academic searches for the type of idea:\n" + searches + "\n\n"
-        f"IDEA SUBMISSION:\n{_compact(idea)}"
+        + ("pdf_notes are the submitter's own notes taken from their PDF and reviewed by them: part of the submission, "
+           "with the same standing as the other fields.\n" if idea.get("pdf_notes") else "")
+        + f"IDEA SUBMISSION:\n{_compact(idea)}"
     )
 
 
