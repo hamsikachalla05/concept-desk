@@ -10,6 +10,7 @@ evidence-only templates. Nothing is ever made up to fill the gap.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import random
 import time
@@ -62,6 +63,22 @@ class ProviderHealth:
         self._disabled.clear()
 
 
+def _pairs(text: str) -> dict[str, float]:
+    out: dict[str, float] = {}
+    for item in (text or "").split(","):
+        k, _, v = item.strip().partition("=")
+        try:
+            out[k.strip()] = float(v)
+        except ValueError:
+            continue
+    return out
+
+
+def estimate_tokens(*texts: str) -> int:
+    """A deliberately generous estimate (JSON and non-English text tokenise densely)."""
+    return int(sum(len(t or "") for t in texts) / 3.2) + 50
+
+
 health = ProviderHealth()
 _flight = cache.SingleFlight()
 
@@ -76,6 +93,9 @@ class FallbackLLM(LLMClient):
         self.providers = providers
         self.budget = s.llm_run_budget_seconds
         self.request_timeout = s.llm_request_timeout_seconds
+        self.task_timeouts = _pairs(s.llm_task_timeouts)
+        self.max_output = {k: int(v) for k, v in _pairs(s.llm_max_output_tokens).items()}
+        self.expected_output = {k: int(v) for k, v in _pairs(s.llm_expected_output_tokens).items()}
         self.max_rate_retries = s.llm_max_rate_limit_retries
         self.max_wait = s.llm_max_retry_wait_seconds
         self.spent = 0.0
@@ -119,6 +139,14 @@ class FallbackLLM(LLMClient):
                 if hit is not None:
                     self._record(p, name, task, "cached", t0, Usage(), reason)
                     return hit
+            limit = p.request_limit(name)
+            need = estimate_tokens(system, prompt, json.dumps(schema.model_json_schema())) + int(self.expected_output.get(task, 2000))
+            if limit is not None and need > limit:  # it would be refused, after spending the time to send it
+                why = f"request too large for this model (about {need} tokens; its limit is {limit})"
+                self._record(p, name, task, "skipped", t0, Usage(), why)
+                reason = f"{p.name}: {why}"
+                tried.append(reason)
+                continue
             blocked = health.blocked(p, name)
             if blocked:
                 self._record(p, name, task, "skipped", t0, Usage(), blocked)
@@ -170,10 +198,12 @@ class FallbackLLM(LLMClient):
             left = self.remaining()
             if left <= 0:
                 raise ProviderError("unavailable", "time budget used up", usage=usage)
-            timeout = min(self.request_timeout, left)
+            timeout = min(self.task_timeouts.get(task, self.request_timeout), left)
+            max_out = self._max_output(p, model, task, system, turns, schema)
             try:
                 done = await asyncio.wait_for(
-                    p.complete(model, system, turns, schema, timeout, images) if images else p.complete(model, system, turns, schema, timeout),
+                    p.complete(model, system, turns, schema, timeout, images, max_output=max_out) if images
+                    else p.complete(model, system, turns, schema, timeout, max_output=max_out),
                     timeout)
                 usage.add(done.usage)
                 try:
@@ -183,7 +213,7 @@ class FallbackLLM(LLMClient):
                 except ValueError:  # includes pydantic's ValidationError and bad JSON
                     raise ProviderError("invalid", "answer did not match the expected structure") from None
             except TimeoutError:
-                err = ProviderError("unavailable", "request timed out")
+                err = ProviderError("unavailable", "request timed out", timed_out=True)
             except ProviderError as exc:
                 usage.add(exc.usage)
                 err = exc
@@ -207,6 +237,15 @@ class FallbackLLM(LLMClient):
                 turns = [prompt, REPAIR]
             await asyncio.sleep(delay)
 
+    def _max_output(self, p: LLMProvider, model: str, task: str, system: str, turns: list[str], schema: type[BaseModel]) -> int | None:
+        """The task's output cap, lowered so input plus output stays inside a model's per-request limit."""
+        cap = int(self.max_output.get(task, 0)) or None
+        limit = p.request_limit(model)
+        if cap and limit is not None:
+            room = limit - estimate_tokens(system, *turns, json.dumps(schema.model_json_schema()))
+            cap = max(256, min(cap, room))
+        return cap
+
     def _retry_delay(self, p: LLMProvider, model: str, err: ProviderError, rate_retries: int, outages: int, repairs: int) -> float | None:
         """Seconds to wait before trying this provider again, or None to move on."""
         if err.kind == "quota":
@@ -218,8 +257,8 @@ class FallbackLLM(LLMClient):
             if rate_retries < self.max_rate_retries and delay <= self.max_wait and delay < self.remaining():
                 return delay
             health.block(p, model, max(delay, 30.0), str(err))  # let it recover before the next step asks again
-        elif err.kind == "unavailable" and outages < 1:
-            return 1.0
+        elif err.kind == "unavailable" and outages < 1 and not err.timed_out:
+            return 1.0  # a quick 5xx is often momentary; a request that ran out of time would only do so again
         elif err.kind == "invalid" and repairs < 1:
             return 0.0
         return None

@@ -125,10 +125,13 @@ class SearchQueries(BaseModel):
 
 
 class Contribution(BaseModel):
+    """C1, C2 ... are core contributions (essential); C1.1, C1.2 ... are components that support C1."""
+
     id: str
     text: str
     kind: str = "capability"
     essential: bool = False
+    parent: str | None = None  # the core contribution a supporting component serves
 
 
 class IdeaProfile(BaseModel):
@@ -360,12 +363,15 @@ class SolutionComparison(BaseModel):
     covers: list[str] = Field(default_factory=list)  # contribution ids
     whole_overlap: int | None = None  # 0-100 over the rated similarity criteria
     coverage: float = 0.0
+    named_components: list[str] = Field(default_factory=list)  # the idea's key components named in the source's own text
+    notes: list[str] = Field(default_factory=list)  # deterministic corrections to the model's overlap ratings
 
 
 class ContributionCoverage(BaseModel):
     id: str
     text: str
     essential: bool
+    parent: str | None = None
     covered_by: list[str] = Field(default_factory=list)
 
 

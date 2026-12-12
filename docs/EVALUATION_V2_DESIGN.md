@@ -467,3 +467,35 @@ Higher means: more worth building. Rated in call 3 (synthesise).
 | **Adoption potential**<br>How easily would users take it up? | 15% | evidence | Major barriers. | Significant barriers (cost, certification). | Some barriers. | Few barriers. | Almost none. |
 | **Lifecycle sustainability**<br>Maintenance, repair, energy and end of life? | 15% | judgement | Unsustainable. | Costly to maintain. | Manageable. | Designed for maintenance. | Designed for repair, low energy and reuse. |
 
+
+## 11. Changes after the first two live runs (12 Dec 2026)
+
+**Where the scoring call's tokens went.** In the two live runs the third call reported 15.7k and 16.3k
+output tokens. The answers themselves (saved in the local answer cache) were about 20.7k and 10.4k
+characters, roughly 5.2k and 2.6k tokens; the criterion assessment was 8–9.5k characters of that,
+of which per-criterion reasoning was the largest part (about 3k characters), then quotes, statuses,
+dimension limitations and next actions. The other 10–13k output tokens were the fallback model's
+hidden reasoning, billed as output. Gemini's own call (a thinking model with no thinking limit and no
+output cap) ran out of time twice in a row, each time after the full 60-second timeout, because a
+timeout was retried once.
+
+**What changed.**
+
+| Area | Before | Now |
+|---|---|---|
+| Criterion answer | criterion, rating, rating_full, status, reasoning (1-2 sentences), source_ids, quote (20 words), contradicting_source_ids, benefit; plus limitations and next action per dimension | id, rating, src, quote (15 words, evidence criteria only), why (25 words), against, benefit, full; status is derived (no rating = insufficient, sources = supported, else submission only); limitations, anchor text and next actions are generated in code |
+| Contributions | a flat list with an "essential" flag (a model marked all six of GCACE's essential; a cap of three was a stop-gap) | core contributions, each with supporting components (C1, C1.1 ...); no fixed limit; coverage = mean over core contributions, a core one counting fully when a source addresses it, otherwise its components count for at most half of it |
+| Required fields | overlap ratings, covers, contributions and the assessment were optional, so a model could skip them | required in the schema and in validation (null still allowed); an answer that leaves them out is repaired once or the next model is asked |
+| Method overlap | the comparison call alone decided | when a source's own retrieved text names the idea's key components, its methodology and capability overlap cannot stay below 2 (one named) or 3 (two or more), and the contributions containing those components count as covered; it only raises, and the reason is shown |
+| Paper text in the comparison call | best 450 characters | best 600 characters plus the idea's components the paper names |
+| Output limits | none | per task: 2,048 / 4,096 / 8,192 tokens; Groq's cap is lowered to fit its 8,000-token request limit |
+| Thinking | unlimited (Gemini); OpenRouter default | Gemini thinkingLevel low; OpenRouter reasoning effort low; dropped once if a model refuses the setting |
+| Timeouts | 60 s for every call, retried once after a timeout | 30 / 45 / 60 s per task; a timeout is not retried (a quick 5xx still is) |
+| Truncated answers | parsed as invalid, then a repair retry that would be cut off again | recognised from the finish reason and passed to the next model at once |
+| Requests too big for a model | sent, refused (Groq HTTP 413) | estimated first and not sent |
+| Excerpt-only evidence | capped confidence for novelty and similarity only | caps confidence at medium in every dimension |
+
+These change no weights, cut-offs or anchors. The new confidence cap and the method check move
+some numbers: GCACE's similarity from 52 to 69 in the live replay, because S44's own text names
+two of GCACE's key components. Before/after tables are printed by
+`pytest tests/test_evaluation_v2_live_replay.py -s` and `pytest tests/test_evaluation_v2_replay.py -s`.

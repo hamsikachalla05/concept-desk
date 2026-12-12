@@ -120,20 +120,32 @@ def _overlap(t):
 
 
 def v2_model(key: str, recorded: dict) -> dict:
-    """The recorded model answers plus the hand-written V2 fields."""
+    """The recorded model answers plus the hand-written V2 fields, in the compact answer format."""
     contributions, overlaps, assessment = STANDINS[key]
     model = copy.deepcopy(recorded)
-    model["LLMProfileV2"] = {**model["LLMProfile"],
-                             "contributions": [{"text": t, "kind": k, "essential": e, "query": q} for t, k, e, q in contributions]}
+    # Each essential contribution is a core contribution; the rest support the first core one.
+    cores = [{"text": t, "kind": k, "query": q, "supporting": []} for t, k, e, q in contributions if e]
+    for t, k, e, q in contributions:
+        if not e:
+            cores[0]["supporting"].append(t[:80])
+    model["LLMProfileV2"] = {**model["LLMProfile"], "contributions": cores}
+    ids = {}
+    n = 0
+    for i, c in enumerate(cores, start=1):
+        ids[c["text"]] = f"C{i}"
+        for j, part in enumerate(c["supporting"], start=1):
+            ids[part] = f"C{i}.{j}"
+    old_ids = {f"C{i}": ids.get(t, ids.get(t[:80])) for i, (t, k, e, q) in enumerate(contributions, start=1)}
     interp = model["LLMInterpretationV2"] = copy.deepcopy(model["LLMInterpretation"])
     for group in ("competitors", "papers", "repositories"):
         for item in interp.get(group, []):
             if item["source_id"] in overlaps:
                 item["overlap"] = _overlap(overlaps[item["source_id"]])
-                item["covers"] = overlaps[item["source_id"]][5]
+                item["covers"] = [old_ids[c] for c in overlaps[item["source_id"]][5] if old_ids.get(c)]
+            else:
+                item["overlap"], item["covers"] = None, []
     model["LLMSynthesisV2"] = {**model["LLMSynthesis"], "assessment": {
-        dim: {"criteria": [{"criterion": k, "rating": r, "rating_full": f, "status": st, "reasoning": "Stand-in rating written by hand from the recorded sources.",
-                            "source_ids": ids, "quote": "", "contradicting_source_ids": [], "benefit": b} for k, r, st, ids, f, b in rows],
-              "limitations": [], "next_action": ""}
+        dim: [{"id": k, "rating": r if st != I else None, "src": ids_, "quote": "", "why": "Stand-in rating written by hand from the recorded sources.",
+               "against": [], "benefit": b, "full": f} for k, r, st, ids_, f, b in rows]
         for dim, rows in assessment.items()}}
     return model

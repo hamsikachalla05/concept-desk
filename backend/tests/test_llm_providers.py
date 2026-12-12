@@ -198,12 +198,13 @@ async def test_bad_key_disables_only_that_provider(keys, naps):
 
 
 @respx.mock
-async def test_outage_and_timeout_get_one_retry_each(keys, naps):
+async def test_an_outage_gets_one_retry_but_a_timeout_moves_on(keys, naps):
+    """A quick 503 is often momentary; a request that ran out of time would only do so again (twice the wait)."""
     g = respx.post(GEMINI_FAST).mock(return_value=httpx.Response(503))
     q = respx.post(prov.GROQ_URL).mock(side_effect=httpx.ReadTimeout("slow"))
     o = respx.post(prov.OPENROUTER_URL).mock(return_value=openai_ok({"word": "openrouter"}))
     assert (await ask(get_llm())).word == "openrouter"
-    assert (g.call_count, q.call_count, o.call_count) == (2, 2, 1)
+    assert (g.call_count, q.call_count, o.call_count) == (2, 1, 1)
 
 
 @respx.mock
@@ -431,7 +432,7 @@ SYNTH_LIE = {
 
 @respx.mock
 async def test_fallback_providers_get_the_same_evidence_checks(use, naps):
-    use(GROQ_API_KEY=KEYS["GROQ_API_KEY"])
+    use(GROQ_API_KEY=KEYS["GROQ_API_KEY"], LLM_REQUEST_TOKEN_LIMITS="")  # no size pre-check: this test is about the answers
 
     def reply(request):
         name = json.loads(request.content)["response_format"]["json_schema"]["name"]

@@ -77,21 +77,23 @@ class LLMProfile(BaseModel):
 class LLMContribution(BaseModel):
     model_config = ConfigDict(json_schema_extra=_all_required)  # a model may skip optional fields
 
-    text: str = Field(description="one essential contribution of the idea in the submitter's terms, 4-20 words")
+    text: str = Field(description="one core contribution of the idea in the submitter's terms, 4-20 words")
     kind: Literal["problem", "method", "capability", "application", "outcome", "integration"]
-    essential: bool = Field(description="true if the idea would not be itself without it")
     query: str = Field(description="a 3-8 word search query that would find existing work delivering exactly this contribution")
+    supporting: list[str] = Field(description="0-4 components that serve this contribution (methods, steps, features), 2-10 words each")
 
 
 class LLMProfileV2(LLMProfile):
     model_config = ConfigDict(json_schema_extra=_all_required)  # a model may skip optional fields
 
-    contributions: list[LLMContribution] = Field(default_factory=list, description="2-6 contributions, most essential first")
+    contributions: list[LLMContribution] = Field(description="the core contributions, most central first, each with its supporting components")
 
 
-CONTRIBUTIONS_ASK = ("\nAlso split the idea into 2-6 contributions (what it adds: its problem framing, methods, capabilities, application, "
-                     "outcomes, or the integration of parts), mark as essential only the 1-3 the idea cannot do without, keep the submitter's methods, numbers and "
-                     "constraints, and give each a search query.")
+CONTRIBUTIONS_ASK = ("\nAlso fill contributions as a hierarchy. A core contribution is something the idea would not be itself without "
+                     "(its central method, capability, outcome or the integration of its parts); a supporting component is a method, step "
+                     "or feature that serves a core contribution. List only the real core contributions (most ideas have one to three), "
+                     "put every other part under the core contribution it serves, keep the submitter's methods, numbers and constraints, "
+                     "and give each core contribution a search query.")
 
 
 def understanding_prompt(idea: dict, searches: str = "") -> str:
@@ -124,11 +126,11 @@ class LLMCompetitor(BaseModel):
 class LLMOverlap(BaseModel):
     model_config = ConfigDict(json_schema_extra=_all_required)  # a model may skip optional fields
 
-    problem: int | None = Field(None, description="0 different problem .. 4 same problem, same audience; null if the source does not say")
-    contribution: int | None = Field(None, description="0 none of the core contribution .. 4 delivers the same core contribution; null if unclear")
-    methodology: int | None = Field(None, description="0 different approach .. 4 same method; null if unclear")
-    capability: int | None = Field(None, description="0 none of the key capabilities .. 4 all of them; null if unclear")
-    outcomes: int | None = Field(None, description="0 different outcomes .. 4 the same intended outcomes; null if unclear")
+    problem: int | None = Field(description="0 different problem .. 4 same problem, same audience; null if the source does not say")
+    contribution: int | None = Field(description="0 none of the core contribution .. 4 delivers the same core contribution; null if unclear")
+    methodology: int | None = Field(description="0 different approach .. 4 same method; null if unclear")
+    capability: int | None = Field(description="0 none of the key capabilities .. 4 all of them; null if unclear")
+    outcomes: int | None = Field(description="0 different outcomes .. 4 the same intended outcomes; null if unclear")
 
 
 class LLMRepoNote(BaseModel):
@@ -171,22 +173,22 @@ class LLMInterpretation(BaseModel):
 class LLMCompetitorV2(LLMCompetitor):
     model_config = ConfigDict(json_schema_extra=_all_required)  # a model may skip optional fields
 
-    overlap: LLMOverlap | None = None
-    covers: list[str] = Field(default_factory=list, description="ids of CONTRIBUTIONS this product delivers, per its own text")
+    overlap: LLMOverlap | None = Field(description="null only if the source gives nothing to compare")
+    covers: list[str] = Field(description="ids of CONTRIBUTIONS this product delivers, per its own text")
 
 
 class LLMPaperNoteV2(LLMPaperNote):
     model_config = ConfigDict(json_schema_extra=_all_required)  # a model may skip optional fields
 
-    overlap: LLMOverlap | None = None
-    covers: list[str] = Field(default_factory=list, description="ids of CONTRIBUTIONS this paper delivers, per its abstract")
+    overlap: LLMOverlap | None = Field(description="null only if the source gives nothing to compare")
+    covers: list[str] = Field(description="ids of CONTRIBUTIONS this paper delivers, per its abstract")
 
 
 class LLMRepoNoteV2(LLMRepoNote):
     model_config = ConfigDict(json_schema_extra=_all_required)  # a model may skip optional fields
 
-    overlap: LLMOverlap | None = None
-    covers: list[str] = Field(default_factory=list, description="ids of CONTRIBUTIONS this code delivers")
+    overlap: LLMOverlap | None = Field(description="null only if the source gives nothing to compare")
+    covers: list[str] = Field(description="ids of CONTRIBUTIONS this code delivers")
 
 
 class LLMInterpretationV2(LLMInterpretation):
@@ -201,7 +203,10 @@ OVERLAP_ASK = ("\n(f) For every competitor, paper and repository you return, rat
                "when the source does not let you tell: problem, contribution (the CONTRIBUTIONS marked essential), methodology, capability "
                "(the KEY FEATURES), outcomes. Rate each source on its own, from its own text only. Sharing a domain or words is 0-1, not more. "
                "List in covers the CONTRIBUTIONS ids it actually delivers. A product is direct only if it solves the same problem and delivers "
-               "the core contribution or most key features; a paper is direct only if it delivers the core contribution or uses the same method.")
+               "the core contribution or most key features; a paper is direct only if it delivers the core contribution or uses the same method. "
+               "Methodology is how the source works (its technique, statistics, model or procedure), not its topic: a paper that uses one "
+               "of the idea's methods overlaps on methodology even if its framing differs. names_idea_parts lists the idea's key parts "
+               "found in a paper's text; use it, and list in covers every CONTRIBUTIONS id (core C1 or supporting C1.1) the source delivers.")
 
 
 def interpretation_prompt(idea: dict, features: list[str], web_sources: list[dict], papers: list[dict], repos: list[dict]) -> str:
@@ -294,51 +299,41 @@ class LLMSynthesis(BaseModel):
 
 
 class LLMCriterion(BaseModel):
+    """Compact on purpose: the anchor text, status, explanations and next steps are generated in code."""
+
     model_config = ConfigDict(json_schema_extra=_all_required)  # a model may skip optional fields
 
-    criterion: str = Field(description="a criterion key from RUBRICS")
+    id: str = Field(description="a criterion key from RUBRICS")
     rating: int | None = Field(description="0-4 by the criterion's anchors; null when the evidence does not allow a rating")
-    rating_full: int | None = Field(None, description="feasibility only: the rating for the full vision (rating is the MVP)")
-    status: Literal["supported", "submission_only", "insufficient"] = Field(
-        description="supported = cited sources back it; submission_only = judged from the submission alone; insufficient = not rated")
-    reasoning: str = Field(description="one or two sentences: why this level and not the next one up or down")
-    source_ids: list[str] = Field(default_factory=list)
-    quote: str = Field("", description="up to 20 words copied exactly from the first cited source, if any")
-    contradicting_source_ids: list[str] = Field(default_factory=list, description="sources that point the other way")
-    benefit: Literal["proposed", "demonstrated", "n/a"] = Field("n/a", description="for an advantage or performance gain: is it only proposed, or demonstrated by results or sources?")
-
-
-class LLMDimension(BaseModel):
-    model_config = ConfigDict(json_schema_extra=_all_required)  # a model may skip optional fields
-
-    criteria: list[LLMCriterion]
-    limitations: list[str] = Field(default_factory=list, description="0-3 short limitations of this assessment")
-    next_action: str = Field("", description="the single most useful next step to make this assessment firmer or to improve the idea")
+    src: list[str] = Field(description="ids of the digest sources that back this rating; empty if judged from the submission alone")
+    quote: str = Field(description="evidence criteria only: up to 15 words copied exactly from the first id in src; otherwise empty")
+    why: str = Field(description="at most 25 words: why this level and not the next one")
+    against: list[str] = Field(description="ids of sources that point the other way; usually empty")
+    benefit: Literal["proposed", "demonstrated", "n/a"] = Field(description="advantages and gains: proposed (planned) or demonstrated (shown by results); else n/a")
+    full: int | None = Field(description="feasibility only: the rating for the full vision (rating is the minimal first version); else null")
 
 
 class LLMAssessment(BaseModel):
     model_config = ConfigDict(json_schema_extra=_all_required)  # a model may skip optional fields
 
-    novelty: LLMDimension
-    differentiation: LLMDimension
-    feasibility: LLMDimension
-    potential: LLMDimension
+    novelty: list[LLMCriterion]
+    differentiation: list[LLMCriterion]
+    feasibility: list[LLMCriterion]
+    potential: list[LLMCriterion]
 
 
 class LLMSynthesisV2(LLMSynthesis):
     model_config = ConfigDict(json_schema_extra=_all_required)  # a model may skip optional fields
 
-    assessment: LLMAssessment | None = None
+    assessment: LLMAssessment | None = Field(description="the criterion ratings; null only if you cannot rate at all")
 
 
 ASSESSMENT_ASK = (
-    "\nFinally fill assessment: rate every criterion in RUBRICS (novelty, differentiation, feasibility, potential) 0-4 using its own "
-    "anchors, from the digest only. Use status insufficient and rating null when the evidence does not allow a rating; that is better "
-    "than guessing. Never rate novelty high because something was not found unless the digest shows the searches worked and returned "
-    "on-topic sources; never treat failed searches as originality. Use comparisons (per-solution overlap ratings) for novelty and "
-    "differentiation. Cite only source ids that appear in the digest. Say whether each advantage is proposed or demonstrated: the "
-    "submitter's plans are proposed. Rate feasibility twice: rating for a minimal first version, rating_full for the full vision. Do not "
-    "use any other dimension's rating inside potential.")
+    "\nFinally fill assessment, one compact entry per criterion in RUBRICS, from the digest only. rating null when the evidence does "
+    "not allow a rating: better than guessing. Failed or empty searches are never originality. Use comparisons for novelty and "
+    "differentiation. src: only ids in the digest. The submitter's plans are proposed benefits. Feasibility: rating = minimal first "
+    "version, full = the full vision. Never use one dimension's rating inside another. Keep why short: no restating the anchors or "
+    "the sources.")
 
 
 def synthesis_prompt(digest: dict, guide: str = "") -> str:

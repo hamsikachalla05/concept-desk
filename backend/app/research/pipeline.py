@@ -549,7 +549,9 @@ class ResearchPipeline:
                     self._v2_prompt(interpretation_prompt(
                         self._submission(idea), profile.key_features,
                         [{"id": s.id, "title": s.title[:100], "domain": domain_of(s.url), "text": best_passage(s.excerpt, self.terms, 600)} for s in web],
-                        [{"id": s.id, "title": s.title, "year": s.metadata.get("year"), "abstract": best_passage(s.excerpt, self.terms, 450)} for s in papers],
+                        [{"id": s.id, "title": s.title, "year": s.metadata.get("year"),
+                          "abstract": best_passage(s.excerpt, self.terms, 600 if self.v2 else 450),
+                          **({"names_idea_parts": s.metadata["components"]} if self.v2 and s.metadata.get("components") else {})} for s in papers],
                         [{"id": s.id, "name": s.title, "about": (s.excerpt or "")[:160], "topics": (s.metadata.get("topics") or [])[:5]} for s in repos],
                     ), profile),
                     LLMInterpretationV2 if self.v2 else LLMInterpretation, task="interpret", evidence=self._evidence([*web, *papers, *repos]),
@@ -582,7 +584,7 @@ class ResearchPipeline:
     def _v2_prompt(self, prompt: str, profile: IdeaProfile) -> str:
         if not self.v2:
             return prompt
-        contribs = [{"id": c.id, "text": c.text, "kind": c.kind, "essential": c.essential} for c in profile.contributions]
+        contribs = [{"id": c.id, "text": c.text, **({"part_of": c.parent} if c.parent else {"core": True})} for c in profile.contributions]
         return prompt + OVERLAP_ASK + f"\n\nCONTRIBUTIONS:\n{json.dumps(contribs, ensure_ascii=False)}"
 
     def _keep_overlaps(self, out: Any, competitors: list[Competitor]) -> None:
@@ -1032,7 +1034,7 @@ class ResearchPipeline:
         worked = self._searches_worked(self._providers or [])
         digest["known_difficulties"] = [f"{d} (keyword hint only; may be wrong)" for d in digest.get("known_difficulties", [])]
         return {
-            "contributions": [{"id": c.id, "text": c.text, "essential": c.essential} for c in profile.contributions],
+            "contributions": [{"id": c.id, "text": c.text, **({"part_of": c.parent} if c.parent else {"core": True})} for c in profile.contributions],
             "comparisons": [{"source_id": c.source_id, "name": c.name, "type": c.type, "overlap": c.overlap, "covers": c.covers}
                             for c in comparisons[:12]],
             "searches_worked": {k: round(v, 2) for k, v in worked.items()},

@@ -397,18 +397,45 @@ def test_direct_match_needs_substantive_overlap():
     assert ev.direct_ok("research", {"methodology": 3}, True)
 
 
-def test_at_most_three_contributions_stay_essential():
-    """Found in a live run: a model marked all six contributions essential, so every dimension hit the coverage cap."""
+def test_contributions_form_a_hierarchy_without_a_fixed_limit():
+    """A complex idea keeps all its core contributions; supporting parts hang under the one they serve."""
     from types import SimpleNamespace as NS
 
-    from app.research.understanding import MAX_ESSENTIAL, contributions_from
+    from app.research.understanding import contributions_from
     from app.schemas import IdeaIn
     idea = IdeaIn(title="Agreement study", description="A framework that monitors language model judges with agreement studies and Page-Hinkley detectors.")
-    raw = [NS(text=f"part number {i}", kind="method", essential=True, query="") for i in range(6)]
+    raw = [NS(text=f"core part number {i}", kind="method", query="", supporting=[f"step {i}a", f"step {i}b"]) for i in range(5)]
     out = contributions_from(raw, idea)
-    assert [c.essential for c in out] == [True] * MAX_ESSENTIAL + [False] * (6 - MAX_ESSENTIAL)
-    raw = [NS(text=f"part number {i}", kind="method", essential=False, query="") for i in range(3)]
-    assert [c.essential for c in contributions_from(raw, idea)] == [True, False, False]
+    cores = [c for c in out if c.essential]
+    assert [c.id for c in cores] == ["C1", "C2", "C3", "C4", "C5"]
+    assert [c.id for c in out if c.parent == "C2"] == ["C2.1", "C2.2"]
+    assert all(not c.essential for c in out if c.parent)
+
+
+def _hctx(covers):
+    contributions = [Contribution(id="C1", text="core one", essential=True), Contribution(id="C1.1", text="a", parent="C1"),
+                     Contribution(id="C1.2", text="b", parent="C1"), Contribution(id="C2", text="core two", essential=True)]
+    return ctx(contributions=contributions), covers
+
+
+def test_coverage_counts_core_contributions_and_supporting_parts_only_partly():
+    c, _ = _hctx(set())
+    assert c.contribution_coverage({"C1", "C2"}) == 1.0
+    assert c.contribution_coverage({"C1"}) == 0.5
+    assert c.contribution_coverage({"C1.1", "C1.2"}) == 0.25  # both parts of C1 = half of C1, C2 nothing
+    assert c.contribution_coverage({"C1.1"}) == 0.125
+    assert c.contribution_coverage({"C1.1", "C1.2", "C2"}) == 0.75
+    # adding more supporting parts never makes coverage exceed what the core contributions justify
+    assert c.contribution_coverage({"C1.1", "C1.2"}) < c.contribution_coverage({"C1"})
+
+
+def test_many_contributions_do_not_lower_confidence_on_their_own():
+    """Splitting an idea into more parts must not by itself push every dimension under the coverage cap."""
+    contributions = [Contribution(id="C1", text="core method", essential=True)] + [
+        Contribution(id=f"C1.{i}", text=f"part {i}", parent="C1") for i in range(1, 7)]
+    comps = [comparison("S1", covers=("C1",))]
+    s = score(ev.evaluate(full_assessment(3), ctx(comparisons=comps, contributions=contributions))[0], "differentiation")
+    assert not any("core contributions" in x for x in s.confidence_caps)
 
 
 def test_v2_answer_schemas_require_every_field_at_every_level():
@@ -416,6 +443,45 @@ def test_v2_answer_schemas_require_every_field_at_every_level():
     compared and similarity and novelty were withheld. Every V2 field is now required (null stays allowed)."""
     from app.llm import prompts as p
     for m in (p.LLMContribution, p.LLMProfileV2, p.LLMOverlap, p.LLMCompetitorV2, p.LLMPaperNoteV2, p.LLMRepoNoteV2,
-              p.LLMInterpretationV2, p.LLMCriterion, p.LLMDimension, p.LLMAssessment, p.LLMSynthesisV2):
+              p.LLMInterpretationV2, p.LLMCriterion, p.LLMAssessment, p.LLMSynthesisV2):
         sch = m.model_json_schema()
         assert set(sch["required"]) == set(sch["properties"]), m.__name__
+
+
+def test_a_source_naming_the_ideas_methods_overlaps_on_method_not_just_problem():
+    """The GCACE closest-match error: a paper on confidence-sequence detection and change-point estimation was rated as
+    overlapping on problem framing only. Its own text names two of the idea's key components, so its
+    methodology and capability overlap cannot stay below 3, and the matching contributions count as covered."""
+    contributions = [Contribution(id="C1", text="Treat the LLM judge as an instrument", essential=True),
+                     Contribution(id="C2", text="Monitor quality with confidence-sequence Page-Hinkley detectors", essential=True),
+                     Contribution(id="C2.1", text="Change-point estimation with rotating reference judges", parent="C2")]
+    paper = src(44, "paper")
+    paper.metadata["components"] = ["Confidence-sequence Page-Hinkley detectors", "Change-point estimation"]
+    raw = {"problem": 4, "contribution": 2, "methodology": 1, "capability": 1, "outcomes": 2}
+    [c] = ev.compare([("S44", "Who drifted", "paper", raw, ["C1"])], contributions, {"S44": paper})
+    assert c.overlap["methodology"] == 3 and c.overlap["capability"] == 3
+    assert c.overlap["problem"] == 4 and c.overlap["contribution"] == 2  # only method and capability are checked this way
+    assert set(c.covers) == {"C1", "C2", "C2.1"}
+    assert any("names 2 of the idea's key components" in n for n in c.notes)
+
+
+def test_the_method_cross_check_never_lowers_a_rating_and_needs_named_components():
+    paper = src(5, "paper")
+    raw = {"problem": 4, "contribution": 4, "methodology": 4, "capability": 4, "outcomes": 4}
+    paper.metadata["components"] = ["Change-point estimation"]
+    [c] = ev.compare([("S5", "x", "paper", raw, [])], CONTRIBS, {"S5": paper})
+    assert c.overlap == raw and not c.notes
+    paper.metadata["components"] = []
+    low = {"problem": 3, "contribution": 1, "methodology": 0, "capability": 0, "outcomes": 1}
+    [c] = ev.compare([("S5", "x", "paper", low, [])], CONTRIBS, {"S5": paper})
+    assert c.overlap == low  # same domain, nothing named: stays low
+
+
+def test_compact_answers_derive_their_status():
+    c = ctx(comparisons=[comparison("S1")])
+    res = ev.assess(rb.POTENTIAL["software"], [
+        {"id": "usefulness", "rating": 3, "src": [], "quote": "", "why": "w", "against": [], "benefit": "n/a", "full": None},
+        {"id": "user_need", "rating": 3, "src": ["S2"], "quote": "", "why": "w", "against": [], "benefit": "n/a", "full": None},
+        {"id": "workflow", "rating": None, "src": ["S2"], "quote": "", "why": "w", "against": [], "benefit": "n/a", "full": None}], c)
+    st = {r.key: r.status for r in res}
+    assert st["usefulness"] == "submission_only" and st["user_need"] == "supported" and st["workflow"] == "insufficient"

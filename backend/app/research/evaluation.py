@@ -34,6 +34,7 @@ from ..schemas import (
     Source,
 )
 from . import rubrics as rb
+from .integrity import covers as _names
 from .scoring import _owner, source_quality
 
 DISCLAIMER = ("A heuristic assessment: criterion ratings (0-4) against written anchors, combined with fixed weights. It is not a validated "
@@ -74,6 +75,22 @@ class Context:
     @property
     def essential_ids(self) -> list[str]:
         return [c.id for c in self.contributions if c.essential] or [c.id for c in self.contributions[:1]]
+
+    def contribution_coverage(self, covered: set[str]) -> float:
+        """Share of the core contributions the sources address. A core contribution counts fully when a source
+        addresses it; otherwise its supporting components count for at most half of it, in proportion."""
+        cores = self.essential_ids
+        if not cores:
+            return 0.0
+        total = 0.0
+        for cid in cores:
+            if cid in covered:
+                total += 1.0
+                continue
+            parts = [c.id for c in self.contributions if c.parent == cid]
+            if parts:
+                total += 0.5 * sum(p in covered for p in parts) / len(parts)
+        return total / len(cores)
 
 
 # ------------------------------------------------------------------ helpers
@@ -132,26 +149,50 @@ def whole_overlap(overlap: dict[str, int | None]) -> tuple[int | None, float]:
     return weighted((c.weight, overlap.get(c.key)) for c in rb.SIMILARITY.criteria)
 
 
+def _floor(ov: dict[str, int | None], key: str, to: int, why: str, notes: list[str]) -> None:
+    if ov.get(key) is None or ov[key] < to:  # type: ignore[operator]
+        before = ov.get(key)
+        ov[key] = to
+        notes.append(f"{key} overlap raised from {'unrated' if before is None else before} to {to}: {why}")
+
+
 def compare(items: list[tuple[str, str, str, Any, list[str]]], contributions: list[Contribution],
             sources: dict[str, Source]) -> list[SolutionComparison]:
-    """items: (source_id, name, type, overlap, covers). Unknown sources and contribution ids are dropped."""
+    """items: (source_id, name, type, overlap, covers). Unknown sources and contribution ids are dropped.
+
+    Cross-check: when a source's own retrieved text names the idea's key components (found by plain
+    matching in the pipeline), its methodology and capability overlap cannot be rated below what that
+    shows, and the contributions those components belong to count as covered. This can only raise
+    overlap, and every change is recorded in the comparison's notes."""
     ids = {c.id for c in contributions}
     out: dict[str, SolutionComparison] = {}
-    for sid, name, typ, raw, covers in items:
+    for sid, name, typ, raw, cov in items:
         if sid not in sources or raw is None:
             continue
         ov = overlap_of(raw)
-        value, cov = whole_overlap(ov)
+        named = [str(x) for x in (sources[sid].metadata.get("components") or [])][:8]
+        notes: list[str] = []
+        covers = {c for c in cov if c in ids}
+        if named:
+            n = len(named)
+            why = f"the source's own text names {n} of the idea's key components ({', '.join(named[:3])})"
+            _floor(ov, "methodology", 3 if n >= 2 else 2, why, notes)
+            _floor(ov, "capability", 3 if n >= 2 else 2, why, notes)
+            hit = {c.id for c in contributions if any(_names(x, c.text) for x in named)}
+            if hit - covers:
+                notes.append(f"counted as covering {', '.join(sorted(hit - covers))}: they contain components the source names")
+            covers |= hit
+        value, share = whole_overlap(ov)
         prev = out.get(sid)
         if prev and (prev.whole_overlap or -1) >= (value if value is not None else -1):
             continue
-        out[sid] = SolutionComparison(source_id=sid, name=name, type=typ, overlap=ov, covers=sorted({c for c in covers if c in ids}),
-                                      whole_overlap=value, coverage=cov)
+        out[sid] = SolutionComparison(source_id=sid, name=name, type=typ, overlap=ov, covers=sorted(covers),
+                                      whole_overlap=value, coverage=share, named_components=named, notes=notes)
     return sorted(out.values(), key=lambda c: -(c.whole_overlap if c.whole_overlap is not None else -1))
 
 
 def distributed(contributions: list[Contribution], comparisons: list[SolutionComparison]) -> list[ContributionCoverage]:
-    return [ContributionCoverage(id=c.id, text=c.text, essential=c.essential,
+    return [ContributionCoverage(id=c.id, text=c.text, essential=c.essential, parent=c.parent,
                                  covered_by=[x.source_id for x in comparisons if c.id in x.covers]) for c in contributions]
 
 
@@ -184,8 +225,9 @@ def assess(rubric: rb.Rubric, dim: Any, ctx: Context, *, attr: str = "rating") -
     """Validates the model's ratings for one dimension and applies the caps. Every criterion of the
     rubric gets a result; anything missing or invalid is insufficient evidence."""
     given: dict[str, Any] = {}
-    for item in _get(dim, "criteria", []) or []:
-        key = str(_get(item, "criterion", "")).strip()
+    items = dim if isinstance(dim, list) else (_get(dim, "criteria", []) or [])
+    for item in items:
+        key = str(_get(item, "id", None) or _get(item, "criterion", "") or "").strip()
         if rubric.criterion(key) is None:
             if key:
                 ctx.flags.append(f"{rubric.name}: the model rated an unknown criterion '{key[:40]}'; ignored.")
@@ -202,17 +244,21 @@ def assess(rubric: rb.Rubric, dim: Any, ctx: Context, *, attr: str = "rating") -
             r.reasoning = ctx.assessment_missing or "Not rated by the model."
             results.append(r)
             continue
-        rating = valid_rating(_get(item, attr))
-        status = _get(item, "status", "insufficient")
-        status = status if status in STATUS else "insufficient"
-        r.reasoning = str(_get(item, "reasoning", "") or "")[:600]
+        raw_rating = _get(item, attr) if attr != "rating_full" else _get(item, "full", _get(item, "rating_full"))
+        rating = valid_rating(raw_rating)
+        src_ids = _get(item, "src", None)
+        if src_ids is None:
+            src_ids = _get(item, "source_ids", []) or []
+        status = _get(item, "status", None)
+        if status not in STATUS:  # compact answers carry no status: it follows from the rating and the sources
+            status = "insufficient" if rating is None else "supported" if src_ids else "submission_only"
+        r.reasoning = str(_get(item, "why", None) or _get(item, "reasoning", "") or "")[:600]
         r.benefit = _get(item, "benefit", None) if _get(item, "benefit", None) in ("proposed", "demonstrated", "n/a") else None
-        raw_rating = _get(item, attr)
         if raw_rating is not None and rating is None:
             r.adjustments.append(f"The model gave {str(raw_rating)[:10]!s}, which is not a rating from 0 to 4; treated as insufficient evidence.")
         # sources: only ids that were retrieved
         ids, bad = [], []
-        for sid in _get(item, "source_ids", []) or []:
+        for sid in src_ids:
             (ids if sid in ctx.sources else bad).append(sid)
         if bad:
             r.adjustments.append(f"Removed source ids that were not retrieved: {', '.join(map(str, bad[:5]))}.")
@@ -234,7 +280,10 @@ def assess(rubric: rb.Rubric, dim: Any, ctx: Context, *, attr: str = "rating") -
                 kept.append(e)
             ev = kept
         r.evidence = ev
-        r.contradicted_by = [s for s in (_get(item, "contradicting_source_ids", []) or []) if s in ctx.sources]
+        against = _get(item, "against", None)
+        if against is None:
+            against = _get(item, "contradicting_source_ids", []) or []
+        r.contradicted_by = [s for s in against if s in ctx.sources]
         if rating is None or status == "insufficient":
             r.status, r.rating = "insufficient", None
             results.append(r)
@@ -309,7 +358,7 @@ def confidence_of(rubric_key: str, used: list[Source], results: list[CriterionRe
                   covered_ids: set[str]) -> tuple[str, dict[str, float], list[str]]:
     essential = ctx.essential_ids
     parts = {
-        "contribution_coverage": len(covered_ids & set(essential)) / len(essential) if essential else (1.0 if used else 0.0),
+        "contribution_coverage": ctx.contribution_coverage(covered_ids) if essential else (1.0 if used else 0.0),
         "source_quality": mean(source_quality(s) for s in used) if used else 0.0,
         "direct_relevance": mean(min(1.0, s.relevance / 0.6) for s in used) if used else 0.0,
         "independence": min(1.0, len({_owner(s) for s in used}) / 4) if used else 0.0,
@@ -329,12 +378,12 @@ def confidence_of(rubric_key: str, used: list[Source], results: list[CriterionRe
 
     if not used:
         cap("low", "no retrieved source supports this assessment")
-    if rubric_key in ("novelty", "similarity") and used and all(depth(s) <= 0.5 for s in used):
+    if used and all(depth(s) <= 0.5 for s in used):  # every dimension: a claim read in an excerpt is not a claim checked in full
         cap("medium", "judged from abstracts or excerpts only")
     if parts["contribution_coverage"] < 0.25:
-        cap("low", "the sources cover under a quarter of the essential contributions")
+        cap("low", "the sources cover under a quarter of the core contributions")
     elif parts["contribution_coverage"] < 0.5:
-        cap("medium", "the sources cover under half of the essential contributions")
+        cap("medium", "the sources cover under half of the core contributions")
     if any(r.essential and r.basis in ("evidence", "evidence_only") and r.status == "submission_only" for r in results):
         cap("low", "critical evidence is missing: an essential criterion rests on the submission alone")
     if rubric_key != "feasibility":
@@ -450,8 +499,12 @@ def evaluate(assessment: Any, ctx: Context) -> tuple[list[Score], Evaluation]:
     ess = [d for d in dist if d.essential]
     if ess:
         n = sum(bool(d.covered_by) for d in ess)
-        sim_lim.append(f"Distributed overlap: {n} of {len(ess)} essential contributions are each covered by at least one solution "
+        sup = [d for d in dist if d.parent]
+        extra = f", and {sum(bool(d.covered_by) for d in sup)} of {len(sup)} supporting components" if sup else ""
+        sim_lim.append(f"Distributed overlap: {n} of {len(ess)} core contributions{extra} are each addressed by at least one solution "
                        f"(different solutions may cover different parts).")
+    if best and best.notes:
+        sim_lim.append(f"Checked against the source text: {best.notes[0]}.")
     if ctx.relevant_searches < 0.75 and best:
         sim_lim.append(f"Only {round(ctx.relevant_searches * 100)}% of the relevant searches worked, so a closer solution may have been missed.")
     sim_used = [ctx.sources[x.source_id] for x in ctx.comparisons if x.whole_overlap is not None and x.source_id in ctx.sources][:10]
@@ -477,6 +530,11 @@ def evaluate(assessment: Any, ctx: Context) -> tuple[list[Score], Evaluation]:
             lim.insert(0, f"{round(ctx.relevant_searches * 100)}% of the relevant searches worked; failed searches are not treated as novelty.")
         s = make_score(key, rubric, results, ctx, used=used, covered_ids=_covered(used, ctx), limitations=lim,
                        action=str(_get(dim, "next_action", "") or ""), method=method)
+        rated = [r for r in results if r.rating is not None]
+        if key in ("novelty", "differentiation") and best and s.state != "withheld" and rated and not _get(dim, "next_action"):
+            low = min(rated, key=lambda r: (r.rating, -r.weight))
+            s.next_action = (f"Compare the idea directly with the closest match, {best.name} ({best.source_id}), and show evidence "
+                             f"for its weakest criterion here, {low.name.lower()}.")
         if key == "feasibility":
             full = assess(rubric, dim, ctx, attr="rating_full")
             fv, fc = weighted((r.weight, r.rating) for r in full)

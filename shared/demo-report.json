@@ -3,7 +3,7 @@
   "methodology": "2026-12-12.v2",
   "is_demo": true,
   "mode": "demo",
-  "generated_at": "2026-12-12T10:37:52.001420Z",
+  "generated_at": "2026-12-12T11:27:00.148477Z",
   "llm_used": true,
   "idea": {
     "title": "Petal Clinic",
@@ -78,19 +78,22 @@
         "id": "C1",
         "text": "Diagnose houseplant problems from a photo of a leaf",
         "kind": "capability",
-        "essential": true
+        "essential": true,
+        "parent": null
       },
       {
         "id": "C2",
         "text": "A step-by-step care plan with a recovery journal that tracks the plant over time",
         "kind": "integration",
-        "essential": true
+        "essential": true,
+        "parent": null
       },
       {
-        "id": "C3",
+        "id": "C2.1",
         "text": "Before-and-after photos to show what treatment worked",
-        "kind": "outcome",
-        "essential": false
+        "kind": "component",
+        "essential": false,
+        "parent": "C2"
       }
     ],
     "competing_categories": [
@@ -752,14 +755,14 @@
       },
       "confidence_caps": [],
       "limitations": [],
-      "next_action": "Work on the weakest criterion, methodological originality: How original is the method or approach compared with the retrieved sources?",
+      "next_action": "Compare the idea directly with the closest match, LeafLens (S1), and show evidence for its weakest criterion here, methodological originality.",
       "variants": []
     },
     {
       "key": "similarity",
       "name": "Similarity",
-      "value": 64,
-      "band": "moderate",
+      "value": 69,
+      "band": "high",
       "criteria": [
         "Core problem overlap (15%)",
         "Core contribution overlap (30%)",
@@ -775,20 +778,20 @@
           "problem": 4,
           "contribution": 2,
           "methodology": 3,
-          "capability": 2,
+          "capability": 3,
           "outcomes": 2
         }
       },
       "explanation": "5 of 5 criteria rated (100% of the weight).",
       "source_ids": [
         "S1",
-        "S9",
         "S2",
-        "S6",
         "S7",
-        "S3",
+        "S4",
+        "S9",
+        "S6",
         "S10",
-        "S4"
+        "S3"
       ],
       "confidence": "high",
       "disclaimer": "A heuristic assessment: criterion ratings (0-4) against written anchors, combined with fixed weights. It is not a validated measurement, a probability or a prediction of success.",
@@ -870,9 +873,9 @@
           "weight": 0.2,
           "essential": false,
           "basis": "comparison",
-          "rating": 2,
+          "rating": 3,
           "status": "supported",
-          "anchor": "Some key capabilities (under half).",
+          "anchor": "Most key capabilities.",
           "reasoning": "Closest match: LeafLens (S1).",
           "evidence": [
             {
@@ -919,8 +922,9 @@
       },
       "confidence_caps": [],
       "limitations": [
-        "Closest supported match: LeafLens (S1), 64/100 whole-idea overlap. 7 other solutions were compared on their own; finding more does not raise this score.",
-        "Distributed overlap: 2 of 2 essential contributions are each covered by at least one solution (different solutions may cover different parts)."
+        "Closest supported match: LeafLens (S1), 69/100 whole-idea overlap. 7 other solutions were compared on their own; finding more does not raise this score.",
+        "Distributed overlap: 2 of 2 core contributions, and 1 of 1 supporting components are each addressed by at least one solution (different solutions may cover different parts).",
+        "Checked against the source text: capability overlap raised from 2 to 3: the source's own text names 2 of the idea's key components (photo leaf diagnosis, before-and-after photos)."
       ],
       "next_action": "Work on the weakest criterion, core contribution overlap: Does the solution deliver the idea's core contribution?",
       "variants": []
@@ -1061,7 +1065,7 @@
       },
       "confidence_caps": [],
       "limitations": [],
-      "next_action": "Work on the weakest criterion, improvement over closest alternatives: How much better than the closest retrieved alternative is the idea on what matters?",
+      "next_action": "Compare the idea directly with the closest match, LeafLens (S1), and show evidence for its weakest criterion here, improvement over closest alternatives.",
       "variants": []
     },
     {
@@ -1209,7 +1213,7 @@
         }
       ],
       "confidence_parts": {
-        "contribution_coverage": 0.5,
+        "contribution_coverage": 0.75,
         "source_quality": 0.9,
         "direct_relevance": 0.69,
         "independence": 0.5,
@@ -1470,7 +1474,7 @@
         }
       ],
       "confidence_parts": {
-        "contribution_coverage": 0.5,
+        "contribution_coverage": 0.75,
         "source_quality": 0.6,
         "direct_relevance": 0.65,
         "independence": 0.75,
@@ -1490,7 +1494,7 @@
       "provider": "tavily",
       "title": "LeafLens - Houseplant disease diagnosis from a photo",
       "url": "https://leaflens.example/",
-      "retrieved_at": "2026-12-12T10:37:51.947986Z",
+      "retrieved_at": "2026-12-12T11:27:00.098340Z",
       "query": "Petal Clinic",
       "metadata": {
         "providers": [
@@ -1512,7 +1516,7 @@
       "provider": "tavily",
       "title": "Greenhouse Notes | Plant care journal and reminders",
       "url": "https://greenhousenotes.example/",
-      "retrieved_at": "2026-12-12T10:37:51.948166Z",
+      "retrieved_at": "2026-12-12T11:27:00.098586Z",
       "query": "Petal Clinic",
       "metadata": {
         "providers": [
@@ -1534,7 +1538,7 @@
       "provider": "tavily",
       "title": "SproutCheck: identify plants from a photo",
       "url": "https://sproutcheck.example/",
-      "retrieved_at": "2026-12-12T10:37:51.948285Z",
+      "retrieved_at": "2026-12-12T11:27:00.098711Z",
       "query": "Petal Clinic",
       "metadata": {
         "providers": [
@@ -1555,7 +1559,7 @@
       "provider": "tavily",
       "title": "The Potting Shed Helpline - ask a horticulturist",
       "url": "https://pottingshed.example/helpline",
-      "retrieved_at": "2026-12-12T10:37:51.948427Z",
+      "retrieved_at": "2026-12-12T11:27:00.098853Z",
       "query": "Petal Clinic",
       "metadata": {
         "providers": [
@@ -1577,7 +1581,7 @@
       "provider": "tavily",
       "title": "10 best plant care apps (2026 review)",
       "url": "https://blog.example.com/best-plant-apps",
-      "retrieved_at": "2026-12-12T10:37:51.948513Z",
+      "retrieved_at": "2026-12-12T11:27:00.098942Z",
       "query": "Petal Clinic",
       "metadata": {
         "providers": [
@@ -1600,7 +1604,7 @@
       "provider": "github",
       "title": "demo-garden/leaf-disease-classifier",
       "url": "https://example.com/demo/repos/leaf-disease-classifier",
-      "retrieved_at": "2026-12-12T10:37:51.950820Z",
+      "retrieved_at": "2026-12-12T11:27:00.100966Z",
       "query": "plant disease classification",
       "metadata": {
         "full_name": "demo-garden/leaf-disease-classifier",
@@ -1639,7 +1643,7 @@
       "provider": "github",
       "title": "demo-garden/plant-care-journal",
       "url": "https://example.com/demo/repos/plant-care-journal",
-      "retrieved_at": "2026-12-12T10:37:51.951125Z",
+      "retrieved_at": "2026-12-12T11:27:00.101275Z",
       "query": "plant disease classification",
       "metadata": {
         "full_name": "demo-garden/plant-care-journal",
@@ -1677,7 +1681,7 @@
       "provider": "github",
       "title": "fern-lab/plant-symptom-dataset",
       "url": "https://example.com/demo/repos/plant-symptom-dataset",
-      "retrieved_at": "2026-12-12T10:37:51.951640Z",
+      "retrieved_at": "2026-12-12T11:27:00.101585Z",
       "query": "plant disease classification",
       "metadata": {
         "full_name": "fern-lab/plant-symptom-dataset",
@@ -1715,7 +1719,7 @@
       "provider": "openalex",
       "title": "Diagnosing houseplant leaf disease from smartphone photos",
       "url": "https://doi.org/10.5555/demo.0001",
-      "retrieved_at": "2026-12-12T10:37:51.955557Z",
+      "retrieved_at": "2026-12-12T11:27:00.103620Z",
       "query": "houseplant leaf disease photo diagnosis",
       "metadata": {
         "doi": "10.5555/demo.0001",
@@ -1748,7 +1752,7 @@
       "provider": "openalex",
       "title": "Care journals and novice gardener persistence",
       "url": "https://doi.org/10.5555/demo.0002",
-      "retrieved_at": "2026-12-12T10:37:51.956023Z",
+      "retrieved_at": "2026-12-12T11:27:00.103863Z",
       "query": "houseplant leaf disease photo diagnosis",
       "metadata": {
         "doi": "10.5555/demo.0002",
@@ -1773,7 +1777,7 @@
     }
   ],
   "limitations": {
-    "retrieved_at": "2026-12-12T10:37:51.940408Z",
+    "retrieved_at": "2026-12-12T11:27:00.087480Z",
     "providers": [
       {
         "provider": "tavily",
@@ -1956,19 +1960,22 @@
         "id": "C1",
         "text": "Diagnose houseplant problems from a photo of a leaf",
         "kind": "capability",
-        "essential": true
+        "essential": true,
+        "parent": null
       },
       {
         "id": "C2",
         "text": "A step-by-step care plan with a recovery journal that tracks the plant over time",
         "kind": "integration",
-        "essential": true
+        "essential": true,
+        "parent": null
       },
       {
-        "id": "C3",
+        "id": "C2.1",
         "text": "Before-and-after photos to show what treatment worked",
-        "kind": "outcome",
-        "essential": false
+        "kind": "component",
+        "essential": false,
+        "parent": "C2"
       }
     ],
     "comparisons": [
@@ -1980,14 +1987,106 @@
           "problem": 4,
           "contribution": 2,
           "methodology": 3,
-          "capability": 2,
+          "capability": 3,
           "outcomes": 2
         },
         "covers": [
-          "C1"
+          "C1",
+          "C2.1"
         ],
-        "whole_overlap": 64,
-        "coverage": 1.0
+        "whole_overlap": 69,
+        "coverage": 1.0,
+        "named_components": [
+          "photo leaf diagnosis",
+          "before-and-after photos"
+        ],
+        "notes": [
+          "capability overlap raised from 2 to 3: the source's own text names 2 of the idea's key components (photo leaf diagnosis, before-and-after photos)",
+          "counted as covering C2.1: they contain components the source names"
+        ]
+      },
+      {
+        "source_id": "S2",
+        "name": "Greenhouse Notes",
+        "type": "product",
+        "overlap": {
+          "problem": 2,
+          "contribution": 2,
+          "methodology": 3,
+          "capability": 3,
+          "outcomes": 2
+        },
+        "covers": [
+          "C1",
+          "C2",
+          "C2.1"
+        ],
+        "whole_overlap": 61,
+        "coverage": 1.0,
+        "named_components": [
+          "care reminders",
+          "before-and-after photos"
+        ],
+        "notes": [
+          "methodology overlap raised from 1 to 3: the source's own text names 2 of the idea's key components (care reminders, before-and-after photos)",
+          "capability overlap raised from 2 to 3: the source's own text names 2 of the idea's key components (care reminders, before-and-after photos)",
+          "counted as covering C1, C2.1: they contain components the source names"
+        ]
+      },
+      {
+        "source_id": "S7",
+        "name": "demo-garden/plant-care-journal",
+        "type": "repository",
+        "overlap": {
+          "problem": 2,
+          "contribution": 2,
+          "methodology": 3,
+          "capability": 3,
+          "outcomes": 1
+        },
+        "covers": [
+          "C1",
+          "C2",
+          "C2.1"
+        ],
+        "whole_overlap": 59,
+        "coverage": 1.0,
+        "named_components": [
+          "care reminders",
+          "before-and-after photos"
+        ],
+        "notes": [
+          "methodology overlap raised from 1 to 3: the source's own text names 2 of the idea's key components (care reminders, before-and-after photos)",
+          "capability overlap raised from 2 to 3: the source's own text names 2 of the idea's key components (care reminders, before-and-after photos)",
+          "counted as covering C1, C2.1: they contain components the source names"
+        ]
+      },
+      {
+        "source_id": "S4",
+        "name": "The Potting Shed Helpline",
+        "type": "product",
+        "overlap": {
+          "problem": 3,
+          "contribution": 1,
+          "methodology": 3,
+          "capability": 3,
+          "outcomes": 2
+        },
+        "covers": [
+          "C1",
+          "C2.1"
+        ],
+        "whole_overlap": 57,
+        "coverage": 1.0,
+        "named_components": [
+          "photo leaf diagnosis",
+          "before-and-after photos"
+        ],
+        "notes": [
+          "methodology overlap raised from 0 to 3: the source's own text names 2 of the idea's key components (photo leaf diagnosis, before-and-after photos)",
+          "capability overlap raised from 1 to 3: the source's own text names 2 of the idea's key components (photo leaf diagnosis, before-and-after photos)",
+          "counted as covering C1, C2.1: they contain components the source names"
+        ]
       },
       {
         "source_id": "S9",
@@ -1997,31 +2096,23 @@
           "problem": 3,
           "contribution": 1,
           "methodology": 3,
-          "capability": 1,
+          "capability": 3,
           "outcomes": 1
         },
         "covers": [
-          "C1"
+          "C1",
+          "C2.1"
         ],
-        "whole_overlap": 45,
-        "coverage": 1.0
-      },
-      {
-        "source_id": "S2",
-        "name": "Greenhouse Notes",
-        "type": "product",
-        "overlap": {
-          "problem": 2,
-          "contribution": 2,
-          "methodology": 1,
-          "capability": 2,
-          "outcomes": 2
-        },
-        "covers": [
-          "C2"
+        "whole_overlap": 55,
+        "coverage": 1.0,
+        "named_components": [
+          "photo leaf diagnosis",
+          "before-and-after photos"
         ],
-        "whole_overlap": 44,
-        "coverage": 1.0
+        "notes": [
+          "capability overlap raised from 1 to 3: the source's own text names 2 of the idea's key components (photo leaf diagnosis, before-and-after photos)",
+          "counted as covering C2.1: they contain components the source names"
+        ]
       },
       {
         "source_id": "S6",
@@ -2031,31 +2122,49 @@
           "problem": 2,
           "contribution": 1,
           "methodology": 3,
-          "capability": 1,
+          "capability": 3,
           "outcomes": 1
         },
         "covers": [
-          "C1"
+          "C1",
+          "C2.1"
         ],
-        "whole_overlap": 41,
-        "coverage": 1.0
+        "whole_overlap": 51,
+        "coverage": 1.0,
+        "named_components": [
+          "photo leaf diagnosis",
+          "before-and-after photos"
+        ],
+        "notes": [
+          "capability overlap raised from 1 to 3: the source's own text names 2 of the idea's key components (photo leaf diagnosis, before-and-after photos)",
+          "counted as covering C2.1: they contain components the source names"
+        ]
       },
       {
-        "source_id": "S7",
-        "name": "demo-garden/plant-care-journal",
-        "type": "repository",
+        "source_id": "S10",
+        "name": "Care journals and novice gardener persistence",
+        "type": "paper",
         "overlap": {
           "problem": 2,
-          "contribution": 2,
-          "methodology": 1,
+          "contribution": 1,
+          "methodology": 2,
           "capability": 2,
-          "outcomes": 1
+          "outcomes": 2
         },
         "covers": [
-          "C2"
+          "C1",
+          "C2.1"
         ],
-        "whole_overlap": 41,
-        "coverage": 1.0
+        "whole_overlap": 42,
+        "coverage": 1.0,
+        "named_components": [
+          "before-and-after photos"
+        ],
+        "notes": [
+          "methodology overlap raised from 1 to 2: the source's own text names 1 of the idea's key components (before-and-after photos)",
+          "capability overlap raised from 1 to 2: the source's own text names 1 of the idea's key components (before-and-after photos)",
+          "counted as covering C1: they contain components the source names"
+        ]
       },
       {
         "source_id": "S3",
@@ -2065,44 +2174,22 @@
           "problem": 2,
           "contribution": 1,
           "methodology": 2,
-          "capability": 1,
+          "capability": 2,
           "outcomes": 1
         },
-        "covers": [],
-        "whole_overlap": 35,
-        "coverage": 1.0
-      },
-      {
-        "source_id": "S10",
-        "name": "Care journals and novice gardener persistence",
-        "type": "paper",
-        "overlap": {
-          "problem": 2,
-          "contribution": 1,
-          "methodology": 1,
-          "capability": 1,
-          "outcomes": 2
-        },
         "covers": [
-          "C3"
+          "C1",
+          "C2.1"
         ],
-        "whole_overlap": 31,
-        "coverage": 1.0
-      },
-      {
-        "source_id": "S4",
-        "name": "The Potting Shed Helpline",
-        "type": "product",
-        "overlap": {
-          "problem": 3,
-          "contribution": 1,
-          "methodology": 0,
-          "capability": 1,
-          "outcomes": 2
-        },
-        "covers": [],
-        "whole_overlap": 29,
-        "coverage": 1.0
+        "whole_overlap": 40,
+        "coverage": 1.0,
+        "named_components": [
+          "before-and-after photos"
+        ],
+        "notes": [
+          "capability overlap raised from 1 to 2: the source's own text names 1 of the idea's key components (before-and-after photos)",
+          "counted as covering C1, C2.1: they contain components the source names"
+        ]
       }
     ],
     "distributed": [
@@ -2110,27 +2197,42 @@
         "id": "C1",
         "text": "Diagnose houseplant problems from a photo of a leaf",
         "essential": true,
+        "parent": null,
         "covered_by": [
           "S1",
+          "S2",
+          "S7",
+          "S4",
           "S9",
-          "S6"
+          "S6",
+          "S10",
+          "S3"
         ]
       },
       {
         "id": "C2",
         "text": "A step-by-step care plan with a recovery journal that tracks the plant over time",
         "essential": true,
+        "parent": null,
         "covered_by": [
           "S2",
           "S7"
         ]
       },
       {
-        "id": "C3",
+        "id": "C2.1",
         "text": "Before-and-after photos to show what treatment worked",
         "essential": false,
+        "parent": "C2",
         "covered_by": [
-          "S10"
+          "S1",
+          "S2",
+          "S7",
+          "S4",
+          "S9",
+          "S6",
+          "S10",
+          "S3"
         ]
       }
     ],

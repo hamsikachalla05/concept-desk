@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
+from typing import Any
 
 from ..llm.client import LLMClient, LLMError
 from ..config import get_settings
@@ -127,39 +128,42 @@ def _heuristic_contributions(idea: IdeaIn, comps: list[str]) -> list[Contributio
     """Without a model: the idea's own statement of what it does, then its named methods."""
     lead = _first_sentence(idea.solution or idea.description)[:200]
     out = [Contribution(id="C1", text=lead, kind="capability", essential=True)]
-    for i, c in enumerate(comps[:4], start=2):
-        out.append(Contribution(id=f"C{i}", text=c, kind="method", essential=False))
+    for i, c in enumerate(comps[:4], start=1):
+        out.append(Contribution(id=f"C1.{i}", text=c, kind="component", essential=False, parent="C1"))
     return out
-
-
-MAX_ESSENTIAL = 3
 
 
 def contributions_from(raw: list, idea: IdeaIn) -> list[Contribution]:
-    """The model's contributions, numbered, cleaned and with at least one essential."""
+    """The model's core contributions (C1, C2 ...) with their supporting components (C1.1, C1.2 ...).
+
+    No fixed limit on how many are core: the hierarchy is what keeps the coverage measure honest,
+    because a supporting component only counts towards the core contribution it serves."""
     out: list[Contribution] = []
     seen: set[str] = set()
-    for c in raw[:6]:
-        text = " ".join(str(getattr(c, "text", "") or "").split())[:200]
+
+    def clean(text: Any) -> str:
+        return " ".join(str(text or "").split())[:200]
+    for c in raw[:8]:
+        text = clean(getattr(c, "text", ""))
         if len(text) < 4 or text.lower() in seen:
             continue
         seen.add(text.lower())
-        out.append(Contribution(id=f"C{len(out) + 1}", text=text, kind=getattr(c, "kind", "capability"), essential=bool(getattr(c, "essential", False))))
-    if not out:
-        return _heuristic_contributions(idea, _components(idea))
-    if not any(c.essential for c in out):
-        out[0].essential = True
-    # Essential means the idea cannot do without it. A model that marks every part essential makes
-    # the coverage caps meaningless, so only the first MAX_ESSENTIAL it marked keep the mark.
-    marked = [c for c in out if c.essential]
-    for c in marked[MAX_ESSENTIAL:]:
-        c.essential = False
-    return out
+        cid = f"C{sum(x.parent is None for x in out) + 1}"
+        out.append(Contribution(id=cid, text=text, kind=getattr(c, "kind", "capability"), essential=True))
+        n = 0
+        for part in list(getattr(c, "supporting", []) or [])[:6]:
+            part = clean(part)
+            if len(part) < 3 or part.lower() in seen:
+                continue
+            seen.add(part.lower())
+            n += 1
+            out.append(Contribution(id=f"{cid}.{n}", text=part, kind="component", essential=False, parent=cid))
+    return out or _heuristic_contributions(idea, _components(idea))
 
 
 def with_contribution_queries(queries: SearchQueries, raw: list, kind: str) -> SearchQueries:
     """Targeted searches for the essential contributions, first in line within the same budgets."""
-    targeted = [" ".join(str(getattr(c, "query", "") or "").split())[:80] for c in raw if getattr(c, "essential", False)]
+    targeted = [" ".join(str(getattr(c, "query", "") or "").split())[:80] for c in raw]
     targeted = [q for q in targeted if len(q) >= 6][:2]
     if not targeted:
         return queries
