@@ -5,17 +5,20 @@ in advance, not measurements: nothing here has been validated statistically, and
 predicts success. A score is withheld when the evidence cannot justify it. In particular,
 not finding something never raises or lowers a score.
 
-Confidence says how far the evidence behind a score can be trusted. It is the weighted mean
-of five parts, each 0 to 1:
+Confidence says how far the evidence behind a score can be trusted. It measures how complete
+the evidence is, not whether the searches ran. It is the weighted mean of seven parts, each 0 to 1:
 
-    quality       0.25  how reliable each source is (QUALITY below)
-    independence  0.20  number of different sites or authors, full marks at four
-    relevance     0.20  how closely the sources match the idea, full marks at 0.6
-    consistency   0.15  share of the evidence that points the same way
-    coverage      0.20  share of the planned searches that worked
+    components    0.25  share of the idea's named parts (methods, features) that the score's sources cover
+    quality       0.20  how reliable each source is (QUALITY below)
+    independence  0.15  number of different sites or authors, full marks at four
+    relevance     0.15  how closely the sources match the idea, full marks at 0.6
+    consistency   0.10  share of the evidence that points the same way
+    full_text     0.10  share of the sources whose full text was read, not just an excerpt or abstract
+    searches      0.05  share of the planned searches that worked
 
 High is 0.75 or more, medium 0.5 or more. With fewer than three independent sources it can
-be medium at most, and with one it is low.
+be medium at most, and with one it is low. If the sources cover fewer than half of the idea's
+parts it can be medium at most, and with under a quarter it is low.
 """
 
 from __future__ import annotations
@@ -23,15 +26,17 @@ from __future__ import annotations
 from statistics import mean
 
 from ..schemas import Claim, Competitor, FeasibilityFactor, FeatureComparison, Paper, ProviderStatus, Repo, Score, Source
-from .feasibility import Rule
+from .feasibility import BUSINESS_FACTOR_RE, Rule
 from .text import registrable_domain
 
 DISCLAIMER = ("A rough five-level judgement (10, 30, 50, 70 or 90) from written rules. It has not been statistically validated. "
               "Not a probability or a prediction of success.")
-WEIGHTS = {"quality": 0.25, "independence": 0.20, "relevance": 0.20, "consistency": 0.15, "coverage": 0.20}
+WEIGHTS = {"components": 0.25, "quality": 0.20, "independence": 0.15, "relevance": 0.15, "consistency": 0.10, "full_text": 0.10, "searches": 0.05}
 QUALITY = {"full page read": 1.0, "paper in two indexes": 1.0, "paper": 0.9, "repository": 0.8, "page opened": 0.6, "not opened": 0.4, "unreachable": 0.1}
-CONFIDENCE_RULE = ("Confidence = 0.25 × source quality + 0.20 × independence + 0.20 × relevance + 0.15 × consistency + 0.20 × search coverage. "
-                   "High from 0.75, medium from 0.5; at most medium with fewer than three independent sources, low with one.")
+CONFIDENCE_RULE = ("Confidence measures how complete the evidence is: 0.25 × share of your idea's named parts the sources cover + 0.20 × source quality "
+                   "+ 0.15 × independence + 0.15 × relevance + 0.10 × consistency + 0.10 × share read in full + 0.05 × searches that worked. "
+                   "High from 0.75, medium from 0.5; at most medium with fewer than three independent sources or under half of the parts covered, "
+                   "low with one source or under a quarter covered.")
 ORDER = ["low", "medium", "high"]
 
 
@@ -60,23 +65,32 @@ def _owner(s: Source) -> str:
     return registrable_domain(s.url)
 
 
-def confidence(sources: list[Source], providers: list[ProviderStatus], needed: list[str], votes: list[str]) -> tuple[str, dict[str, float]]:
-    """(level, parts). `votes` says which way each piece of evidence points."""
+def full_text(s: Source) -> bool:
+    return s.metadata.get("checked_against") == "full page"
+
+
+def confidence(sources: list[Source], providers: list[ProviderStatus], needed: list[str], votes: list[str],
+               components: list[str] | None = None) -> tuple[str, dict[str, float]]:
+    """(level, parts). `votes` says which way each piece of evidence points; `components` are the idea's named parts."""
     pmap = {p.provider: p for p in providers}
     runs = [pmap[n].queries_ok / max(1, pmap[n].queries_ok + pmap[n].queries_failed) if n in pmap and pmap[n].available else 0.0 for n in needed]
     owners = len({_owner(s) for s in sources})
+    covered = set().union(*(set(s.metadata.get("components") or []) for s in sources)) if sources else set()
+    share = len(covered & set(components)) / len(components) if components else (1.0 if sources else 0.0)
     parts = {
+        "components": share,
         "quality": mean(source_quality(s) for s in sources) if sources else 0.0,
         "independence": min(1.0, owners / 4),
         "relevance": mean(min(1.0, s.relevance / 0.6) for s in sources) if sources else 0.0,
         "consistency": max(votes.count(v) for v in votes) / len(votes) if votes else 0.0,
-        "coverage": mean(runs) if runs else 0.0,
+        "full_text": mean(full_text(s) for s in sources) if sources else 0.0,
+        "searches": mean(runs) if runs else 0.0,
     }
     total = sum(WEIGHTS[k] * v for k, v in parts.items())
     level = "high" if total >= 0.75 else ("medium" if total >= 0.5 else "low")
-    if owners < 2:
+    if owners < 2 or (components and share < 0.25):
         level = "low"
-    elif owners < 3:
+    elif owners < 3 or (components and share < 0.5):
         level = min(level, "medium", key=ORDER.index)
     return level, {k: round(v, 2) for k, v in parts.items()}
 
@@ -100,6 +114,7 @@ def compute_scores(
     factors: list[FeasibilityFactor] | None = None,
     similar_repos: set[str] | None = None,
     judged: bool = True,
+    components: list[str] | None = None,
 ) -> list[Score]:
     pmap = {p.provider: p for p in providers}
     smap = {s.id: s for s in sources or []}
@@ -121,7 +136,7 @@ def compute_scores(
     def make(key: str, name: str, level: int | None, why: str, method: str, criteria: list[str], inputs: dict, ids: list[str],
              needed: list[str], votes: list[str]) -> Score:
         ids = list(dict.fromkeys(ids))
-        conf, parts = confidence([smap[i] for i in ids if i in smap], providers, needed, votes)
+        conf, parts = confidence([smap[i] for i in ids if i in smap], providers, needed, votes, components)
         return Score(
             key=key, name=name, value=level, band="insufficient" if level is None else band(level),  # type: ignore[arg-type]
             criteria=criteria, method=f"{method} {CONFIDENCE_RULE}", inputs={**inputs, "confidence_parts": parts},
@@ -182,7 +197,8 @@ def compute_scores(
         ["openalex"] if is_research else ["tavily"], [c.kind for c in competitors] or [p.relationship for p in papers])
 
     # 3. Feasibility ------------------------------------------------------------------------
-    levels = [f.level for f in factors] if factors else [r.level for r in rules]
+    # Technical feasibility: money, customers and operations are judged in the report text, not in this score.
+    levels = [f.level for f in factors if not BUSINESS_FACTOR_RE.search(f.name)] if factors else [r.level for r in rules]
     high, moderate = levels.count("high"), levels.count("moderate")
     built = [r for r in repos if r.source_id in (similar_repos or set())]
     if high >= 4:

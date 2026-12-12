@@ -141,7 +141,7 @@ def phrase_supported(phrase: str, text: str, threshold: float = 0.6) -> bool:
 
 
 NUMBER_RE = re.compile(
-    r"(?:\$|£|€)\s?\d[\d,.]*\s?(?:k|m|bn|b|million|billion|trillion)?|\d[\d,.]*\s?(?:%|percent|million|billion|trillion|x\b)",
+    r"(?:\$|£|€|₹|\brs\.?|\binr)\s?\d[\d,.]*\s?(?:k|m|bn|b|million|billion|trillion)?|\d[\d,.]*\s?(?:%|percent|million|billion|trillion|x\b)",
     re.IGNORECASE,
 )
 

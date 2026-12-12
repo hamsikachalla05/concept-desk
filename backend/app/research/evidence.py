@@ -247,6 +247,35 @@ class EvidenceRegistry:
             merged += 1
         return merged
 
+    def as_paper(self, sid: str, title: str, doi: str | None) -> Source | None:
+        """A web result that is really a paper joins the paper pool, merged with the same paper from an academic index.
+
+        Returns the paper it now belongs to."""
+        src = self._sources.get(sid)
+        if not src:
+            return None
+        doi = _norm_doi(doi)
+        same = (doi and self._by_doi.get(doi)) or self._paper_by_title(title, src.metadata)
+        if same and same != sid:
+            paper = self._sources[same]
+            paper.metadata["providers"] = sorted(set(paper.metadata.get("providers", [paper.provider])) | {src.provider})
+            paper.metadata.setdefault("also_at", []).append(src.url)
+            if len(src.excerpt) > len(paper.excerpt):
+                paper.excerpt = src.excerpt
+            self.drop(sid)
+            return paper
+        src.type = "paper"
+        src.title = title
+        src.metadata.setdefault("found_via", "web search")
+        src.metadata.setdefault("abstract", src.excerpt)
+        if doi:
+            src.metadata.setdefault("doi", doi)
+            self._by_doi.setdefault(doi, sid)
+        key = normalise_title(title)
+        if len(key) >= MIN_TITLE_KEY:
+            self._by_title.setdefault(key, []).append(sid)
+        return src
+
     def passages(self, sid: str) -> list[str]:
         src = self._sources[sid]
         return passages(self.source_text(src)) + passages(self.full_text.get(sid, ""))

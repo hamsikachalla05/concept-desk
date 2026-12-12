@@ -54,7 +54,9 @@ from ..schemas import (
     StackItem,
     Strategy,
 )
+from . import economics as econ
 from . import feasibility as feas
+from . import integrity as ig
 from . import repofit
 from .adapters.base import Adapter, RawResult
 from .adapters.github import GitHubAdapter
@@ -64,7 +66,7 @@ from .adapters.tavily import TavilyAdapter
 from .adapters.url_check import check_urls
 from .claims import DOCUMENTED, HYPOTHESIS, contradicted_by, need_from, same_need, sort_conclusion, states_need
 from .evidence import EvidenceRegistry, is_absence
-from .ideatype import GUIDES, roadmap_for
+from .ideatype import BUSINESS_LENS, GUIDES, needs_business_lens, roadmap_for
 from .pages import read_pages
 from .scoring import compute_scores
 from .text import (
@@ -89,6 +91,7 @@ MIN_PAPER_TERMS = 3  # distinct non-generic idea terms a paper's title/abstract 
 MIN_PAPER_TITLE_TERMS = 1  # ...at least one of them in the title
 STRONG_PAPER_TITLE_TERMS = 3  # a title with this many idea terms...
 MIN_RELEVANCE_STRONG_TITLE = 0.2  # ...needs only this overall relevance
+DOMAIN_DIRECT = 0.15  # a paper must share this much of the idea's own problem vocabulary to count as the same work
 NON_PRODUCT_DOMAINS = {
     "wikipedia.org", "en.wikipedia.org", "reddit.com", "medium.com", "youtube.com", "quora.com", "linkedin.com",
     "forbes.com", "techcrunch.com", "github.com", "twitter.com", "x.com", "facebook.com", "news.ycombinator.com",
@@ -163,6 +166,14 @@ class ResearchPipeline:
         self.dropped_papers = 0
         self.dropped_repos: set[str] = set()
         self.phrases: set[tuple[str, str]] = set()  # two-word phrases that name the idea's topic
+        self.components: list[str] = []  # the idea's named parts: methods for a study, features for a product
+        self.domain: set[str] = set()  # words of the idea's own problem, without its method words
+        self.paper_ranks: dict[str, ig.PaperRank] = {}
+        self.moved_to_papers = 0  # web results that turned out to be papers
+        self.kind_hints: dict[str, str] = {}  # claim text -> what kind of statement the model said it was
+        self.business = False  # does the idea have to pay for itself?
+        self.economics: list[econ.UnitEconomics] = []
+        self.promises: ig.Commitments | None = None
 
     # ================================================================== entry point
 
@@ -176,6 +187,7 @@ class ResearchPipeline:
 
     async def _run(self, idea: IdeaIn, client: httpx.AsyncClient) -> Report:
         started = datetime.now(timezone.utc)
+        self.idea_in = idea
         self._client = client
         self.llm.force_refresh = self.force_refresh
         self.llm.cache_tag = cache.idea_fingerprint(idea)
@@ -201,11 +213,17 @@ class ResearchPipeline:
         self.registry.idea_text = " ".join(map(str, self._submission(idea).values()))
         self.registry.idea_terms = terms
         self.functions = [*profile.key_features, *profile.technical_requirements]
+        self.components = ig.component_list(profile.key_features)
+        self.domain = ig.domain_terms(idea, profile.core_problem, self.components, profile.keywords)
+        self.economics = econ.unit_economics(idea)
+        self.business = needs_business_lens(idea, self.kind, econ.states_revenue(idea))
+        self.promises = ig.commitments(idea)
 
         # 2 search ------------------------------------------------------------------------
         await self.progress("search", "running", "Searching the web, GitHub and academic indexes")
         providers = await self._search_all(client, profile, terms)
         self.merged_sources = self.registry.merge_duplicates()
+        self._unify_papers()
         await self.progress("search", "done", f"Kept {len(self.registry.all())} relevant sources")
 
         # 3 verify ------------------------------------------------------------------------
@@ -231,6 +249,7 @@ class ResearchPipeline:
         comparison = self._comparison(profile, competitors)
         repos = self._repos()
         papers = self._papers(profile, paper_notes)
+        self._mark_components()
         await self.progress("interpret", "done", f"{len(competitors)} products, {len(repos)} repositories, {len(papers)} papers")
 
         # 5 assess ------------------------------------------------------------------------
@@ -242,7 +261,8 @@ class ResearchPipeline:
 
         def score(factors=None):
             return compute_scores(competitors, comparison, repos, papers, rules, providers, feas.triggers(idea, rules), sources=self.registry.all(),
-                                  needs=self.needs, kind=self.kind, factors=factors, similar_repos=self.similar_repos, judged=self.judged)
+                                  needs=self.needs, kind=self.kind, factors=factors, similar_repos=self.similar_repos, judged=self.judged,
+                                  components=self.components)
 
         scores = score()
         await self.progress("assess", "done", "Scored with written rules")
@@ -252,13 +272,15 @@ class ResearchPipeline:
         parts = await self._synthesise(idea, profile, competitors, comparison, repos, papers, rules, scores)
         await self.progress("synthesise", "done", "Report drafted")
 
-        if parts.get("_llm_ok"):  # the score and the list of difficulties beside it must agree
+        self._business_factors(parts["feasibility"])
+        if parts.get("_llm_ok") or self.business:  # the score and the list of difficulties beside it must agree
             scores = score(parts["feasibility"].factors)
-            parts["feasibility"].complexity = self._complexity(parts["feasibility"].factors)
+            parts["feasibility"].complexity = self._complexity(feas.technical(parts["feasibility"].factors))
 
         # 7 validate ----------------------------------------------------------------------
         await self.progress("validate", "running", "Checking every claim against its sources")
         parts = self._validate_parts(parts)
+        parts = self._check_integrity(parts, idea, profile, competitors, papers)
         mode = "live" if self.llm.enabled and parts.pop("_llm_ok", False) else "evidence_only"
         parts.pop("_llm_ok", None)
         parts.pop("_rows", None)
@@ -307,10 +329,11 @@ class ResearchPipeline:
 
     async def _search_all(self, client: httpx.AsyncClient, profile: IdeaProfile, terms: set[str]) -> list[ProviderStatus]:
         s = get_settings()
+        web_n, paper_n = s.max_competitor_queries, s.max_paper_queries
         plan: dict[str, tuple[list[str], int]] = {
-            "web": (profile.search_queries.web[: s.max_competitor_queries], 6),
+            "web": (profile.search_queries.web[:web_n], 6),
             "github": (profile.search_queries.github[: s.max_github_queries], 8),
-            "paper": (profile.search_queries.academic[: s.max_paper_queries], 6),
+            "paper": (profile.search_queries.academic[:paper_n], 6),
         }
         statuses: list[ProviderStatus] = []
         tasks = []
@@ -447,6 +470,24 @@ class ResearchPipeline:
         src.relevance = max(src.relevance, rel)
         return True
 
+    def _unify_papers(self) -> None:
+        """One pool of papers, whichever search found them: a journal page or preprint found by web search is a paper."""
+        for src in list(self.registry.of_type("web")):
+            if ig.looks_scholarly(src):
+                paper = self.registry.as_paper(src.id, ig.clean_title(src.title), ig.doi_from_url(src.url))
+                if paper is not None:
+                    self.moved_to_papers += 1
+        self._rank_papers()
+
+    def _rank_papers(self) -> None:
+        self.paper_ranks = {s.id: ig.rank_paper(s, self.components, self.domain) for s in self.registry.of_type("paper")}
+        for s in self.registry.of_type("paper"):
+            s.metadata["components"] = self.paper_ranks[s.id].components
+
+    def _ranked_papers(self) -> list[Source]:
+        papers = [s for s in self.registry.of_type("paper") if s.id in self.paper_ranks]
+        return ig.ranked(papers, self.paper_ranks)
+
     def _repo_on_topic(self, terms: set[str], text: str, rel: float, query: str) -> bool:
         if len(matched_terms(terms, text)) < MIN_REPO_TERMS:
             return False
@@ -466,7 +507,7 @@ class ResearchPipeline:
 
     async def _interpret(self, idea: IdeaIn, profile: IdeaProfile) -> tuple[list[Competitor], dict[str, tuple[str, str]]]:
         web = sorted(self.registry.of_type("web"), key=lambda s: -s.relevance)[:18]
-        papers = sorted(self.registry.of_type("paper"), key=lambda s: -s.relevance)[:12]
+        papers = ig.select_papers(self._ranked_papers(), self.paper_ranks, self.components, 12, DOMAIN_DIRECT)
         repos = sorted(self.registry.of_type("github"), key=lambda s: -s.relevance)[:12]
         paper_notes: dict[str, tuple[str, str]] = {}
         if self.llm.enabled and (web or papers or repos):
@@ -770,18 +811,29 @@ class ResearchPipeline:
         return out[:8]
 
     def _papers(self, profile: IdeaProfile, notes: dict[str, tuple[str, str]]) -> list[Paper]:
-        out: list[Paper] = []
+        """The papers to show: ranked by relevance to the idea's own methods and problem, never by citations alone.
+
+        Every named component keeps its best paper, so a foundational paper is not crowded out by
+        papers that only share vocabulary. A paper that uses one of the idea's methods for a
+        different problem is background, not the same work."""
+        self._rank_papers()
         idea_words = sorted({w for w in content_terms(" ".join(profile.keywords + profile.key_features))}, key=len, reverse=True)
-        for s in sorted(self.registry.of_type("paper"), key=lambda s: -s.relevance):
-            m = s.metadata
+        candidates = []
+        for s in self._ranked_papers():
             if s.id in notes and notes[s.id][0] == "unrelated":
                 self.dropped_papers += 1
                 continue
+            candidates.append(s)
+        chosen = ig.select_papers(candidates, self.paper_ranks, self.components, 8, DOMAIN_DIRECT)
+        out: list[Paper] = []
+        for s in chosen:
+            m, r = s.metadata, self.paper_ranks[s.id]
+            other_field = bool(self.domain) and r.domain < DOMAIN_DIRECT
             if s.id in notes:
                 rel, expl = notes[s.id]
                 explanation = self.registry.validate_claim(Claim(text=expl, label="INFERRED", source_ids=[s.id]))
             else:
-                rel = "direct" if s.relevance >= 0.4 else "background"
+                rel = "direct" if (r.components or s.relevance >= 0.4) and not other_field else "background"
                 paper_stems = stem_set(self.registry.source_text(s))
                 shared, seen_stems = [], set()
                 for w in idea_words:
@@ -791,17 +843,25 @@ class ResearchPipeline:
                         shared.append(w)
                 shared = sorted(shared[:5])
                 explanation = Claim(
-                    text=f"Shares the terms {', '.join(shared)} with your idea; "
-                         + ("it appears to address the same problem." if rel == "direct" else "it is likely background reading rather than the same idea."),
+                    text=(f"Its title or abstract covers {', '.join(r.components[:3])}" if r.components else f"Shares the terms {', '.join(shared)} with your idea")
+                         + ("; it appears to address the same problem." if rel == "direct" else "; it is likely background reading rather than the same idea."),
                     label="INFERRED", source_ids=[s.id],
                 )
+            if rel == "direct" and other_field:
+                rel = "background"
+                what = f" ({', '.join(r.components[:2])})" if r.components else ""
+                explanation = Claim(text=f"Uses a method your idea names{what}, but for a different problem, so it is background rather than the same work.",
+                                    label="INFERRED", source_ids=[s.id])
+            if m.get("found_via") == "web search" or "checked_against" not in m:
+                explanation.note = "; ".join(filter(None, [explanation.note, "Judged from the title and abstract only; the full paper was not read."]))
             out.append(Paper(
-                title=s.title, authors=m.get("authors") or [], year=m.get("year"), abstract=m.get("abstract"),
+                title=s.title, authors=m.get("authors") or [], year=m.get("year"), abstract=m.get("abstract") or s.excerpt or None,
                 doi=m.get("doi"), url=s.url, citation_count=m.get("citation_count"), venue=m.get("venue"),
-                source_id=s.id, relationship=rel, relevance=s.relevance,  # type: ignore[arg-type]
+                source_id=s.id, relationship=rel, relevance=round(r.score, 3),  # type: ignore[arg-type]
                 cross_verified=bool(m.get("cross_verified")), explanation=explanation,
             ))
-        return sorted(out, key=lambda p: (p.relationship != "direct", -p.relevance))[:8]
+        order = {s.id: i for i, s in enumerate(chosen)}
+        return sorted(out, key=lambda p: (p.relationship != "direct", order[p.source_id]))
 
     # ---------------------------------------------------------------- synthesis
 
@@ -821,7 +881,14 @@ class ResearchPipeline:
             "papers": [{"source_id": p.source_id, "title": p.title, "year": p.year, "relationship": p.relationship,
                         "abstract": best_passage(p.abstract or "", self.terms, 350)} for p in papers[:6]],
             "known_difficulties": [f"{r.name} ({r.level})" for r in rules],
+            "submitter_commitments": self.promises.statements if self.promises else [],
+            "unit_economics": [u.summary() for u in self.economics if u.outflows] if self.business else [],
         }
+        if self.kind == "research":
+            digest["papers_read_as"] = "title and abstract only"
+            digest["components_covered_by"] = {c: [p.source_id for p in papers if c in (self.registry.get(p.source_id).metadata.get("components") or [])][:4]  # type: ignore[union-attr]
+                                               for c in self.components}
+            digest["guarantees_stated_by_submitter"] = ig.guarantee_facts(ig.stated_guarantees(idea, self.components))
         try:
             out = await self.llm.generate(GROUND_RULES, synthesis_prompt(digest, self._guide(idea)), LLMSynthesis,
                                           task="synthesise", evidence=self._evidence(self.registry.all()))
@@ -845,7 +912,7 @@ class ResearchPipeline:
             return base
 
     def _guide(self, idea: IdeaIn) -> str:
-        return GUIDES[self.kind].guide
+        return GUIDES[self.kind].guide + (f"\n{BUSINESS_LENS}" if self.business else "")
 
     @staticmethod
     def _complexity(factors: list[FeasibilityFactor]) -> str:
@@ -859,7 +926,10 @@ class ResearchPipeline:
         """Turn a model's claim into a report claim, or None if our own sources contradict it."""
         # Only a checked quotation may be called documented.
         text = re.sub(r"^\W*documented (need|gap|demand)\b:?", "Possible need:", item.text, flags=re.I)
+        text = re.sub(r"^\W*(from your submission|evidence|assumption|recommendation)\s*:\s*", "", text, flags=re.I)
         c = Claim(text=text, label=item.label if text == item.text else "INFERRED", source_ids=item.source_ids)
+        if getattr(item, "kind", None):
+            self.kind_hints[text] = item.kind
         if is_absence(c.text):
             src = contradicted_by(c.text, self.registry, self._witnesses(product_ids))
             if src:
@@ -962,10 +1032,12 @@ class ResearchPipeline:
         if unscored:
             exec_summary.append(Claim(text="Not enough evidence was retrieved to score " + ", ".join(unscored) + ".", label="UNVERIFIED"))
 
-        problem = [Claim(text=f"You describe the problem as: {profile.core_problem}", label="INFERRED",
+        problem = [Claim(text=f"The problem: {profile.core_problem}", label="INFERRED",
                          note="Taken from your submission, not from external sources.")]
+        self.kind_hints[problem[0].text] = "!submission"
         if idea.audience:
             problem.append(Claim(text=f"Your intended audience is {idea.audience.rstrip('.')}.", label="INFERRED", note="From your submission."))
+            self.kind_hints[problem[-1].text] = "!submission"
         aud_terms = stem_set(idea.audience or "")
         if aud_terms:
             mention = [c for c in competitors if aud_terms & stem_set(self.registry.source_text(self.registry.get(c.source_ids[0])))]  # type: ignore[arg-type]
@@ -1076,6 +1148,194 @@ class ResearchPipeline:
             "risks": risks,
             "final_assessment": final,
         }
+
+    # ---------------------------------------------------------------- faithfulness checks
+
+    def _mark_components(self) -> None:
+        """Which of the idea's named parts each source covers, for confidence and for the research digest."""
+        for src in self.registry.all():
+            if src.type == "paper" and src.id in self.paper_ranks:
+                continue
+            src.metadata["components"] = ig.components_covered(self.components, src, self.registry.full_text.get(src.id, ""))
+
+    def _business_factors(self, f: Feasibility) -> None:
+        """Unit economics from the submitter's own numbers, whatever the model wrote."""
+        if not self.business:
+            return
+        factors = [x for x in f.factors if not re.search(r"unit economics|revenue model", x.name, re.I)]
+        for u in self.economics:
+            if u.outflows:
+                factors.insert(0, FeasibilityFactor(
+                    name="Unit economics", level="high" if u.problem else "moderate",
+                    note=u.summary() + (" The business keeps nothing to pay for anything else, so the model cannot sustain itself as described."
+                                        if u.problem else "")))
+                break
+        else:
+            if not self.economics and not econ.states_revenue(self.idea_in):
+                factors.insert(0, FeasibilityFactor(name="Revenue model", level="moderate",
+                                                    note="Your submission does not say who pays, or how much. Without that, financial sustainability cannot be judged."))
+        f.factors = factors
+
+    def _check_integrity(self, parts: dict, idea: IdeaIn, profile: IdeaProfile, competitors: list[Competitor], papers: list[Paper]) -> dict:
+        """Deterministic checks after the report is written: contradictions, unsupported paper and novelty claims,
+        confused statistical guarantees, changed business models, and what kind of statement each one is."""
+        reg = self.registry
+        submission = " ".join(map(str, self._submission(idea).values()))
+        diffs: list[Strategy] = parts["differentiation"]
+        sections = ["executive_summary", "problem_audience", "final_assessment", "gaps"]
+        everything = [*(c for k in sections for c in parts[k]), parts["novelty"].statement, *(d.rationale for d in diffs)]
+
+        # 1 contradictions, 2 claims about what papers prove, 3 novelty
+        closest = self._closest(competitors, papers)
+
+        def fix(c: Claim) -> Claim:
+            if c.text in reg.quoted:  # a checked quotation from its own source
+                return c
+            found = ig.contradicted_absence(c, reg, everything)
+            if found:
+                test = c.text.split("How to test:", 1)[1].strip() if "How to test:" in c.text else ""
+                return ig.resolve_contradiction(c, found, reg, test)
+            c = ig.check_paper_claim(c, reg)
+            return ig.hedge_novelty(c, closest, reg)
+
+        for k in sections:
+            parts[k] = [fix(c) for c in parts[k]]
+        parts["novelty"].statement = fix(parts["novelty"].statement)
+        for d in diffs:
+            d.rationale = fix(d.rationale)
+            if ig.claims_novelty(d.title):
+                d.title = ig.soften(d.title)
+        if self.kind == "research" and papers:
+            parts["novelty"].closest_source_ids = [p.source_id for p in papers if p.relationship == "direct"][:3] or [papers[0].source_id]
+
+        # 4 statistical guarantees
+        stated = ig.stated_guarantees(idea, self.components)
+        conflated: list[tuple[str, str, str]] = []
+
+        def guard(text: str) -> tuple[str, bool]:
+            found = ig.conflation(text, stated)
+            if not found:
+                return text, False
+            conflated.append(found)
+            reg.flag("warning", "One statistical guarantee was presented as another: " + ig.conflation_note(found), text)
+            return f"{text.rstrip()} (Check: {ig.conflation_note(found)})", True
+
+        if stated:
+            for k in sections:
+                for c in parts[k]:
+                    c.text, hit = guard(c.text)
+                    if hit and c.label in ("VERIFIED", "INFERRED"):
+                        c.label = "UNVERIFIED"
+            for d in diffs:
+                d.rationale.text, _ = guard(d.rationale.text)
+            for st in parts["stack"]:
+                st.reason, _ = guard(f"{st.choice}: {st.reason}") if ig.conflation(f"{st.choice}: {st.reason}", stated) else (st.reason, False)
+                if st.reason.startswith(f"{st.choice}: "):
+                    st.reason = st.reason[len(st.choice) + 2:]
+            for r in parts["risks"]:
+                r.risk, _ = guard(r.risk)
+            for fct in parts["feasibility"].factors:
+                fct.note, _ = guard(fct.note)
+            mvp = parts["mvp"]
+            mvp.summary, _ = guard(mvp.summary)
+            mvp.features = [guard(x)[0] for x in mvp.features]
+            mvp.architecture = [guard(x)[0] for x in mvp.architecture]
+            facts = [Claim(text=f"{fact[0].upper()}{fact[1:]}.", label="INFERRED", note="Your own words, kept unchanged.")
+                     for fact in ig.guarantee_facts(stated)]
+            for c in facts:
+                self.kind_hints[c.text] = "!submission"
+            parts["problem_audience"] += facts
+            if conflated:
+                m, a, b = conflated[0]
+                rec = Claim(text=f"Keep the guarantees distinct when you write this up: {a} and {b} are different properties, and each method "
+                                 f"should be described with the guarantee it actually has (you state {a} for {m}).", label="INFERRED")
+                self.kind_hints[rec.text] = "!recommendation"
+                parts["final_assessment"].append(rec)
+
+        # 5 the submitter's plan: recommendations may extend it, never silently replace it
+        promises = self.promises
+        if promises and promises.statements:
+            def keep(text: str) -> str:
+                why = ig.changes_plan(text, promises)
+                if not why:
+                    return text
+                reg.flag("warning", "A recommendation changes your stated plan, so it is shown as an extension: " + why, text)
+                return ig.mark_extension(text, why)
+
+            mvp = parts["mvp"]
+            mvp.summary = keep(mvp.summary)
+            mvp.features = [keep(x) for x in mvp.features]
+            mvp.architecture = [keep(x) for x in mvp.architecture]
+            for d in diffs:
+                why = ig.changes_plan(f"{d.title}. {d.rationale.text}", promises)
+                if why:
+                    reg.flag("warning", "A differentiation idea changes your stated plan, so it is shown as an extension: " + why, d.title)
+                    d.title = f"Extension: {d.title}"
+                    d.rationale.text = ig.mark_extension(d.rationale.text, why)
+            for ph in parts["roadmap"]:
+                ph.items = [keep(x) for x in ph.items]
+            for r in parts["risks"]:
+                r.mitigation = keep(r.mitigation)
+            for st in parts["stack"]:
+                st.choice = keep(st.choice)
+            for k in ("executive_summary", "final_assessment"):
+                for c in parts[k]:
+                    if ig.RECOMMEND_RE.search(c.text) or self.kind_hints.get(c.text, "").lstrip("!") == "recommendation":
+                        new = keep(c.text)
+                        if new != c.text:
+                            self.kind_hints[new] = "!recommendation"
+                            c.text = new
+            own = [Claim(text=t, label="INFERRED", note="Your own words, kept unchanged.")
+                   for t in promises.statements if not any(t in c.text for c in parts["problem_audience"])]
+            for c in own:
+                self.kind_hints[c.text] = "!submission"
+            parts["problem_audience"] += own
+
+        # 6 unit economics from the submitter's numbers
+        if self.business:
+            for u in (u for u in self.economics if u.outflows):
+                claim = Claim(text=u.summary(), label="INFERRED", note="Calculated from the numbers in your submission; no external source.")
+                self.kind_hints[claim.text] = "!submission"
+                # The model's own restatement of the same sums would say it twice.
+                sums = {f"{x:g}" for x in (u.price, *(f.amount for f in u.outflows))}
+                for k in ("executive_summary", "problem_audience", "final_assessment"):
+                    parts[k] = [c for c in parts[k] if len(sums & set(re.findall(r"\d+(?:\.\d+)?", c.text.replace(",", "")))) < min(3, len(sums))
+                                or c.text in self.promises.statements]
+                if u.problem:
+                    parts["executive_summary"].insert(1 if parts["executive_summary"] else 0, claim)
+                    warn = Claim(text=(f"As described, the business keeps {u.money(max(u.retained, 0)) if u.retained >= 0 else 'less than nothing'} from each "
+                                       f"{u.money(u.price)} payment, so revenue has to come from somewhere else (for example a platform share, sponsors or grants) "
+                                       "before the model can sustain itself. Any such change would be an extension of your plan."),
+                                 label="INFERRED", note="Calculated from the numbers in your submission.")
+                    self.kind_hints[warn.text] = "!recommendation"
+                    parts["final_assessment"].insert(0, warn)
+                    parts["risks"].insert(0, Risk(risk=f"The business keeps {u.money(u.retained)} of each {u.money(u.price)} payment before any costs.",
+                                                  severity="high", label="INFERRED",
+                                                  mitigation="Test where revenue will come from before building; treat any new revenue source as an extension of your plan."))
+                else:
+                    parts["problem_audience"].append(claim)
+                break
+
+        # 7 what kind of statement each one is
+        for k in ("executive_summary", "problem_audience", "final_assessment"):
+            parts[k] = [ig.apply_kind(c, submission, reg, self.kind_hints.get(c.text, "")) for c in parts[k]]
+        parts["novelty"].statement = ig.apply_kind(parts["novelty"].statement, submission, reg, self.kind_hints.get(parts["novelty"].statement.text, ""))
+        return parts
+
+    def _closest(self, competitors: list[Competitor], papers: list[Paper]) -> ig.Closest | None:
+        """The work that a novelty claim most needs to be checked against."""
+        if self.kind == "research" or not competitors:
+            if papers:
+                p = papers[0]
+                src = self.registry.get(p.source_id)
+                if src:
+                    return ig.Closest(src, f"\"{ig.short_title(src)}\"", list(src.metadata.get("components") or []))
+        if competitors:
+            c = sorted(competitors, key=lambda c: (["direct", "indirect", "alternative"].index(c.kind), -c.relevance))[0]
+            src = self.registry.get(c.source_ids[0])
+            if src:
+                return ig.Closest(src, c.name, list(c.features_matched))
+        return None
 
     def _validate_parts(self, parts: dict) -> dict:
         v = self.registry.validate_claims

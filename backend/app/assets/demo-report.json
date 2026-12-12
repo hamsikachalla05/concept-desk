@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "methodology": "2026-12-11.3",
+  "methodology": "2026-12-12.1",
   "is_demo": true,
   "mode": "demo",
-  "generated_at": "2026-12-11T16:27:34.501621Z",
+  "generated_at": "2026-12-12T01:20:41.739456Z",
   "llm_used": true,
   "idea": {
     "title": "Petal Clinic",
@@ -16,7 +16,7 @@
   },
   "executive_summary": [
     {
-      "text": "LeafLens already diagnoses houseplant disease from a photo of a leaf, so photo diagnosis alone is not new.",
+      "text": "Evidence: LeafLens already diagnoses houseplant disease from a photo of a leaf, so photo diagnosis alone is not new.",
       "label": "INFERRED",
       "source_ids": [
         "S1"
@@ -24,7 +24,7 @@
       "note": null
     },
     {
-      "text": "Greenhouse Notes is a plant care journal for houseplant owners with watering reminders.",
+      "text": "Evidence: Greenhouse Notes is a plant care journal for houseplant owners with watering reminders.",
       "label": "VERIFIED",
       "source_ids": [
         "S2"
@@ -32,16 +32,16 @@
       "note": null
     },
     {
-      "text": "Petal Clinic's clearest angle is joining the diagnosis to a journal that shows whether the plant recovered.",
-      "label": "INFERRED",
+      "text": "Assumption: Petal Clinic's clearest angle is joining the diagnosis to a journal that shows whether the plant recovered.",
+      "label": "UNVERIFIED",
       "source_ids": [
         "S1",
         "S2"
       ],
-      "note": null
+      "note": "A judgement with no cited source, so treat it as an assumption to check."
     },
     {
-      "text": "How many apartment plant owners would pay for this is not answered by the sources.",
+      "text": "Assumption: How many apartment plant owners would pay for this is not answered by the sources.",
       "label": "UNVERIFIED",
       "source_ids": [],
       "note": null
@@ -100,15 +100,15 @@
   },
   "problem_audience": [
     {
-      "text": "First-time houseplant owners struggle to tell overwatering from pests using photos alone.",
-      "label": "VERIFIED",
+      "text": "Evidence: First-time houseplant owners struggle to tell overwatering from pests using photos alone.",
+      "label": "INFERRED",
       "source_ids": [
         "S9"
       ],
-      "note": null
+      "note": "Only the abstract and metadata were available, so what the paper proves or guarantees was not checked."
     },
     {
-      "text": "City apartment owners may be hardest to serve, because home lighting makes photos less reliable.",
+      "text": "Evidence: City apartment owners may be hardest to serve, because home lighting makes photos less reliable.",
       "label": "INFERRED",
       "source_ids": [
         "S9"
@@ -310,7 +310,7 @@
       "venue": "Demo Journal of Plant Informatics",
       "source_id": "S9",
       "relationship": "direct",
-      "relevance": 0.5,
+      "relevance": 0.9,
       "cross_verified": true,
       "explanation": {
         "text": "Tests the same method on photos taken by owners, and reports how lighting affects accuracy.",
@@ -318,7 +318,7 @@
         "source_ids": [
           "S9"
         ],
-        "note": null
+        "note": "Judged from the title and abstract only; the full paper was not read."
       }
     },
     {
@@ -334,7 +334,7 @@
       "venue": "Proceedings of the Demo HCI Conference",
       "source_id": "S10",
       "relationship": "background",
-      "relevance": 0.5,
+      "relevance": 0.61,
       "cross_verified": false,
       "explanation": {
         "text": "Looks at whether keeping a photo journal helps new owners.",
@@ -342,13 +342,13 @@
         "source_ids": [
           "S10"
         ],
-        "note": null
+        "note": "Judged from the title and abstract only; the full paper was not read."
       }
     }
   ],
   "novelty": {
     "statement": {
-      "text": "Both halves of the idea exist in separate products; the combination may be what sets it apart.",
+      "text": "Evidence: Both halves of the idea exist in separate products; the combination may be what sets it apart.",
       "label": "INFERRED",
       "source_ids": [
         "S1",
@@ -535,7 +535,7 @@
   ],
   "final_assessment": [
     {
-      "text": "Worth testing: start with whether home photos are good enough to diagnose from.",
+      "text": "Recommendation: Worth testing: start with whether home photos are good enough to diagnose from.",
       "label": "INFERRED",
       "source_ids": [
         "S9"
@@ -543,12 +543,12 @@
       "note": null
     },
     {
-      "text": "Do not compete on diagnosis alone, because LeafLens already does that.",
-      "label": "INFERRED",
+      "text": "Unverified hypothesis: any difference from \"LeafLens - Houseplant disease diagnosis from a photo\" (S1) still has to be shown. An earlier draft said it lacks alone compete diagnosi, but another section of this report mentions \"diagnosis alone\". Only its title and abstract were available, so what it proves or guarantees was not checked. How to test: read its method section and compare it with your proposal.",
+      "label": "UNVERIFIED",
       "source_ids": [
         "S1"
       ],
-      "note": null
+      "note": "A claim that this source lacks it was contradicted by the source itself or by the report."
     }
   ],
   "scores": [
@@ -561,18 +561,20 @@
         "Direct competitors: same job, same audience",
         "Your key features shown in their own text"
       ],
-      "method": "10 = only adjacent products, 30 = indirect competitors, 50 = one or two direct competitors, 70 = three or more, or one that shows at least half of your key features, 90 = three that each show at least half. Confidence = 0.25 × source quality + 0.20 × independence + 0.20 × relevance + 0.15 × consistency + 0.20 × search coverage. High from 0.75, medium from 0.5; at most medium with fewer than three independent sources, low with one.",
+      "method": "10 = only adjacent products, 30 = indirect competitors, 50 = one or two direct competitors, 70 = three or more, or one that shows at least half of your key features, 90 = three that each show at least half. Confidence measures how complete the evidence is: 0.25 × share of your idea's named parts the sources cover + 0.20 × source quality + 0.15 × independence + 0.15 × relevance + 0.10 × consistency + 0.10 × share read in full + 0.05 × searches that worked. High from 0.75, medium from 0.5; at most medium with fewer than three independent sources or under half of the parts covered, low with one source or under a quarter covered.",
       "inputs": {
         "direct": 1,
         "indirect": 1,
         "direct_showing_half_the_features": 0,
         "features_compared": 5,
         "confidence_parts": {
+          "components": 0.4,
           "quality": 0.4,
           "independence": 0.25,
           "relevance": 0.69,
           "consistency": 0.5,
-          "coverage": 1.0
+          "full_text": 0,
+          "searches": 1.0
         }
       },
       "explanation": "1 direct and 1 indirect competitors were found; 0 of the direct ones show at least half of your key features.",
@@ -591,17 +593,19 @@
         "How close the competitors found are",
         "Needs or limitations quoted from sources"
       ],
-      "method": "10 = three or more close direct competitors, 30 = any direct competitor, 50 = indirect competitors only; one level higher if a source states an unmet need. Never above 70. Features we did not see are not counted as missing. Confidence = 0.25 × source quality + 0.20 × independence + 0.20 × relevance + 0.15 × consistency + 0.20 × search coverage. High from 0.75, medium from 0.5; at most medium with fewer than three independent sources, low with one.",
+      "method": "10 = three or more close direct competitors, 30 = any direct competitor, 50 = indirect competitors only; one level higher if a source states an unmet need. Never above 70. Features we did not see are not counted as missing. Confidence measures how complete the evidence is: 0.25 × share of your idea's named parts the sources cover + 0.20 × source quality + 0.15 × independence + 0.15 × relevance + 0.10 × consistency + 0.10 × share read in full + 0.05 × searches that worked. High from 0.75, medium from 0.5; at most medium with fewer than three independent sources or under half of the parts covered, low with one source or under a quarter covered.",
       "inputs": {
         "direct": 1,
         "close_direct": 0,
         "stated_needs": 1,
         "confidence_parts": {
+          "components": 0.4,
           "quality": 0.7,
           "independence": 0.5,
           "relevance": 0.76,
           "consistency": 0.5,
-          "coverage": 1.0
+          "full_text": 0,
+          "searches": 1.0
         }
       },
       "explanation": "0 of 1 direct competitors show at least half of your key features, and 1 unmet need is stated in the sources.",
@@ -627,16 +631,18 @@
         "moderate": 1,
         "similar_projects": 1,
         "triggered_by": {
-          "Custom model training": "from a photo",
+          "Custom model training": "photo diagnosis",
           "Native mobile app": "mobile"
         },
         "idea_type": "software",
         "confidence_parts": {
+          "components": 0.4,
           "quality": 0.8,
           "independence": 0.25,
           "relevance": 0.83,
           "consistency": 0.33,
-          "coverage": 0.0
+          "full_text": 0,
+          "searches": 0.0
         }
       },
       "explanation": "1 high and 1 moderate difficulties were identified. 1 open-source projects already do something similar.",
@@ -655,16 +661,18 @@
         "Papers on the same question or method",
         "Background papers"
       ],
-      "method": "10 = one or two background papers, 30 = three or more, 50 = one or two papers on the same question, 70 = three or four, 90 = five or more. Confidence = 0.25 × source quality + 0.20 × independence + 0.20 × relevance + 0.15 × consistency + 0.20 × search coverage. High from 0.75, medium from 0.5; at most medium with fewer than three independent sources, low with one.",
+      "method": "10 = one or two background papers, 30 = three or more, 50 = one or two papers on the same question, 70 = three or four, 90 = five or more. Confidence measures how complete the evidence is: 0.25 × share of your idea's named parts the sources cover + 0.20 × source quality + 0.15 × independence + 0.15 × relevance + 0.10 × consistency + 0.10 × share read in full + 0.05 × searches that worked. High from 0.75, medium from 0.5; at most medium with fewer than three independent sources or under half of the parts covered, low with one source or under a quarter covered.",
       "inputs": {
         "direct_papers": 1,
         "background_papers": 1,
         "confidence_parts": {
+          "components": 0.4,
           "quality": 0.95,
           "independence": 0.5,
           "relevance": 0.83,
           "consistency": 0.5,
-          "coverage": 1.0
+          "full_text": 0,
+          "searches": 1.0
         }
       },
       "explanation": "1 papers on the same question or method and 1 background papers were kept. High means there is literature to build on.",
@@ -685,17 +693,19 @@
         "Differentiation",
         "Feasibility"
       ],
-      "method": "The differentiation level, but at most 30 if feasibility is below 50. Scored only when a retrieved source states an unmet need. Confidence = 0.25 × source quality + 0.20 × independence + 0.20 × relevance + 0.15 × consistency + 0.20 × search coverage. High from 0.75, medium from 0.5; at most medium with fewer than three independent sources, low with one.",
+      "method": "The differentiation level, but at most 30 if feasibility is below 50. Scored only when a retrieved source states an unmet need. Confidence measures how complete the evidence is: 0.25 × share of your idea's named parts the sources cover + 0.20 × source quality + 0.15 × independence + 0.15 × relevance + 0.10 × consistency + 0.10 × share read in full + 0.05 × searches that worked. High from 0.75, medium from 0.5; at most medium with fewer than three independent sources or under half of the parts covered, low with one source or under a quarter covered.",
       "inputs": {
         "stated_needs": 1,
         "differentiation": 50,
         "feasibility": 50,
         "confidence_parts": {
+          "components": 0.4,
           "quality": 0.7,
           "independence": 0.5,
           "relevance": 0.76,
           "consistency": 1.0,
-          "coverage": 1.0
+          "full_text": 0,
+          "searches": 1.0
         }
       },
       "explanation": "At least one source states an unmet need. This takes the differentiation level, reduced where the idea is hard to build. It does not forecast demand.",
@@ -714,11 +724,15 @@
       "provider": "tavily",
       "title": "LeafLens - Houseplant disease diagnosis from a photo",
       "url": "https://leaflens.example/",
-      "retrieved_at": "2026-12-11T16:27:34.480037Z",
+      "retrieved_at": "2026-12-12T01:20:41.724707Z",
       "query": "Petal Clinic",
       "metadata": {
         "providers": [
           "tavily"
+        ],
+        "components": [
+          "photo leaf diagnosis",
+          "before-and-after photos"
         ]
       },
       "verification": "unchecked",
@@ -732,11 +746,15 @@
       "provider": "tavily",
       "title": "Greenhouse Notes | Plant care journal and reminders",
       "url": "https://greenhousenotes.example/",
-      "retrieved_at": "2026-12-11T16:27:34.480156Z",
+      "retrieved_at": "2026-12-12T01:20:41.724770Z",
       "query": "Petal Clinic",
       "metadata": {
         "providers": [
           "tavily"
+        ],
+        "components": [
+          "care reminders",
+          "before-and-after photos"
         ]
       },
       "verification": "unchecked",
@@ -750,11 +768,14 @@
       "provider": "tavily",
       "title": "SproutCheck: identify plants from a photo",
       "url": "https://sproutcheck.example/",
-      "retrieved_at": "2026-12-11T16:27:34.480233Z",
+      "retrieved_at": "2026-12-12T01:20:41.724815Z",
       "query": "Petal Clinic",
       "metadata": {
         "providers": [
           "tavily"
+        ],
+        "components": [
+          "before-and-after photos"
         ]
       },
       "verification": "unchecked",
@@ -768,11 +789,15 @@
       "provider": "tavily",
       "title": "The Potting Shed Helpline - ask a horticulturist",
       "url": "https://pottingshed.example/helpline",
-      "retrieved_at": "2026-12-11T16:27:34.480331Z",
+      "retrieved_at": "2026-12-12T01:20:41.724871Z",
       "query": "Petal Clinic",
       "metadata": {
         "providers": [
           "tavily"
+        ],
+        "components": [
+          "photo leaf diagnosis",
+          "before-and-after photos"
         ]
       },
       "verification": "unchecked",
@@ -786,11 +811,16 @@
       "provider": "tavily",
       "title": "10 best plant care apps (2026 review)",
       "url": "https://blog.example.com/best-plant-apps",
-      "retrieved_at": "2026-12-11T16:27:34.480389Z",
+      "retrieved_at": "2026-12-12T01:20:41.724904Z",
       "query": "Petal Clinic",
       "metadata": {
         "providers": [
           "tavily"
+        ],
+        "components": [
+          "photo leaf diagnosis",
+          "care reminders",
+          "before-and-after photos"
         ]
       },
       "verification": "unchecked",
@@ -804,7 +834,7 @@
       "provider": "github",
       "title": "demo-garden/leaf-disease-classifier",
       "url": "https://example.com/demo/repos/leaf-disease-classifier",
-      "retrieved_at": "2026-12-11T16:27:34.481803Z",
+      "retrieved_at": "2026-12-12T01:20:41.725696Z",
       "query": "plant disease classification",
       "metadata": {
         "full_name": "demo-garden/leaf-disease-classifier",
@@ -826,6 +856,10 @@
         "functions_covered": 5,
         "overlap": [
           "photo leaf diagnosis"
+        ],
+        "components": [
+          "photo leaf diagnosis",
+          "before-and-after photos"
         ]
       },
       "verification": "verified",
@@ -839,7 +873,7 @@
       "provider": "github",
       "title": "demo-garden/plant-care-journal",
       "url": "https://example.com/demo/repos/plant-care-journal",
-      "retrieved_at": "2026-12-11T16:27:34.482041Z",
+      "retrieved_at": "2026-12-12T01:20:41.725832Z",
       "query": "plant disease classification",
       "metadata": {
         "full_name": "demo-garden/plant-care-journal",
@@ -860,6 +894,10 @@
         "functions_covered": 5,
         "overlap": [
           "recovery journal"
+        ],
+        "components": [
+          "care reminders",
+          "before-and-after photos"
         ]
       },
       "verification": "verified",
@@ -873,7 +911,7 @@
       "provider": "github",
       "title": "fern-lab/plant-symptom-dataset",
       "url": "https://example.com/demo/repos/plant-symptom-dataset",
-      "retrieved_at": "2026-12-11T16:27:34.482280Z",
+      "retrieved_at": "2026-12-12T01:20:41.725968Z",
       "query": "plant disease classification",
       "metadata": {
         "full_name": "fern-lab/plant-symptom-dataset",
@@ -894,6 +932,10 @@
         "functions_covered": 3,
         "overlap": [
           "photo leaf diagnosis"
+        ],
+        "components": [
+          "photo leaf diagnosis",
+          "before-and-after photos"
         ]
       },
       "verification": "verified",
@@ -907,7 +949,7 @@
       "provider": "openalex",
       "title": "Diagnosing houseplant leaf disease from smartphone photos",
       "url": "https://doi.org/10.5555/demo.0001",
-      "retrieved_at": "2026-12-11T16:27:34.483899Z",
+      "retrieved_at": "2026-12-12T01:20:41.726875Z",
       "query": "houseplant leaf disease photo diagnosis",
       "metadata": {
         "doi": "10.5555/demo.0001",
@@ -923,7 +965,11 @@
           "openalex",
           "semantic_scholar"
         ],
-        "cross_verified": true
+        "cross_verified": true,
+        "components": [
+          "photo leaf diagnosis",
+          "before-and-after photos"
+        ]
       },
       "verification": "verified",
       "verification_note": "DEMO DATA: fictional source, not a real website, repository or paper.",
@@ -936,7 +982,7 @@
       "provider": "openalex",
       "title": "Care journals and novice gardener persistence",
       "url": "https://doi.org/10.5555/demo.0002",
-      "retrieved_at": "2026-12-11T16:27:34.484080Z",
+      "retrieved_at": "2026-12-12T01:20:41.726978Z",
       "query": "houseplant leaf disease photo diagnosis",
       "metadata": {
         "doi": "10.5555/demo.0002",
@@ -949,6 +995,9 @@
         "abstract": "A study of how keeping a plant care journal with photos affects whether novice owners keep their plants alive.",
         "providers": [
           "openalex"
+        ],
+        "components": [
+          "before-and-after photos"
         ]
       },
       "verification": "verified",
@@ -958,7 +1007,7 @@
     }
   ],
   "limitations": {
-    "retrieved_at": "2026-12-11T16:27:34.478249Z",
+    "retrieved_at": "2026-12-12T01:20:41.723067Z",
     "providers": [
       {
         "provider": "tavily",
@@ -1124,6 +1173,12 @@
       "'Not found' means nothing relevant appeared in the sources searched, not that it does not exist."
     ]
   },
-  "validation": [],
+  "validation": [
+    {
+      "severity": "warning",
+      "message": "Removed a claim that S1 lacks something, because another section of this report mentions it",
+      "claim": "Do not compete on diagnosis alone, because LeafLens already does that."
+    }
+  ],
   "generation": null
 }
