@@ -143,7 +143,11 @@ The owner's priorities for tonight, in order:
 - **2: done.** 4c5ce7f
 - **3: done.** 8879758
 - Branch `report-readability` (07eca45): backend 793 passed, frontend 34 passed, `tsc -b` clean, build OK.
-- **Next:** 4 (`git checkout main && git merge --ff-only report-readability`, then the suites), 5, 6.
+- **4: done.** `main` was fast-forwarded to `report-readability`. On main: backend 793 passed, frontend 34 passed, `tsc -b` clean, build OK.
+- **5 and 6: done.** See `docs/DEPLOY_CHECKLIST_BETA.md`. Section 5 lists every limit with file and line references; the
+  defaults suit 5–8 friends. Render: prefer the Docker runtime (`backend/Dockerfile`), because it includes Tesseract for OCR.
+  `render.yaml` uses the Python runtime, which has none.
+- **Next for the owner:** approve the force-push of the rewritten `main` and branches, rotate keys, then follow the checklist.
 
 Current hashes after the second rewrite: main fe9186c; report-readability 07eca45; stability dc040f5; research-fixes b376b0b;
 pdf-upload 78b2e9f; eval-v2, archive/numerical-scoring and tag scoring-v2-final c7fed88; ui-redesign 058c8a6. Hashes elsewhere in
