@@ -27,6 +27,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 os.environ["DATABASE_URL"] = f"sqlite:///{tempfile.mkdtemp()}/bench.db"
 os.environ["EVALUATION_ENGINE"] = "qualitative"
+os.environ.setdefault("LOG_LEVEL", "WARNING")
 
 
 def mb() -> tuple[float, float]:
@@ -41,7 +42,10 @@ def mb() -> tuple[float, float]:
                         ("d", ctypes.c_size_t), ("PagefileUsage", ctypes.c_size_t), ("PeakPagefileUsage", ctypes.c_size_t)]
         pmc = PMC()
         pmc.cb = ctypes.sizeof(PMC)
-        ctypes.windll.psapi.GetProcessMemoryInfo(ctypes.windll.kernel32.GetCurrentProcess(), ctypes.byref(pmc), pmc.cb)
+        k32, psapi = ctypes.WinDLL("kernel32"), ctypes.WinDLL("psapi")
+        k32.GetCurrentProcess.restype = wintypes.HANDLE
+        psapi.GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.POINTER(PMC), wintypes.DWORD]
+        psapi.GetProcessMemoryInfo(k32.GetCurrentProcess(), ctypes.byref(pmc), pmc.cb)
         return pmc.WorkingSetSize / 2**20, pmc.PeakWorkingSetSize / 2**20
     import resource
     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
@@ -56,8 +60,6 @@ async def main() -> None:
     init_db()
     base = mb()
     print(f"server imported: {base[0]:.0f} MB now, {base[1]:.0f} MB peak")
-
-    import pdf_factory as pf
 
     from app.report.exports import ExportCache
     from app.report.notices import with_notices
@@ -77,10 +79,18 @@ async def main() -> None:
         return await ResearchPipeline(adapters=_adapters(d), llm=FakeLLM({k: v for k, v in d["model"].items() if v}),
                                       verify_urls=False).run(IdeaIn(**d["idea"]))
 
-    # The worst-case upload: 30 scanned pages, OCR on every page, as bench_pdf builds it.
-    lines = ["Lecture to Flashcards: a study app for university students.",
-             "Students forget most of a lecture within a week, and rewriting notes takes hours."] * 7
-    scanned = pf.build([{"scan": pf.text_picture(lines, size=(1700, 2200), font=40)} for _ in range(30)])
+    # The worst-case upload: 30 scanned pages, OCR on every page, as bench_pdf builds it. Built in another process,
+    # because drawing 30 page images takes several hundred MB that the server never holds (it receives the file).
+    import subprocess
+    path = Path(tempfile.mkdtemp()) / "scanned30.pdf"
+    subprocess.run([sys.executable, "-c", (
+        "import sys; sys.path.insert(0, 'tests'); import pdf_factory as pf; "
+        "lines = ['Lecture to Flashcards: a study app for university students.', "
+        "'Students forget most of a lecture within a week, and rewriting notes takes hours.'] * 7; "
+        f"open(r'{path}', 'wb').write(pf.build([{{'scan': pf.text_picture(lines, size=(1700, 2200), font=40)}} for _ in range(30)]))")],
+        cwd=ROOT, check=True)
+    scanned = path.read_bytes()
+    print(f"scanned test file: {len(scanned) / 2**20:.1f} MB")
     worker_peak: list[float] = []
 
     def upload():
@@ -89,6 +99,22 @@ async def main() -> None:
             worker_peak.append(float(out.stats["peak_memory_mb"]))
         return out
 
+    only = sys.argv[1] if len(sys.argv) > 1 else "all"  # one part alone: report, reports, upload, export
+    if only != "all":
+        t1 = time.perf_counter()
+        if only == "report":
+            await report(keys[0])
+        elif only == "reports":
+            await asyncio.gather(report(keys[0]), report(keys[1]))
+        elif only == "upload":
+            await asyncio.to_thread(upload)
+        elif only == "export":
+            r = await report(keys[0])
+            print(f"after one report: {mb()[1]:.0f} MB peak")
+            render_pdf(with_notices(r))
+        print(f"{only} alone: {time.perf_counter() - t1:.1f} s, server peak {mb()[1]:.0f} MB, now {mb()[0]:.0f} MB"
+              + (f", worker peak {worker_peak[0]:.0f} MB" if worker_peak else ""))
+        return
     # Warm-up report, to have something to export while the others run.
     first = await report(keys[0])
     cache = ExportCache()
