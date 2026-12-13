@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "methodology": "2026-12-12.v2",
+  "methodology": "2026-12-13.v2",
   "is_demo": true,
   "mode": "demo",
-  "generated_at": "2026-12-13T05:51:34.254451Z",
+  "generated_at": "2026-12-13T06:19:27.649552Z",
   "llm_used": true,
   "idea": {
     "title": "Petal Clinic",
@@ -120,7 +120,8 @@
       ]
     },
     "generated_by": "llm",
-    "idea_type": "software"
+    "idea_type": "software",
+    "contribution_kind": "offering"
   },
   "problem_audience": [
     {
@@ -578,54 +579,50 @@
   "scores": [
     {
       "key": "novelty",
-      "name": "Novelty",
-      "value": 41,
+      "name": "Novelty (evidence-supported)",
+      "value": 36,
       "band": "moderate",
       "criteria": [
-        "Core contribution originality (35%)",
-        "Methodological originality (25%)",
-        "Non-trivial integration (20%)",
-        "Application originality (10%)",
-        "Capability originality (10%)"
+        "Advance over the closest alternatives (40%)",
+        "Product or capability innovation (45%)",
+        "Service or delivery innovation (15%)",
+        "Business-model innovation (0%)"
       ],
-      "method": "Each criterion is rated 0-4 against written anchors (shown per criterion). The score is the weighted mean of the rated criteria, scaled to 0-100; criteria without enough evidence are left out, not counted as zero. Scored needs the essential criterion and at least 60% of the weight; 40-60% or an essential criterion judged from the submission alone gives a provisional score; less is withheld. Confidence = 30% contribution coverage + 20% source quality + 20% relevance + 10% independence + 10% inspection depth + 10% consistency, then capped. These are unvalidated heuristics.",
+      "method": "Novelty = 40% advance over the closest existing work + 45% the strongest innovation axis + 15% one additional axis about an independent contribution, each rated 0-4 against written anchors and scaled to 0-100. If no additional contribution applies, its 15% is shared proportionally between the other two; if one applies but could not be rated, it stays unrated and the score is provisional. Evidence-supported originality uses the ratings the compared sources support (above 1 needs cited sources, above 2 compared work showing what exists); proposed originality uses the ratings if the proposal's claims hold. Both need a stated contribution, a difference from existing approaches and a way to test it. These weights are an initial, unvalidated design choice.",
       "inputs": {
         "coverage": 1.0,
-        "state": "scored",
+        "state": "provisional",
         "ratings": {
-          "core_contribution": 2,
-          "methodological": 1,
-          "integration": 2,
-          "application": 1,
-          "capability": 2
+          "advance": 1,
+          "product": 2,
+          "service": 1,
+          "business": null
         }
       },
-      "explanation": "5 of 5 criteria rated (100% of the weight).",
+      "explanation": "Provisional: the sources compared were read as abstracts or excerpts only. 3 of 3 criteria rated (100% of the weight). 1 not part of this idea.",
       "source_ids": [
         "S1",
         "S2",
-        "S9",
-        "S6",
         "S4"
       ],
-      "confidence": "high",
+      "confidence": "medium",
       "disclaimer": "A heuristic assessment: criterion ratings (0-4) against written anchors, combined with fixed weights. It is not a validated measurement, a probability or a prediction of success.",
       "engine": "v2",
-      "state": "scored",
+      "state": "provisional",
       "coverage": 1.0,
-      "higher_is": "more original than the solutions found",
-      "rubric": "Novelty",
+      "higher_is": "more original than the alternatives found",
+      "rubric": "Novelty (commercial and social)",
       "criteria_detail": [
         {
-          "key": "core_contribution",
-          "name": "Core contribution originality",
-          "weight": 0.35,
+          "key": "advance",
+          "name": "Advance over the closest alternatives",
+          "weight": 0.4,
           "essential": true,
           "basis": "comparison",
-          "rating": 2,
+          "rating": 1,
           "status": "supported",
-          "anchor": "An incremental improvement of known approaches, or a combination of established features whose parts all exist in the sources; the combination may be unseen, but nothing new works differently.",
-          "reasoning": "Diagnosis exists (LeafLens) and journals exist (Greenhouse Notes); joining them is the new part.",
+          "anchor": "The same as existing offerings with minor differences: price, interface, packaging, language or audience alone.",
+          "reasoning": "Diagnosis (LeafLens) and journals (Greenhouse Notes) exist; joining them is a small step.",
           "evidence": [
             {
               "source_id": "S1",
@@ -643,99 +640,23 @@
           "adjustments": [],
           "benefit": "n/a",
           "contradicted_by": [],
-          "novelty_type": "combination"
+          "novelty_type": null,
+          "applicable": true,
+          "role": "advance over the closest work",
+          "parts": [
+            "C2"
+          ]
         },
         {
-          "key": "methodological",
-          "name": "Methodological originality",
-          "weight": 0.25,
-          "essential": false,
-          "basis": "comparison",
-          "rating": 1,
-          "status": "supported",
-          "anchor": "An established method with a routine adaptation (new data, audience or setting).",
-          "reasoning": "Leaf photo classification is an established method.",
-          "evidence": [
-            {
-              "source_id": "S9",
-              "exists": "indexed paper (two indexes)",
-              "quote": "",
-              "quote_checked": false
-            },
-            {
-              "source_id": "S6",
-              "exists": "repository",
-              "quote": "",
-              "quote_checked": false
-            }
-          ],
-          "adjustments": [],
-          "benefit": "n/a",
-          "contradicted_by": [],
-          "novelty_type": "incremental"
-        },
-        {
-          "key": "integration",
-          "name": "Non-trivial integration",
-          "weight": 0.2,
+          "key": "product",
+          "name": "Product or capability innovation",
+          "weight": 0.45,
           "essential": false,
           "basis": "comparison",
           "rating": 2,
           "status": "supported",
-          "anchor": "Components connected in the ordinary way (one feeds the next), as retrieved solutions do; an unseen bundle of familiar features belongs here.",
-          "reasoning": "Diagnosis linked to a tracked recovery is not offered by either product.",
-          "evidence": [
-            {
-              "source_id": "S1",
-              "exists": "retrieved, link not checked",
-              "quote": "",
-              "quote_checked": false
-            },
-            {
-              "source_id": "S2",
-              "exists": "retrieved, link not checked",
-              "quote": "",
-              "quote_checked": false
-            }
-          ],
-          "adjustments": [],
-          "benefit": "n/a",
-          "contradicted_by": [],
-          "novelty_type": "combination"
-        },
-        {
-          "key": "application",
-          "name": "Application originality",
-          "weight": 0.1,
-          "essential": false,
-          "basis": "comparison",
-          "rating": 1,
-          "status": "supported",
-          "anchor": "A closely related domain or audience is served.",
-          "reasoning": "Houseplant owners are already served.",
-          "evidence": [
-            {
-              "source_id": "S1",
-              "exists": "retrieved, link not checked",
-              "quote": "",
-              "quote_checked": false
-            }
-          ],
-          "adjustments": [],
-          "benefit": "n/a",
-          "contradicted_by": [],
-          "novelty_type": "adaptation"
-        },
-        {
-          "key": "capability",
-          "name": "Capability originality",
-          "weight": 0.1,
-          "essential": false,
-          "basis": "comparison",
-          "rating": 2,
-          "status": "supported",
-          "anchor": "An incremental capability beyond retrieved solutions.",
-          "reasoning": "Follow-up after a diagnosis is missing in most apps.",
+          "anchor": "An incremental capability beyond the alternatives.",
+          "reasoning": "Follow-up after a diagnosis is missing in most apps; the journal adds it.",
           "evidence": [
             {
               "source_id": "S4",
@@ -747,21 +668,196 @@
           "adjustments": [],
           "benefit": "n/a",
           "contradicted_by": [],
-          "novelty_type": "incremental"
+          "novelty_type": null,
+          "applicable": true,
+          "role": "strongest innovation axis",
+          "parts": [
+            "C2"
+          ]
+        },
+        {
+          "key": "service",
+          "name": "Service or delivery innovation",
+          "weight": 0.15,
+          "essential": false,
+          "basis": "comparison",
+          "rating": 1,
+          "status": "supported",
+          "anchor": "A familiar format with small changes (shorter lessons, another language, another audience).",
+          "reasoning": "An app with a care plan, as other plant apps offer.",
+          "evidence": [
+            {
+              "source_id": "S1",
+              "exists": "retrieved, link not checked",
+              "quote": "",
+              "quote_checked": false
+            }
+          ],
+          "adjustments": [],
+          "benefit": "n/a",
+          "contradicted_by": [],
+          "novelty_type": null,
+          "applicable": true,
+          "role": "additional independent contribution",
+          "parts": [
+            "C1"
+          ]
+        },
+        {
+          "key": "business",
+          "name": "Business-model innovation",
+          "weight": 0.0,
+          "essential": false,
+          "basis": "comparison",
+          "rating": null,
+          "status": "insufficient",
+          "anchor": null,
+          "reasoning": "No business model is described as new.",
+          "evidence": [],
+          "adjustments": [],
+          "benefit": null,
+          "contradicted_by": [],
+          "novelty_type": null,
+          "applicable": false,
+          "role": "not part of this idea",
+          "parts": []
         }
       ],
       "confidence_parts": {
         "contribution_coverage": 1.0,
-        "source_quality": 0.6,
-        "direct_relevance": 0.72,
-        "independence": 1.0,
-        "inspection_depth": 0.4,
+        "source_quality": 0.4,
+        "direct_relevance": 0.74,
+        "independence": 0.75,
+        "inspection_depth": 0.3,
         "consistency": 1.0
       },
       "confidence_caps": [],
       "limitations": [],
-      "next_action": "Compare the idea directly with the closest match, LeafLens (S1), and show evidence for its weakest criterion here, methodological originality.",
-      "variants": []
+      "next_action": "Compare the idea directly with the closest match, LeafLens (S1), and show evidence for its weakest criterion here, advance over the closest alternatives.",
+      "variants": [
+        {
+          "key": "proposed",
+          "label": "Proposed originality (if its claims hold)",
+          "value": 46,
+          "state": "scored",
+          "coverage": 1.0,
+          "criteria_detail": [
+            {
+              "key": "advance",
+              "name": "Advance over the closest alternatives",
+              "weight": 0.4,
+              "essential": true,
+              "basis": "comparison",
+              "rating": 2,
+              "status": "supported",
+              "anchor": "A noticeably different offering, but each difference has precedent elsewhere.",
+              "reasoning": "Diagnosis (LeafLens) and journals (Greenhouse Notes) exist; joining them is a small step.",
+              "evidence": [
+                {
+                  "source_id": "S1",
+                  "exists": "retrieved, link not checked",
+                  "quote": "",
+                  "quote_checked": false
+                },
+                {
+                  "source_id": "S2",
+                  "exists": "retrieved, link not checked",
+                  "quote": "",
+                  "quote_checked": false
+                }
+              ],
+              "adjustments": [],
+              "benefit": "n/a",
+              "contradicted_by": [],
+              "novelty_type": null,
+              "applicable": true,
+              "role": "advance over the closest work",
+              "parts": [
+                "C2"
+              ]
+            },
+            {
+              "key": "product",
+              "name": "Product or capability innovation",
+              "weight": 0.45,
+              "essential": false,
+              "basis": "comparison",
+              "rating": 2,
+              "status": "supported",
+              "anchor": "An incremental capability beyond the alternatives.",
+              "reasoning": "Follow-up after a diagnosis is missing in most apps; the journal adds it.",
+              "evidence": [
+                {
+                  "source_id": "S4",
+                  "exists": "retrieved, link not checked",
+                  "quote": "Most plant apps lack a follow-up after the first diagnosis of a sick houseplant",
+                  "quote_checked": true
+                }
+              ],
+              "adjustments": [],
+              "benefit": "n/a",
+              "contradicted_by": [],
+              "novelty_type": null,
+              "applicable": true,
+              "role": "strongest innovation axis",
+              "parts": [
+                "C2"
+              ]
+            },
+            {
+              "key": "service",
+              "name": "Service or delivery innovation",
+              "weight": 0.15,
+              "essential": false,
+              "basis": "comparison",
+              "rating": 1,
+              "status": "supported",
+              "anchor": "A familiar format with small changes (shorter lessons, another language, another audience).",
+              "reasoning": "An app with a care plan, as other plant apps offer.",
+              "evidence": [
+                {
+                  "source_id": "S1",
+                  "exists": "retrieved, link not checked",
+                  "quote": "",
+                  "quote_checked": false
+                }
+              ],
+              "adjustments": [],
+              "benefit": "n/a",
+              "contradicted_by": [],
+              "novelty_type": null,
+              "applicable": true,
+              "role": "additional independent contribution",
+              "parts": [
+                "C1"
+              ]
+            },
+            {
+              "key": "business",
+              "name": "Business-model innovation",
+              "weight": 0.0,
+              "essential": false,
+              "basis": "comparison",
+              "rating": null,
+              "status": "insufficient",
+              "anchor": null,
+              "reasoning": "No business model is described as new.",
+              "evidence": [],
+              "adjustments": [],
+              "benefit": null,
+              "contradicted_by": [],
+              "novelty_type": null,
+              "applicable": false,
+              "role": "not part of this idea",
+              "parts": []
+            }
+          ]
+        }
+      ],
+      "notes": [
+        "Rubric: commercial and social novelty, because your category (AI/ML) does not say, and the submission's intended contribution reads as an offering for users or customers (a product, service or programme).",
+        "Evidence-supported originality is what the retrieved comparisons support, not established originality: automated retrieval cannot establish that something is new."
+      ]
     },
     {
       "key": "similarity",
@@ -827,7 +923,10 @@
           "adjustments": [],
           "benefit": null,
           "contradicted_by": [],
-          "novelty_type": null
+          "novelty_type": null,
+          "applicable": true,
+          "role": null,
+          "parts": []
         },
         {
           "key": "contribution",
@@ -850,7 +949,10 @@
           "adjustments": [],
           "benefit": null,
           "contradicted_by": [],
-          "novelty_type": null
+          "novelty_type": null,
+          "applicable": true,
+          "role": null,
+          "parts": []
         },
         {
           "key": "methodology",
@@ -873,7 +975,10 @@
           "adjustments": [],
           "benefit": null,
           "contradicted_by": [],
-          "novelty_type": null
+          "novelty_type": null,
+          "applicable": true,
+          "role": null,
+          "parts": []
         },
         {
           "key": "capability",
@@ -896,7 +1001,10 @@
           "adjustments": [],
           "benefit": null,
           "contradicted_by": [],
-          "novelty_type": null
+          "novelty_type": null,
+          "applicable": true,
+          "role": null,
+          "parts": []
         },
         {
           "key": "outcomes",
@@ -919,7 +1027,10 @@
           "adjustments": [],
           "benefit": null,
           "contradicted_by": [],
-          "novelty_type": null
+          "novelty_type": null,
+          "applicable": true,
+          "role": null,
+          "parts": []
         }
       ],
       "confidence_parts": {
@@ -937,7 +1048,8 @@
         "Checked against the source text: capability overlap raised from 2 to 3: the source's own text names 2 of the idea's key components (photo leaf diagnosis, before-and-after photos)."
       ],
       "next_action": "Work on the weakest criterion, core contribution overlap: Does the solution deliver the idea's core contribution?",
-      "variants": []
+      "variants": [],
+      "notes": []
     },
     {
       "key": "differentiation",
@@ -989,7 +1101,10 @@
           "adjustments": [],
           "benefit": "proposed",
           "contradicted_by": [],
-          "novelty_type": null
+          "novelty_type": null,
+          "applicable": true,
+          "role": null,
+          "parts": []
         },
         {
           "key": "improvement",
@@ -1014,7 +1129,10 @@
           ],
           "benefit": "proposed",
           "contradicted_by": [],
-          "novelty_type": null
+          "novelty_type": null,
+          "applicable": true,
+          "role": null,
+          "parts": []
         },
         {
           "key": "limitations",
@@ -1037,7 +1155,10 @@
           "adjustments": [],
           "benefit": "n/a",
           "contradicted_by": [],
-          "novelty_type": null
+          "novelty_type": null,
+          "applicable": true,
+          "role": null,
+          "parts": []
         },
         {
           "key": "distinctiveness",
@@ -1066,7 +1187,10 @@
           "adjustments": [],
           "benefit": "n/a",
           "contradicted_by": [],
-          "novelty_type": null
+          "novelty_type": null,
+          "applicable": true,
+          "role": null,
+          "parts": []
         }
       ],
       "confidence_parts": {
@@ -1080,7 +1204,8 @@
       "confidence_caps": [],
       "limitations": [],
       "next_action": "Compare the idea directly with the closest match, LeafLens (S1), and show evidence for its weakest criterion here, improvement over closest alternatives.",
-      "variants": []
+      "variants": [],
+      "notes": []
     },
     {
       "key": "feasibility",
@@ -1142,7 +1267,10 @@
           "adjustments": [],
           "benefit": "n/a",
           "contradicted_by": [],
-          "novelty_type": null
+          "novelty_type": null,
+          "applicable": true,
+          "role": null,
+          "parts": []
         },
         {
           "key": "data_resources",
@@ -1165,7 +1293,10 @@
           "adjustments": [],
           "benefit": "n/a",
           "contradicted_by": [],
-          "novelty_type": null
+          "novelty_type": null,
+          "applicable": true,
+          "role": null,
+          "parts": []
         },
         {
           "key": "complexity",
@@ -1181,7 +1312,10 @@
           "adjustments": [],
           "benefit": "n/a",
           "contradicted_by": [],
-          "novelty_type": null
+          "novelty_type": null,
+          "applicable": true,
+          "role": null,
+          "parts": []
         },
         {
           "key": "cost_time",
@@ -1197,7 +1331,10 @@
           "adjustments": [],
           "benefit": "n/a",
           "contradicted_by": [],
-          "novelty_type": null
+          "novelty_type": null,
+          "applicable": true,
+          "role": null,
+          "parts": []
         },
         {
           "key": "dependencies",
@@ -1213,7 +1350,10 @@
           "adjustments": [],
           "benefit": "n/a",
           "contradicted_by": [],
-          "novelty_type": null
+          "novelty_type": null,
+          "applicable": true,
+          "role": null,
+          "parts": []
         },
         {
           "key": "validation",
@@ -1229,7 +1369,10 @@
           "adjustments": [],
           "benefit": "n/a",
           "contradicted_by": [],
-          "novelty_type": null
+          "novelty_type": null,
+          "applicable": true,
+          "role": null,
+          "parts": []
         }
       ],
       "confidence_parts": {
@@ -1272,7 +1415,10 @@
               "adjustments": [],
               "benefit": "n/a",
               "contradicted_by": [],
-              "novelty_type": null
+              "novelty_type": null,
+              "applicable": true,
+              "role": null,
+              "parts": []
             },
             {
               "key": "data_resources",
@@ -1295,7 +1441,10 @@
               "adjustments": [],
               "benefit": "n/a",
               "contradicted_by": [],
-              "novelty_type": null
+              "novelty_type": null,
+              "applicable": true,
+              "role": null,
+              "parts": []
             },
             {
               "key": "complexity",
@@ -1311,7 +1460,10 @@
               "adjustments": [],
               "benefit": "n/a",
               "contradicted_by": [],
-              "novelty_type": null
+              "novelty_type": null,
+              "applicable": true,
+              "role": null,
+              "parts": []
             },
             {
               "key": "cost_time",
@@ -1327,7 +1479,10 @@
               "adjustments": [],
               "benefit": "n/a",
               "contradicted_by": [],
-              "novelty_type": null
+              "novelty_type": null,
+              "applicable": true,
+              "role": null,
+              "parts": []
             },
             {
               "key": "dependencies",
@@ -1343,7 +1498,10 @@
               "adjustments": [],
               "benefit": "n/a",
               "contradicted_by": [],
-              "novelty_type": null
+              "novelty_type": null,
+              "applicable": true,
+              "role": null,
+              "parts": []
             },
             {
               "key": "validation",
@@ -1359,11 +1517,15 @@
               "adjustments": [],
               "benefit": "n/a",
               "contradicted_by": [],
-              "novelty_type": null
+              "novelty_type": null,
+              "applicable": true,
+              "role": null,
+              "parts": []
             }
           ]
         }
-      ]
+      ],
+      "notes": []
     },
     {
       "key": "potential",
@@ -1417,7 +1579,10 @@
           "adjustments": [],
           "benefit": "n/a",
           "contradicted_by": [],
-          "novelty_type": null
+          "novelty_type": null,
+          "applicable": true,
+          "role": null,
+          "parts": []
         },
         {
           "key": "user_need",
@@ -1440,7 +1605,10 @@
           "adjustments": [],
           "benefit": "n/a",
           "contradicted_by": [],
-          "novelty_type": null
+          "novelty_type": null,
+          "applicable": true,
+          "role": null,
+          "parts": []
         },
         {
           "key": "workflow",
@@ -1456,7 +1624,10 @@
           "adjustments": [],
           "benefit": "n/a",
           "contradicted_by": [],
-          "novelty_type": null
+          "novelty_type": null,
+          "applicable": true,
+          "role": null,
+          "parts": []
         },
         {
           "key": "adoption",
@@ -1485,7 +1656,10 @@
           "adjustments": [],
           "benefit": "n/a",
           "contradicted_by": [],
-          "novelty_type": null
+          "novelty_type": null,
+          "applicable": true,
+          "role": null,
+          "parts": []
         },
         {
           "key": "extensibility",
@@ -1501,7 +1675,10 @@
           "adjustments": [],
           "benefit": "n/a",
           "contradicted_by": [],
-          "novelty_type": null
+          "novelty_type": null,
+          "applicable": true,
+          "role": null,
+          "parts": []
         }
       ],
       "confidence_parts": {
@@ -1515,7 +1692,8 @@
       "confidence_caps": [],
       "limitations": [],
       "next_action": "Work on the weakest criterion, workflow improvement: How much does it improve how users work?",
-      "variants": []
+      "variants": [],
+      "notes": []
     }
   ],
   "sources": [
@@ -1525,7 +1703,7 @@
       "provider": "tavily",
       "title": "LeafLens - Houseplant disease diagnosis from a photo",
       "url": "https://leaflens.example/",
-      "retrieved_at": "2026-12-13T05:51:34.213475Z",
+      "retrieved_at": "2026-12-13T06:19:27.615023Z",
       "query": "Petal Clinic",
       "metadata": {
         "providers": [
@@ -1547,7 +1725,7 @@
       "provider": "tavily",
       "title": "Greenhouse Notes | Plant care journal and reminders",
       "url": "https://greenhousenotes.example/",
-      "retrieved_at": "2026-12-13T05:51:34.213628Z",
+      "retrieved_at": "2026-12-13T06:19:27.615154Z",
       "query": "Petal Clinic",
       "metadata": {
         "providers": [
@@ -1569,7 +1747,7 @@
       "provider": "tavily",
       "title": "SproutCheck: identify plants from a photo",
       "url": "https://sproutcheck.example/",
-      "retrieved_at": "2026-12-13T05:51:34.213720Z",
+      "retrieved_at": "2026-12-13T06:19:27.615236Z",
       "query": "Petal Clinic",
       "metadata": {
         "providers": [
@@ -1590,7 +1768,7 @@
       "provider": "tavily",
       "title": "The Potting Shed Helpline - ask a horticulturist",
       "url": "https://pottingshed.example/helpline",
-      "retrieved_at": "2026-12-13T05:51:34.213912Z",
+      "retrieved_at": "2026-12-13T06:19:27.615346Z",
       "query": "Petal Clinic",
       "metadata": {
         "providers": [
@@ -1612,7 +1790,7 @@
       "provider": "tavily",
       "title": "10 best plant care apps (2026 review)",
       "url": "https://blog.example.com/best-plant-apps",
-      "retrieved_at": "2026-12-13T05:51:34.214035Z",
+      "retrieved_at": "2026-12-13T06:19:27.615409Z",
       "query": "Petal Clinic",
       "metadata": {
         "providers": [
@@ -1635,7 +1813,7 @@
       "provider": "github",
       "title": "demo-garden/leaf-disease-classifier",
       "url": "https://example.com/demo/repos/leaf-disease-classifier",
-      "retrieved_at": "2026-12-13T05:51:34.216511Z",
+      "retrieved_at": "2026-12-13T06:19:27.616800Z",
       "query": "plant disease classification",
       "metadata": {
         "full_name": "demo-garden/leaf-disease-classifier",
@@ -1674,7 +1852,7 @@
       "provider": "github",
       "title": "demo-garden/plant-care-journal",
       "url": "https://example.com/demo/repos/plant-care-journal",
-      "retrieved_at": "2026-12-13T05:51:34.216911Z",
+      "retrieved_at": "2026-12-13T06:19:27.617043Z",
       "query": "plant disease classification",
       "metadata": {
         "full_name": "demo-garden/plant-care-journal",
@@ -1712,7 +1890,7 @@
       "provider": "github",
       "title": "fern-lab/plant-symptom-dataset",
       "url": "https://example.com/demo/repos/plant-symptom-dataset",
-      "retrieved_at": "2026-12-13T05:51:34.217238Z",
+      "retrieved_at": "2026-12-13T06:19:27.617300Z",
       "query": "plant disease classification",
       "metadata": {
         "full_name": "fern-lab/plant-symptom-dataset",
@@ -1750,7 +1928,7 @@
       "provider": "openalex",
       "title": "Diagnosing houseplant leaf disease from smartphone photos",
       "url": "https://doi.org/10.5555/demo.0001",
-      "retrieved_at": "2026-12-13T05:51:34.219137Z",
+      "retrieved_at": "2026-12-13T06:19:27.618946Z",
       "query": "houseplant leaf disease photo diagnosis",
       "metadata": {
         "doi": "10.5555/demo.0001",
@@ -1783,7 +1961,7 @@
       "provider": "openalex",
       "title": "Care journals and novice gardener persistence",
       "url": "https://doi.org/10.5555/demo.0002",
-      "retrieved_at": "2026-12-13T05:51:34.219332Z",
+      "retrieved_at": "2026-12-13T06:19:27.619126Z",
       "query": "houseplant leaf disease photo diagnosis",
       "metadata": {
         "doi": "10.5555/demo.0002",
@@ -1808,7 +1986,7 @@
     }
   ],
   "limitations": {
-    "retrieved_at": "2026-12-13T05:51:34.206178Z",
+    "retrieved_at": "2026-12-13T06:19:27.610209Z",
     "providers": [
       {
         "provider": "tavily",
@@ -1984,8 +2162,11 @@
   "generation": null,
   "evaluation": {
     "engine": "v2",
-    "schema_version": 2,
+    "schema_version": 3,
     "rubric": "software",
+    "novelty_family": "commercial",
+    "novelty_family_reason": "your category (AI/ML) does not say, and the submission's intended contribution reads as an offering for users or customers (a product, service or programme)",
+    "research_maturity": null,
     "contributions": [
       {
         "id": "C1",

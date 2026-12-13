@@ -114,16 +114,43 @@ STANDINS = {
 }
 
 
-# The kind of novelty for each novelty criterion, judged by hand from the recorded sources
-# (core_contribution, methodological, integration, application, capability).
-NOVELTY_KIND = {
-    "concept": ("combination", "incremental", "combination", "adaptation", "combination"),
-    "foodwaste": ("incremental", "incremental", "combination", "adaptation", "incremental"),
-    "peak": ("combination", "incremental", "combination", "adaptation", "incremental"),
-    "velnora": ("combination", "incremental", "combination", "adaptation", "combination"),
-    "gcace": ("combination", "incremental", "new_mechanism", "adaptation", "incremental"),
+# Novelty in the family rubrics (13 Dec 2026), written by hand from the same recorded sources:
+# key -> (contribution kind, novelty claim, [(criterion, supported rating, status, source ids, proposed rating, applies, parts)]).
+# Contribution ids follow the hierarchy built in v2_model (core C1.., supporting C1.1..).
+NA = (None, I, [], None, False, [])
+NOVELTY_V3 = {
+    "concept": ("offering", {
+        "contribution": "evidence-backed idea reports that cite retrieved sources and withhold unsupported scores",
+        "differs": "AI idea validators such as S7 and S9 give unsourced verdicts and always give scores",
+        "test": "compare report accuracy against expert reviews of a sample of ideas", "maturity": "n/a"},
+        [("advance", 1, S, ["S7", "S9", "S2"], 2, True, ["C1"]), ("product", 2, S, ["S7", "S11"], 2, True, ["C1"]),
+         ("service", 1, S, ["S7"], 1, True, ["C2"]), ("business", *NA)]),
+    "foodwaste": ("offering", {
+        "contribution": "forecast mess consumption from attendance, menu, timetable, weather and student feedback",
+        "differs": "S5 and S11 forecast canteen demand from sales history without academic calendars or feedback",
+        "test": "compare waste and shortages against current cooking quantities over one semester", "maturity": "n/a"},
+        [("advance", 1, S, ["S5", "S11"], 1, True, ["C1"]), ("product", 1, S, ["S44", "S42"], 2, True, ["C1"]),
+         ("service", 1, S, ["S34"], 1, True, ["C2"]), ("business", *NA)]),
+    "peak": ("knowledge", {
+        "contribution": "an automated MSI pipeline carrying Bootstrap uncertainty from lake mapping to inundation mapping",
+        "differs": "S43 and S6 map lakes or route floods separately, without uncertainty carried between stages",
+        "test": "compare mapped areas and hazard ranges with field surveys and optical maps", "maturity": "design"},
+        [("advance", 1, S, ["S6", "S43"], 2, True, ["C1"]), ("method", 1, S, ["S43", "S25"], 1, True, ["C2"]),
+         ("theory", *NA), ("resource", *NA), ("integration", 2, S, ["S43", "S6"], 3, True, ["C1", "C1.1"])]),
+    "velnora": ("offering", {
+        "contribution": "a 30-day journey to a first paying customer, with a fee split into cashback and mentor pay",
+        "differs": "S6 and S23 teach entrepreneurship without a customer target or a partly refunded fee",
+        "test": "pilot: share of learners with a paying customer within 30 days against a course", "maturity": "n/a"},
+        [("advance", 1, S, ["S6", "S23"], 2, True, ["C1"]), ("product", 1, S, ["S34"], 1, True, ["C2"]),
+         ("service", 2, S, ["S6", "S34"], 2, True, ["C1"]), ("business", 2, S, ["S23"], 2, True, ["C1.1"])]),
+    "gcace": ("knowledge", {
+        "contribution": "confidence-sequence monitoring of LLM quality from judge scores rectified by a small human audit, with agreement studies",
+        "differs": "S56 attributes drift with probe sets; S55 and S53 neither rectify judge error nor measure judge repeatability",
+        "test": "ShiftSuite: detection delay, false alarms and estimation accuracy with labelled change points", "maturity": "design"},
+        [("advance", 2, S, ["S56", "S55"], 3, True, ["C2", "C3"]), ("method", 2, S, ["S53", "S55"], 3, True, ["C2", "C3"]),
+         ("theory", 1, S, ["S56"], 3, True, ["C3"]), ("resource", 2, S, ["S56"], 3, True, ["C1.2"]),
+         ("integration", 2, S, ["S56", "S55"], 3, True, ["C1", "C2", "C3"])]),
 }
-NOVELTY_KEYS = ("core_contribution", "methodological", "integration", "application", "capability")
 
 
 def _overlap(t):
@@ -140,7 +167,8 @@ def v2_model(key: str, recorded: dict) -> dict:
     for t, k, e, q in contributions:
         if not e:
             cores[0]["supporting"].append(t[:80])
-    model["LLMProfileV2"] = {**model["LLMProfile"], "contributions": cores}
+    kind, claim, novelty = NOVELTY_V3[key]
+    model["LLMProfileV2"] = {**model["LLMProfile"], "contributions": cores, "contribution_kind": kind}
     ids = {}
     n = 0
     for i, c in enumerate(cores, start=1):
@@ -156,9 +184,12 @@ def v2_model(key: str, recorded: dict) -> dict:
                 item["covers"] = [old_ids[c] for c in overlaps[item["source_id"]][5] if old_ids.get(c)]
             else:
                 item["overlap"], item["covers"] = None, []
-    model["LLMSynthesisV2"] = {**model["LLMSynthesis"], "assessment": {
-        dim: [{"id": k, "rating": r if st != I else None, "src": ids_, "quote": "", "why": "Stand-in rating written by hand from the recorded sources.",
-               "against": [], "benefit": b, "full": f,
-               "novelty": NOVELTY_KIND[key][NOVELTY_KEYS.index(k)] if dim == "novelty" else "n/a"} for k, r, st, ids_, f, b in rows]
-        for dim, rows in assessment.items()}}
+    why = "Stand-in rating written by hand from the recorded sources."
+    answer = {dim: [{"id": k, "rating": r if st != I else None, "src": ids_, "quote": "", "why": why, "against": [], "benefit": b,
+                     "full": f, "applies": True, "parts": []} for k, r, st, ids_, f, b in rows]
+              for dim, rows in assessment.items() if dim != "novelty"}
+    answer["novelty"] = [{"id": k, "rating": r if st != I else None, "src": ids_, "quote": "", "why": why, "against": [], "benefit": "n/a",
+                          "full": f, "applies": ap, "parts": parts} for k, r, st, ids_, f, ap, parts in novelty]
+    answer["novelty_claim"] = claim
+    model["LLMSynthesisV2"] = {**model["LLMSynthesis"], "assessment": answer}
     return model

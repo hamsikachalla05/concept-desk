@@ -87,13 +87,18 @@ class LLMProfileV2(LLMProfile):
     model_config = ConfigDict(json_schema_extra=_all_required)  # a model may skip optional fields
 
     contributions: list[LLMContribution] = Field(description="the core contributions, most central first, each with its supporting components")
+    contribution_kind: Literal["knowledge", "offering"] = Field(
+        description="what the idea intends to contribute: knowledge (a method, result, theory, dataset or benchmark, as research) or "
+                    "an offering (a product, service, programme or business for users or customers). Decide by the intended "
+                    "contribution, not by how technical it is")
 
 
 CONTRIBUTIONS_ASK = ("\nAlso fill contributions as a hierarchy. A core contribution is something the idea would not be itself without "
                      "(its central method, capability, outcome or the integration of its parts); a supporting component is a method, step "
                      "or feature that serves a core contribution. List only the real core contributions (most ideas have one to three), "
                      "put every other part under the core contribution it serves, keep the submitter's methods, numbers and constraints, "
-                     "and give each core contribution a search query.")
+                     "and give each core contribution a search query. Set contribution_kind by what the idea means to contribute: "
+                     "knowledge (research) or an offering (product, service, programme).")
 
 
 def understanding_prompt(idea: dict, searches: str = "") -> str:
@@ -310,16 +315,31 @@ class LLMCriterion(BaseModel):
     why: str = Field(description="at most 25 words: why this level and not the next one")
     against: list[str] = Field(description="ids of sources that point the other way; usually empty")
     benefit: Literal["proposed", "demonstrated", "n/a"] = Field(description="advantages and gains: proposed (planned) or demonstrated (shown by results); else n/a")
-    full: int | None = Field(description="feasibility only: the rating for the full vision (rating is the minimal first version); else null")
-    novelty: Literal["new_mechanism", "incremental", "combination", "adaptation", "unclear", "n/a"] = Field(
-        description="novelty criteria only: what kind of novelty this is - new_mechanism (works in a way the closest sources do not), "
-                    "incremental (an improvement of a known approach), combination (established parts put together), adaptation "
-                    "(an existing model for a new audience, market or place), unclear; other dimensions: n/a")
+    full: int | None = Field(description="feasibility: the rating for the full vision (rating is the minimal first version); novelty: "
+                                         "the proposed rating, if the proposal's claims hold (rating is what the compared sources "
+                                         "support); else null")
+    applies: bool = Field(description="novelty innovation axes: false when the idea makes no contribution of this kind at all (an "
+                                      "ordinary element it does not present as new); true otherwise, also when evidence is missing")
+    parts: list[str] = Field(description="novelty: the contribution ids (C1, C2.1) this rating is about; else empty")
+
+
+class LLMNoveltyClaim(BaseModel):
+    """What is claimed to be new, stated so it can be checked; empty strings when the submission does not say."""
+
+    model_config = ConfigDict(json_schema_extra=_all_required)  # a model may skip optional fields
+
+    contribution: str = Field(description="at most 20 words: the concrete new thing the idea contributes; empty if none is stated")
+    differs: str = Field(description="at most 25 words: how it differs from the closest existing approaches, naming them; empty if unclear")
+    test: str = Field(description="at most 20 words: how the claim could be checked (an experiment, measurement, proof or pilot); empty if none")
+    maturity: Literal["concept", "design", "preliminary", "validated", "n/a"] = Field(
+        description="research only, from the submission: concept, design (methods and evaluation plan), preliminary (early results "
+                    "or a proof sketch), validated (results or proofs reported); otherwise n/a")
 
 
 class LLMAssessment(BaseModel):
     model_config = ConfigDict(json_schema_extra=_all_required)  # a model may skip optional fields
 
+    novelty_claim: LLMNoveltyClaim
     novelty: list[LLMCriterion]
     differentiation: list[LLMCriterion]
     feasibility: list[LLMCriterion]
@@ -334,9 +354,11 @@ class LLMSynthesisV2(LLMSynthesis):
 
 ASSESSMENT_ASK = (
     "\nFinally fill assessment, one compact entry per criterion in RUBRICS, from the digest only. rating null when the evidence does "
-    "not allow a rating: better than guessing. Failed or empty searches are never originality, and an exact combination missing "
-    "from the sources is not originality either: rate novelty by what works differently from the closest cited sources, and set "
-    "novelty to the kind of novelty (new_mechanism only when you can name the mechanism and cite the baseline). Use comparisons for novelty and "
+    "not allow a rating: better than guessing. Novelty uses the family in RUBRICS: fill novelty_claim first, then rate advance and "
+    "every innovation axis twice, rating = what the compared sources support, full = if the proposal's claims hold. applies=false "
+    "for an axis the idea makes no contribution on (do not rate unrelated axes 0); parts = the contribution ids. Complexity, "
+    "jargon, ambition, an unseen combination or a new audience alone are not novelty; failed searches are never originality; an "
+    "open question is significance (potential), not novelty. Use comparisons for novelty and "
     "differentiation. src: only ids in the digest. The submitter's plans are proposed benefits. Feasibility: rating = minimal first "
     "version, full = the full vision. Never use one dimension's rating inside another. Keep why short: no restating the anchors or "
     "the sources.")

@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field, field_validator
 # How reports are scored and labelled. Change it whenever the rules change: saved reports
 # made another way are then marked as outdated, and saved model answers are not reused.
 METHODOLOGY_V1 = "2026-12-12.2"
-METHODOLOGY_V2 = "2026-12-12.v2"
+METHODOLOGY_V2 = "2026-12-13.v2"  # novelty in two families, proposed and evidence-supported
 METHODOLOGY = METHODOLOGY_V2  # the default engine's; see current_methodology()
 
 
@@ -148,6 +148,7 @@ class IdeaProfile(BaseModel):
     search_queries: SearchQueries = Field(default_factory=SearchQueries)
     generated_by: Literal["llm", "heuristic"] = "heuristic"
     idea_type: str | None = None  # software | hardware | research | consumer_product | service
+    contribution_kind: str | None = None  # knowledge | offering: what the idea intends to contribute (engine v2)
 
 
 class Competitor(BaseModel):
@@ -231,7 +232,11 @@ class CriterionResult(BaseModel):
     adjustments: list[str] = Field(default_factory=list)  # caps and corrections Python applied, and why
     benefit: Literal["proposed", "demonstrated", "n/a"] | None = None
     contradicted_by: list[str] = Field(default_factory=list)
-    novelty_type: str | None = None  # novelty criteria: new_mechanism, incremental, combination, adaptation or unclear
+    novelty_type: str | None = None  # reports of 13 Dec 2026 (2026-12-12.v2) only; no longer set
+    # novelty innovation axes: whether the idea makes this kind of contribution at all, and how the axis counted
+    applicable: bool = True
+    role: str | None = None
+    parts: list[str] = Field(default_factory=list)  # contribution ids a novelty rating is about
 
 
 class ScoreVariant(BaseModel):
@@ -269,6 +274,7 @@ class Score(BaseModel):
     limitations: list[str] = Field(default_factory=list)
     next_action: str | None = None
     variants: list[ScoreVariant] = Field(default_factory=list)
+    notes: list[str] = Field(default_factory=list)  # descriptive labels shown with the score (rubric used, research maturity)
 
 
 class FeasibilityFactor(BaseModel):
@@ -378,8 +384,11 @@ class ContributionCoverage(BaseModel):
 
 class Evaluation(BaseModel):
     engine: Literal["v2"] = "v2"
-    schema_version: int = 2
+    schema_version: int = 2  # 3 from 13 Dec 2026: novelty families
     rubric: str  # which potential rubric was used
+    novelty_family: str | None = None  # research | commercial
+    novelty_family_reason: str | None = None
+    research_maturity: str | None = None  # concept | design | preliminary | validated (research family only; descriptive)
     contributions: list[Contribution] = Field(default_factory=list)
     comparisons: list[SolutionComparison] = Field(default_factory=list)
     distributed: list[ContributionCoverage] = Field(default_factory=list)

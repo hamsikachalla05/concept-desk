@@ -40,9 +40,13 @@ def ctx(sources=None, comparisons=None, kind="software", category="software", we
                       category=category, searches_worked={"web": web, "papers": papers}, **kw)
 
 
-def crit(key, rating, status="supported", ids=("S1",), quote="", benefit="n/a", contra=(), full=None, novelty="new_mechanism"):
+def crit(key, rating, status="supported", ids=("S1",), quote="", benefit="n/a", contra=(), full=None, applies=True, parts=()):
     return {"criterion": key, "rating": rating, "rating_full": full, "status": status, "reasoning": "r", "source_ids": list(ids),
-            "quote": quote, "contradicting_source_ids": list(contra), "benefit": benefit, "novelty": novelty}
+            "quote": quote, "contradicting_source_ids": list(contra), "benefit": benefit, "applies": applies, "parts": list(parts)}
+
+
+CLAIM = {"contribution": "a new way to rank the drift alarms", "differs": "existing monitors S1 and S2 rank alarms by size only",
+         "test": "compare false alarm rates on a labelled benchmark", "maturity": "design"}
 
 
 def dim(*criteria, action="", limits=()):
@@ -59,7 +63,7 @@ def full_assessment(r=3, ids=("S1",)):
     """Every criterion of every synthesis-rated dimension rated r, citing ids."""
     def all_of(rubric):
         return dim(*[crit(c.key, r, ids=ids, full=r) for c in rubric.criteria])
-    return {"novelty": all_of(rb.NOVELTY), "differentiation": all_of(rb.DIFFERENTIATION), "feasibility": all_of(rb.FEASIBILITY),
+    return {"novelty_claim": CLAIM, "novelty": all_of(rb.NOVELTY), "differentiation": all_of(rb.DIFFERENTIATION), "feasibility": all_of(rb.FEASIBILITY),
             "potential": all_of(rb.POTENTIAL["software"])}
 
 
@@ -72,7 +76,8 @@ def score(scores, key):
 
 def test_every_rubric_sums_to_one_and_has_an_essential_criterion():
     for r in rb.all_rubrics():
-        assert abs(sum(c.weight for c in r.criteria) - 1) < 1e-9, r.name
+        total = sum(c.weight for c in r.criteria) + (sum(r.aggregate[1:]) if r.aggregate else 0)
+        assert abs(total - 1) < 1e-9, r.name
         assert r.essential, r.name
         assert all(len(c.anchors) == 5 and all(a.strip() for a in c.anchors) for c in r.criteria)
 
@@ -90,7 +95,7 @@ def test_unknown_is_never_zero_and_weights_renormalise():
 @pytest.mark.parametrize("seed", range(40))
 def test_monotone_in_every_criterion(seed):
     rnd = random.Random(seed)
-    weights = [c.weight for c in rb.NOVELTY.criteria]
+    weights = [c.weight for c in rb.DIFFERENTIATION.criteria]  # novelty's own aggregation: test_novelty_calibration
     ratings = [rnd.choice([None, 0, 1, 2, 3, 4]) for _ in weights]
     base, _ = ev.weighted(zip(weights, ratings))
     for i, r in enumerate(ratings):
@@ -112,15 +117,15 @@ def test_identical_assessments_give_identical_scores_in_any_order():
 
 def test_invalid_ratings_are_insufficient_not_clamped():
     c = ctx(comparisons=[comparison("S1")])
-    res = ev.assess(rb.NOVELTY, dim(crit("core_contribution", 7), crit("methodological", -1), crit("integration", 2.5),
-                                    crit("application", "3"), crit("capability", True)), c)
+    res = ev.assess(rb.NOVELTY, dim(crit("advance", 7), crit("product", -1), crit("service", 2.5),
+                                    crit("business", "3"), crit("business", True)), c)
     assert all(r.rating is None and r.status == "insufficient" for r in res)
     assert any("not a rating from 0 to 4" in a for r in res for a in r.adjustments)
 
 
 def test_missing_criteria_are_not_zero():
     c = ctx(comparisons=[comparison("S1"), comparison("S2")])
-    res = ev.assess(rb.NOVELTY, dim(crit("core_contribution", 4)), c)
+    res = ev.assess(rb.DIFFERENTIATION, dim(crit("advantages", 4)), c)
     rated = [r for r in res if r.rating is not None]
     assert len(rated) == 1 and ev.weighted((r.weight, r.rating) for r in res)[0] == 100
 
@@ -165,7 +170,7 @@ def test_thresholds_are_configurable():
 
 def test_not_every_score_is_withheld_with_partial_evidence():
     """Reasonable partial evidence gives provisional scores, not a page of withheld ones."""
-    a = {"novelty": dim(crit("core_contribution", 3), crit("methodological", 2), crit("integration", 3, status="insufficient")),
+    a = {"novelty_claim": CLAIM, "novelty": dim(crit("advance", 3), crit("product", 2), crit("service", 3, status="insufficient")),
          "differentiation": dim(crit("advantages", 3, status="submission_only", ids=()), crit("improvement", 2)),
          "feasibility": dim(crit("implementability", 3, status="submission_only", ids=(), full=2),
                             crit("cost_time", 3, status="submission_only", ids=(), full=1)),
@@ -228,10 +233,10 @@ def test_proposed_benefits_are_capped_below_demonstrated():
 
 def test_one_highly_overlapping_solution_bounds_novelty_and_sets_similarity():
     comps = [comparison("S1", contribution=4, problem=4, method=4, capability=4, outcomes=4, covers=("C1", "C2"))]
-    scores, record = ev.evaluate({"novelty": dim(crit("core_contribution", 4), crit("methodological", 4))}, ctx(comparisons=comps))
+    scores, record = ev.evaluate({"novelty_claim": CLAIM, "novelty": dim(crit("advance", 4), crit("product", 4))}, ctx(comparisons=comps))
     nov, sim = score(scores, "novelty"), score(scores, "similarity")
     assert sim.value == 100 and record.closest_match == "S1"
-    core = next(r for r in nov.criteria_detail if r.key == "core_contribution")
+    core = next(r for r in nov.criteria_detail if r.key == "advance")
     assert core.rating == 1 and any("overlaps the core contribution" in a for a in core.adjustments)
     assert core.contradicted_by  # a big correction is an unresolved contradiction
     assert nov.confidence == "low"
@@ -266,7 +271,7 @@ def test_high_similarity_and_high_potential_are_independent():
 def test_high_novelty_and_low_feasibility():
     comps = [comparison("S1", contribution=0, problem=2, method=0, capability=1, outcomes=1),
              comparison("S2", contribution=0, problem=2, method=1, capability=1, outcomes=1)]
-    a = {"novelty": dim(*[crit(c.key, 4) for c in rb.NOVELTY.criteria]),
+    a = {"novelty_claim": CLAIM, "novelty": dim(*[crit(c.key, 4) for c in rb.NOVELTY.criteria]),
          "feasibility": dim(*[crit(c.key, 0, status="submission_only", ids=(), full=0) for c in rb.FEASIBILITY.criteria])}
     scores, _ = ev.evaluate(a, ctx(comparisons=comps))
     assert score(scores, "novelty").value == 100 and score(scores, "feasibility").value == 0
@@ -274,7 +279,7 @@ def test_high_novelty_and_low_feasibility():
 
 def test_low_novelty_and_high_differentiation():
     comps = [comparison("S1", contribution=3)]
-    a = {"novelty": dim(*[crit(c.key, 1) for c in rb.NOVELTY.criteria]),
+    a = {"novelty_claim": CLAIM, "novelty": dim(*[crit(c.key, 1) for c in rb.NOVELTY.criteria]),
          "differentiation": dim(crit("advantages", 4), crit("improvement", 4, benefit="demonstrated"), crit("limitations", 4, ids=("S2",)),
                                 crit("distinctiveness", 3))}
     scores, _ = ev.evaluate(a, ctx(comparisons=comps))
@@ -291,12 +296,12 @@ def test_research_without_commercial_demand_uses_the_research_rubric():
 
 
 def test_missing_or_failed_searches_never_become_novelty():
-    a = {"novelty": dim(*[crit(c.key, 4) for c in rb.NOVELTY.criteria])}
+    a = {"novelty_claim": CLAIM, "novelty": dim(*[crit(c.key, 4) for c in rb.NOVELTY.criteria])}
     comps = [comparison("S1", contribution=1), comparison("S2", contribution=1)]
     failed = score(ev.evaluate(a, ctx(comparisons=comps, web=0.4))[0], "novelty")
     assert failed.state == "withheld" and failed.value is None
     partial = score(ev.evaluate(a, ctx(comparisons=comps, web=0.6))[0], "novelty")
-    core = next(r for r in partial.criteria_detail if r.key == "core_contribution")
+    core = next(r for r in partial.criteria_detail if r.key == "advance")
     assert partial.state == "provisional" and core.rating == 3 and partial.confidence == "low"
     nothing = score(ev.evaluate(a, ctx(comparisons=[]))[0], "novelty")
     assert nothing.state == "withheld"  # nothing to compare with is not originality
@@ -355,7 +360,7 @@ def test_abstract_only_novelty_is_at_most_medium_and_provisional():
     srcs = {f"S{i}": src(i, "paper", owner=f"a{i}", rel=0.9) for i in range(1, 6)}
     comps = ev.compare([(f"S{i}", f"P{i}", "paper", {"problem": 2, "contribution": 1, "methodology": 1, "capability": 1, "outcomes": 1},
                          ["C1", "C2"]) for i in range(1, 6)], CONTRIBS, srcs)
-    a = {"novelty": dim(*[crit(c.key, 3, ids=("S1", "S2", "S3", "S4")) for c in rb.NOVELTY.criteria])}
+    a = {"novelty_claim": CLAIM, "novelty": dim(*[crit(c.key, 3, ids=("S1", "S2", "S3", "S4")) for c in rb.NOVELTY.criteria])}
     s = score(ev.evaluate(a, ctx(sources=srcs, comparisons=comps, kind="research", category="research"))[0], "novelty")
     assert s.state == "provisional" and s.confidence in ("low", "medium")
     assert any("abstracts" in x for x in s.confidence_caps) or s.confidence == "low"
@@ -378,7 +383,7 @@ def test_mixed_providers_noted():
 def test_non_english_and_very_short_or_long_text():
     a = full_assessment(2)
     for d in a.values():
-        for x in d["criteria"]:
+        for x in d.get("criteria", []):
             x["reasoning"] = "La propuesta reutiliza un método conocido. " * 50
     scores, _ = ev.evaluate(a, ctx(comparisons=[comparison("S1")]))
     assert all(s.value is not None for s in scores)

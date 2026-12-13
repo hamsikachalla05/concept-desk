@@ -72,13 +72,13 @@ def test_velnora_margin_still_sets_economic_sustainability_to_zero():
     assert sus.rating == 0
 
 
-def test_velnora_novelty_from_an_unseen_combination_is_no_longer_rated_high():
-    """The second live Velnora answer rated core originality 3 because 'combining 30-day customer acquisition
-    with a cashback split is not in sources', and integration 3 from the submission alone."""
-    scores, _ = replay("velnora_b")
+@pytest.mark.parametrize("key", sorted(LIVE))
+def test_answers_in_the_old_novelty_format_are_not_read_as_the_new_rubric(key):
+    """These answers predate the novelty families (criteria core_contribution, methodological ...). They are
+    not mapped onto the new criteria: novelty is withheld and the unknown criteria are flagged."""
+    scores, _ = replay(key)
     nov = next(s for s in scores if s.key == "novelty")
-    assert nov.value < before("velnora_b")["novelty"].value
-    assert all(r.rating is None or r.rating <= 2 for r in nov.criteria_detail)
+    assert nov.state == "withheld" and nov.value is None
 
 
 def test_print_before_after(capsys):

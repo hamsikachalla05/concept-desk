@@ -209,17 +209,20 @@ def v2_answers(ids: dict[str, str]) -> dict:
         interp[group] = [{**x, "overlap": ov[x["source_id"]][0], "covers": ov[x["source_id"]][1]} if x["source_id"] in ov
                          else {**x, "overlap": None, "covers": []} for x in interp[group]]
 
-    def c(key, rating, status, ids_, why, quote="", full=None, benefit="n/a", novelty="n/a"):
+    def c(key, rating, status, ids_, why, quote="", full=None, benefit="n/a", applies=True, parts=()):
         return {"id": key, "rating": rating, "src": ids_ if status == "supported" else [], "quote": quote, "why": why,
-                "against": [], "benefit": benefit, "full": full, "novelty": novelty}
+                "against": [], "benefit": benefit, "full": full, "applies": applies, "parts": list(parts)}
     assessment = {
+        "novelty_claim": {"contribution": "a care plan with a recovery journal that follows up a photo diagnosis",
+                          "differs": "LeafLens diagnoses once and Greenhouse Notes only journals; neither follows a treatment",
+                          "test": "compare plant recovery for owners with and without the journal over a month", "maturity": "n/a"},
         "novelty": [
-            c("core_contribution", 2, "supported", [lens, notes], "Diagnosis exists (LeafLens) and journals exist (Greenhouse Notes); joining them is the new part.", novelty="combination"),
-            c("methodological", 1, "supported", [paper, classifier], "Leaf photo classification is an established method.", novelty="incremental"),
-            c("integration", 2, "supported", [lens, notes], "Diagnosis linked to a tracked recovery is not offered by either product.", novelty="combination"),
-            c("application", 1, "supported", [lens], "Houseplant owners are already served.", novelty="adaptation"),
-            c("capability", 2, "supported", [shed], "Follow-up after a diagnosis is missing in most apps.",
-              quote="Most plant apps lack a follow-up after the first diagnosis of a sick houseplant", novelty="incremental")],
+            c("advance", 1, "supported", [lens, notes], "Diagnosis (LeafLens) and journals (Greenhouse Notes) exist; joining them is a small step.",
+              full=2, parts=["C2"]),
+            c("product", 2, "supported", [shed], "Follow-up after a diagnosis is missing in most apps; the journal adds it.",
+              quote="Most plant apps lack a follow-up after the first diagnosis of a sick houseplant", full=2, parts=["C2"]),
+            c("service", 1, "supported", [lens], "An app with a care plan, as other plant apps offer.", full=1, parts=["C1"]),
+            c("business", None, "insufficient", [], "No business model is described as new.", applies=False)],
         "differentiation": [
             c("advantages", 3, "submission_only", [], "A record of what worked would help owners choose the next step.", benefit="proposed"),
             c("improvement", 3, "supported", [lens], "Better than LeafLens only if the journal changes what owners do.", benefit="proposed"),
@@ -241,7 +244,7 @@ def v2_answers(ids: dict[str, str]) -> dict:
             c("adoption", 2, "supported", [lens, sprout], "Owners already use plant apps, so switching is the barrier."),
             c("extensibility", 2, "submission_only", [], "Could add more plant types.")],
     }
-    return {**base, "LLMProfileV2": {**PROFILE, "contributions": CONTRIBUTIONS}, "LLMInterpretationV2": interp,
+    return {**base, "LLMProfileV2": {**PROFILE, "contributions": CONTRIBUTIONS, "contribution_kind": "offering"}, "LLMInterpretationV2": interp,
             "LLMSynthesisV2": {**base["LLMSynthesis"], "assessment": assessment}}
 
 
@@ -257,7 +260,7 @@ def pipeline(llm) -> ResearchPipeline:
 
 async def main() -> None:
     # A first pass, only to learn which id each source gets.
-    first = pipeline(FakeLLM({"LLMProfile": PROFILE, "LLMProfileV2": {**PROFILE, "contributions": CONTRIBUTIONS}}))
+    first = pipeline(FakeLLM({"LLMProfile": PROFILE, "LLMProfileV2": {**PROFILE, "contributions": CONTRIBUTIONS, "contribution_kind": "offering"}}))
     await first.run(IDEA)
     keys = [s.url.split("//")[1].split(".example")[0].split("/")[-1] for s in first.registry.all()]
     ids = dict(zip(keys, (s.id for s in first.registry.all()), strict=True))

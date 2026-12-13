@@ -290,15 +290,20 @@ def _v2_score(s, st, table, W) -> list:
     if s.higher_is:
         out.append(Paragraph(f"Higher means {escape(s.higher_is)}.", st["small"]))
     out.append(Paragraph(escape(s.explanation), st["small"]))
+    for n in s.notes:
+        out.append(Paragraph(escape(n), st["small"]))
     for v in s.variants:
         out.append(Paragraph(f"{escape(v.label)}: {v.value if v.value is not None else 'withheld'} ({v.state})", st["small"]))
     rows = [["Criterion (weight)", "Rating", "Basis and evidence"]]
+    prop = {c.key: c for v in s.variants if v.key == "proposed" for c in v.criteria_detail}
     for c in s.criteria_detail:
         ev = "; ".join(f"[{e.source_id}] {e.exists}" + (" (quote found)" if e.quote_checked else "") for e in c.evidence)
-        note = " ".join(filter(None, [STATUS_TEXT.get(c.status, c.status), ev, escape(c.reasoning[:300]),
-                                      *(f"Adjusted: {escape(a)}" for a in c.adjustments)]))
+        basis = "not part of this idea" if not c.applicable else STATUS_TEXT.get(c.status, c.status)
+        note = " ".join(filter(None, [basis, f"Counts as: {escape(c.role)}." if c.role and c.applicable else "", ev,
+                                      escape(c.reasoning[:300]), *(f"Adjusted: {escape(a)}" for a in c.adjustments)]))
         rows.append([f"{escape(c.name)} ({round(c.weight * 100)}%{', essential' if c.essential else ''})",
-                     "not rated" if c.rating is None else f"{c.rating}/4", note])
+                     "n/a" if not c.applicable else ("not rated" if c.rating is None else f"{c.rating}/4")
+                     + (f" (if claims hold: {prop[c.key].rating}/4)" if c.key in prop and prop[c.key].rating is not None else ""), note])
     out.append(table(rows, [W * 0.32, 18 * mm, W * 0.68 - 18 * mm]))
     if s.confidence_parts:
         out.append(Paragraph("Confidence: " + ", ".join(f"{k.replace('_', ' ')} {round(v * 100)}%" for k, v in s.confidence_parts.items()), st["small"]))

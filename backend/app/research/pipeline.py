@@ -643,6 +643,7 @@ class ResearchPipeline:
                          viability_problem=self._viability(), category_note=note, provider_note=pnote,
                          min_coverage=s.eval_min_coverage, provisional_coverage=s.eval_provisional_coverage,
                          assessment_missing=None if self.assessment is not None else self.assessment_missing)
+        ctx.family, ctx.family_reason = self._novelty_family(idea, profile)
         scores, record = ev.evaluate(self.assessment, ctx)
         for f in ctx.flags:
             self.registry.flag("warning", f)
@@ -1031,6 +1032,7 @@ class ResearchPipeline:
         sources = {x.id: x for x in self.registry.all()}
         comparisons = ev.compare(self.overlaps, profile.contributions, sources)
         _, potential = rb.potential_rubric(idea.category, self.kind)
+        family, _ = self._novelty_family(idea, profile)
         worked = self._searches_worked(self._providers or [])
         digest["known_difficulties"] = [f"{d} (keyword hint only; may be wrong)" for d in digest.get("known_difficulties", [])]
         return {
@@ -1039,8 +1041,17 @@ class ResearchPipeline:
                             for c in comparisons[:12]],
             "searches_worked": {k: round(v, 2) for k, v in worked.items()},
             "category": idea.category,
-            "RUBRICS": "\n".join(rb.prompt_text(r) for r in (rb.NOVELTY, rb.DIFFERENTIATION, rb.FEASIBILITY, potential)),
+            "RUBRICS": "\n".join(rb.prompt_text(r) for r in (rb.NOVELTY_RUBRICS[family], rb.DIFFERENTIATION, rb.FEASIBILITY, potential)),
         }
+
+    def _novelty_family(self, idea: IdeaIn, profile: IdeaProfile) -> tuple[str, str]:
+        """Which novelty rubric applies, and why: the person's category where it says, else what the idea means to contribute."""
+        family, why = rb.novelty_family(idea.category, profile.contribution_kind, self.kind)
+        reads = {"knowledge": "research", "offering": "commercial"}.get(profile.contribution_kind or "")
+        if reads and reads != family and idea.category in rb.CATEGORY_FAMILY:
+            why += (f" (the submission itself reads as {'research' if reads == 'research' else 'an offering for users'}; change the "
+                    "category and run it again if that is wrong)")
+        return family, why
 
     def _guide(self, idea: IdeaIn) -> str:
         return GUIDES[self.kind].guide + (f"\n{BUSINESS_LENS}" if self.business else "")

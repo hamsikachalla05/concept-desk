@@ -43,13 +43,6 @@ CONFIDENCE_WEIGHTS = {"contribution_coverage": 0.30, "source_quality": 0.20, "di
                       "independence": 0.10, "inspection_depth": 0.10, "consistency": 0.10}
 LEVELS = ["low", "medium", "high"]
 STATUS = ("supported", "submission_only", "insufficient")
-NOVELTY_TYPE_TEXT = {
-    "incremental": "an incremental improvement of a known approach",
-    "combination": "a combination of established parts; an unseen combination is not by itself originality",
-    "adaptation": "an existing model brought to a new audience, market or place",
-    "unclear": "the kind of novelty was not identified, so a high rating is not supported",
-    "new_mechanism": "",
-}
 
 
 def _lower(level: str, to: str) -> str:
@@ -74,6 +67,9 @@ class Context:
     provisional_coverage: float = 0.4
     assessment_missing: str | None = None  # why the model's assessment is not available
     flags: list[str] = field(default_factory=list)
+    family: str = "commercial"  # novelty rubric family: research | commercial
+    family_reason: str | None = None
+    claim: Any = None  # the model's novelty_claim: contribution, differs, test, maturity
 
     @property
     def relevant_searches(self) -> float:
@@ -240,7 +236,74 @@ def _get(obj: Any, name: str, default: Any = None) -> Any:
     return getattr(obj, name, default)
 
 
-def assess(rubric: rb.Rubric, dim: Any, ctx: Context, *, attr: str = "rating") -> list[CriterionResult]:
+CLAIM_PARTS = (("contribution", "a concrete contribution"), ("differs", "how it differs from existing approaches"),
+               ("test", "a way to test the claim"))
+
+
+def claim_gaps(claim: Any) -> list[str]:
+    """What a novelty claim leaves out. Each part needs a few real words; terminology alone is not a contribution."""
+    gaps = []
+    for key, label in CLAIM_PARTS:
+        text = str(_get(claim, key, "") or "").strip()
+        if len(re.findall(r"[A-Za-z0-9\u0900-\u097F]{2,}", text)) < 4:
+            gaps.append(label)
+    return gaps
+
+
+def _independent(a: CriterionResult, b: CriterionResult) -> bool:
+    """Two axes count separately unless the model tied both to the same contribution."""
+    return not (a.parts and b.parts and set(a.parts) & set(b.parts))
+
+
+def aggregate(rubric: rb.Rubric, results: list[CriterionResult]) -> None:
+    """Novelty: sets each criterion's weight and role. The advance counts 40%, the strongest innovation axis 45%
+    and the best other axis about an independent contribution 15%. With no other applicable, independent axis the
+    15% is shared proportionally; when one applies but could not be rated, its 15% stays unrated (coverage falls)."""
+    w_adv, w_top, w_add = rubric.aggregate  # type: ignore[misc]
+    order = [c.key for c in rubric.criteria]
+    adv = next(r for r in results if r.essential)
+    axes = [r for r in results if r is not adv]
+    for r in axes:
+        r.weight = 0.0
+        if not r.applicable:
+            r.role = "not part of this idea"
+    applicable = [r for r in axes if r.applicable]
+    rated = sorted((r for r in applicable if r.rating is not None), key=lambda r: (-(r.rating or 0), order.index(r.key)))
+    adv.weight, adv.role = w_adv, "advance over the closest work"
+    if not applicable:
+        top = axes[0]
+        top.applicable, top.rating, top.status = True, 0, "submission_only"
+        top.anchor = rubric.criterion(top.key).anchors[0]  # type: ignore[union-attr]
+        top.role = "strongest innovation axis"
+        top.adjustments.append("No substantive innovation of any kind is described, so the strongest innovation axis counts as 0.")
+        adv.weight, top.weight = w_adv / (w_adv + w_top), w_top / (w_adv + w_top)
+        return
+    if not rated:
+        applicable[0].weight, applicable[0].role = w_top, "strongest innovation axis (not rated)"
+        return
+    top = rated[0]
+    top.weight, top.role = w_top, "strongest innovation axis"
+    others = [r for r in applicable if r is not top]
+    for r in others:
+        if not _independent(r, top):
+            r.role = "same contribution as the strongest axis; not counted twice"
+    indep = [r for r in others if _independent(r, top)]
+    if not indep:
+        adv.weight, top.weight = w_adv / (w_adv + w_top), w_top / (w_adv + w_top)
+        top.adjustments.append("No additional, independent contribution applies, so its 15% is shared proportionally with the "
+                               "advance and this axis.")
+        return
+    best = next((r for r in rated[1:] if r in indep), None)
+    if best is None:
+        indep[0].weight, indep[0].role = w_add, "additional independent contribution (not rated)"
+    else:
+        best.weight, best.role = w_add, "additional independent contribution"
+    for r in indep:
+        if r.role is None:
+            r.role = "not counted: weaker than the counted axes"
+
+
+def assess(rubric: rb.Rubric, dim: Any, ctx: Context, *, attr: str = "rating", proposed: bool = False) -> list[CriterionResult]:
     """Validates the model's ratings for one dimension and applies the caps. Every criterion of the
     rubric gets a result; anything missing or invalid is insufficient evidence."""
     given: dict[str, Any] = {}
@@ -252,6 +315,8 @@ def assess(rubric: rb.Rubric, dim: Any, ctx: Context, *, attr: str = "rating") -
                 ctx.flags.append(f"{rubric.name}: the model rated an unknown criterion '{key[:40]}'; ignored.")
             continue
         given.setdefault(key, item)  # the first answer for a criterion counts
+    novelty = rubric.aggregate is not None
+    gaps = claim_gaps(ctx.claim) if novelty else []
     max_overlap = max((c.overlap.get("contribution") or 0 for c in ctx.comparisons), default=0)
     compared = [c for c in ctx.comparisons if c.whole_overlap is not None]
     used: set[tuple[str, str]] = set()
@@ -265,6 +330,17 @@ def assess(rubric: rb.Rubric, dim: Any, ctx: Context, *, attr: str = "rating") -
             continue
         raw_rating = _get(item, attr) if attr != "rating_full" else _get(item, "full", _get(item, "rating_full"))
         rating = valid_rating(raw_rating)
+        if novelty:
+            r.parts = [str(x) for x in (_get(item, "parts", []) or [])][:6]
+            if c.axis and _get(item, "applies", True) is False:
+                r.applicable = False
+                r.reasoning = str(_get(item, "why", None) or _get(item, "reasoning", "") or "")[:600]
+                results.append(r)
+                continue
+            if proposed:  # the proposed rating is never below what the evidence supports
+                supported_raw = valid_rating(_get(item, "rating"))
+                if rating is None or (supported_raw is not None and supported_raw > rating):
+                    rating, raw_rating = supported_raw, _get(item, "rating")
         src_ids = _get(item, "src", None)
         if src_ids is None:
             src_ids = _get(item, "source_ids", []) or []
@@ -310,7 +386,7 @@ def assess(rubric: rb.Rubric, dim: Any, ctx: Context, *, attr: str = "rating") -
         if status == "supported" and not ev:
             status = "submission_only"
             r.adjustments.append("Marked as supported, but no valid source was left: treated as judged from the submission.")
-        if c.basis == "comparison" and not compared:
+        if c.basis == "comparison" and not compared and not proposed:
             r.status, r.rating = "insufficient", None
             r.adjustments.append("Needs retrieved solutions to compare with, and none was compared.")
             results.append(r)
@@ -325,9 +401,9 @@ def assess(rubric: rb.Rubric, dim: Any, ctx: Context, *, attr: str = "rating") -
         if c.proposed_cap is not None and r.benefit != "demonstrated" and rating > c.proposed_cap:
             rating = c.proposed_cap
             r.adjustments.append(f"Capped at {c.proposed_cap}: the benefit is proposed, not demonstrated.")
-        if rubric is rb.NOVELTY and c.key == "core_contribution":
+        if novelty and c.essential:
             cap = max(0, 5 - max_overlap) if max_overlap >= 3 else 4
-            if ctx.relevant_searches < 0.75:
+            if ctx.relevant_searches < 0.75 and not proposed:
                 cap = min(cap, 3)
             if rating > cap:
                 rating = cap
@@ -339,44 +415,56 @@ def assess(rubric: rb.Rubric, dim: Any, ctx: Context, *, attr: str = "rating") -
             r.adjustments.append(f"Set to 0: {ctx.viability_problem}")
         if before - rating >= 2:
             r.contradicted_by = r.contradicted_by or ["(evidence elsewhere in this report)"]
-        # novelty: originality (rules, not contradictions: needs positive evidence, never only absence)
-        if rubric is rb.NOVELTY:
-            ntype = _get(item, "novelty", None)
-            ntype = ntype if ntype in rb.NOVELTY_TYPES else "unclear"
-            r.novelty_type = ntype
-            caps = rb.NOVELTY_TYPE_CAP[c.key]
-            if rating > caps[ntype]:
-                rating = caps[ntype]
-                r.adjustments.append(f"Capped at {rating}: {NOVELTY_TYPE_TEXT[ntype]}.")
-            if rating >= 3:
-                compared_ids = {x.source_id for x in ctx.comparisons}
-                if status != "supported" or not any(e.source_id in compared_ids for e in ev):
-                    rating = 2
-                    r.adjustments.append("Capped at 2: a rating of 3 or 4 needs cited compared sources that show what exists today; "
-                                         "this rests on the submission.")
-                elif len(ctx.on_topic) < 2:
-                    rating = 2
-                    r.adjustments.append("Capped at 2: fewer than two on-topic solutions were compared, so what already exists is not "
-                                         "known well enough to call this original.")
+        # novelty: originality needs a stated, testable contribution, and evidence for anything above 1 (rules, not contradictions)
+        if novelty and gaps and rating > 1:
+            rating = 1
+            r.adjustments.append(f"Capped at 1: the submission does not state {', '.join(gaps)}; terminology, complexity and "
+                                 "ambition are not novelty.")
+        if novelty and not proposed and rating > 1 and status != "supported":
+            rating = 1
+            r.adjustments.append("Capped at 1: a rating above 1 needs cited sources showing what exists; this rests on the submission.")
+        if novelty and not proposed and rating >= 3:
+            compared_ids = {x.source_id for x in ctx.comparisons}
+            if not any(e.source_id in compared_ids for e in ev):
+                rating = 2
+                r.adjustments.append("Capped at 2: a rating of 3 or 4 needs cited compared solutions that show what exists today.")
+            elif len(ctx.on_topic) < 2:
+                rating = 2
+                r.adjustments.append("Capped at 2: fewer than two on-topic solutions were compared, so what already exists is not "
+                                     "known well enough to call this original.")
         r.rating, r.status = rating, status
         r.anchor = c.anchors[rating]
         results.append(r)
     order = [c.key for c in rubric.criteria]
-    return sorted(results, key=lambda r: order.index(r.key))
+    results = sorted(results, key=lambda r: order.index(r.key))
+    if novelty:
+        aggregate(rubric, results)
+    return results
 
 
 # ------------------------------------------------------------------ state and confidence
 
 
-def state_of(rubric: rb.Rubric, results: list[CriterionResult], coverage: float, ctx: Context) -> tuple[str, list[str]]:
+def state_of(rubric: rb.Rubric, results: list[CriterionResult], coverage: float, ctx: Context, *,
+             proposed: bool = False) -> tuple[str, list[str]]:
     """(state, reasons)."""
     reasons: list[str] = []
     missing = [r.name for r in results if r.essential and r.rating is None]
     if missing:
         return "withheld", [f"the essential criterion '{', '.join(missing)}' could not be rated"]
+    if rubric.aggregate:
+        if any((r.role or "").startswith("strongest") and r.rating is None for r in results):
+            return "withheld", ["no innovation axis the idea claims could be rated"]
+        if any((r.role or "").startswith("additional") and r.rating is None for r in results):
+            reasons.append("the additional contribution could not be rated; its 15% is left unrated, not reassigned")
+        gaps = claim_gaps(ctx.claim)
+        if gaps:
+            reasons.append(f"the submission does not state {', '.join(gaps)}")
+        if proposed:
+            return ("provisional" if reasons else "scored"), reasons
     if coverage < ctx.provisional_coverage:
         return "withheld", [f"only {round(coverage * 100)}% of the criteria weight could be rated (at least {round(ctx.provisional_coverage * 100)}% is needed)"]
-    if rubric.key in ("novelty",) and ctx.relevant_searches < 0.5:
+    if rubric.key == "novelty" and ctx.relevant_searches < 0.5:
         return "withheld", [f"only {round(ctx.relevant_searches * 100)}% of the relevant searches worked; not finding things is not evidence of novelty"]
     if coverage < ctx.min_coverage:
         reasons.append(f"{round(coverage * 100)}% of the criteria weight was rated (a full score needs {round(ctx.min_coverage * 100)}%)")
@@ -468,12 +556,24 @@ def next_action(rubric: rb.Rubric, results: list[CriterionResult], state: str, g
 
 def _summary(results: list[CriterionResult], coverage: float, state: str, reasons: list[str]) -> str:
     rated = [r for r in results if r.rating is not None]
-    text = f"{len(rated)} of {len(results)} criteria rated ({round(coverage * 100)}% of the weight)."
+    applicable = [r for r in results if r.applicable]
+    text = f"{len(rated)} of {len(applicable)} criteria rated ({round(coverage * 100)}% of the weight)."
+    if len(applicable) < len(results):
+        text += f" {len(results) - len(applicable)} not part of this idea."
     if state == "withheld":
         return f"Withheld: {'; '.join(reasons)}. {text} A number would be a guess."
     if state == "provisional":
         return f"Provisional: {'; '.join(reasons)}. {text}"
     return text
+
+
+NOVELTY_METHOD = ("Novelty = 40% advance over the closest existing work + 45% the strongest innovation axis + 15% one additional "
+                  "axis about an independent contribution, each rated 0-4 against written anchors and scaled to 0-100. If no "
+                  "additional contribution applies, its 15% is shared proportionally between the other two; if one applies but "
+                  "could not be rated, it stays unrated and the score is provisional. Evidence-supported originality uses the "
+                  "ratings the compared sources support (above 1 needs cited sources, above 2 compared work showing what exists); "
+                  "proposed originality uses the ratings if the proposal's claims hold. Both need a stated contribution, a "
+                  "difference from existing approaches and a way to test it. These weights are an initial, unvalidated design choice.")
 
 
 def make_score(key: str, rubric: rb.Rubric, results: list[CriterionResult], ctx: Context, *, used: list[Source],
@@ -563,7 +663,9 @@ def evaluate(assessment: Any, ctx: Context) -> tuple[list[Score], Evaluation]:
 
     # the dimensions rated in the synthesis call
     rubric_name, potential = rb.potential_rubric(ctx.category, ctx.kind)
-    dims = {"novelty": rb.NOVELTY, "differentiation": rb.DIFFERENTIATION, "feasibility": rb.FEASIBILITY, "potential": potential}
+    novelty_rubric = rb.NOVELTY_RUBRICS.get(ctx.family, rb.NOVELTY)
+    ctx.claim = _get(assessment, "novelty_claim")
+    dims = {"novelty": novelty_rubric, "differentiation": rb.DIFFERENTIATION, "feasibility": rb.FEASIBILITY, "potential": potential}
     for key, rubric in dims.items():
         dim = _get(assessment, key)
         results = assess(rubric, dim, ctx)
@@ -574,7 +676,7 @@ def evaluate(assessment: Any, ctx: Context) -> tuple[list[Score], Evaluation]:
         if key == "novelty" and ctx.relevant_searches < 1:
             lim.insert(0, f"{round(ctx.relevant_searches * 100)}% of the relevant searches worked; failed searches are not treated as novelty.")
         s = make_score(key, rubric, results, ctx, used=used, covered_ids=_covered(used, ctx), limitations=lim,
-                       action=str(_get(dim, "next_action", "") or ""), method=method)
+                       action=str(_get(dim, "next_action", "") or ""), method=NOVELTY_METHOD if key == "novelty" else method)
         rated = [r for r in results if r.rating is not None]
         if key in ("novelty", "differentiation") and best and s.state != "withheld" and rated and not _get(dim, "next_action"):
             low = min(rated, key=lambda r: (r.rating, -r.weight))
@@ -587,10 +689,28 @@ def evaluate(assessment: Any, ctx: Context) -> tuple[list[Score], Evaluation]:
             s.variants.append(ScoreVariant(key="full_vision", label="Full vision", value=None if fstate == "withheld" else fv,
                                            state=fstate, coverage=fc, criteria_detail=full))  # type: ignore[arg-type]
             s.name = "Feasibility (MVP)"
+        if key == "novelty":
+            prop = assess(rubric, dim, ctx, attr="rating_full", proposed=True)
+            pv, pc = weighted((r.weight, r.rating) for r in prop)
+            pstate, _ = state_of(rubric, prop, pc, ctx, proposed=True)
+            s.variants.append(ScoreVariant(key="proposed", label="Proposed originality (if its claims hold)",
+                                           value=None if pstate == "withheld" else pv, state=pstate, coverage=pc,  # type: ignore[arg-type]
+                                           criteria_detail=prop))
+            s.name = "Novelty (evidence-supported)"
+            s.notes.append(f"Rubric: {rb.FAMILY_NAME.get(ctx.family, ctx.family)} novelty, because {ctx.family_reason or 'of the category'}.")
+            s.notes.append("Evidence-supported originality is what the retrieved comparisons support, not established originality: "
+                           "automated retrieval cannot establish that something is new.")
+            maturity = str(_get(ctx.claim, "maturity", "") or "")
+            if ctx.family == "research" and maturity in rb.RESEARCH_MATURITY:
+                s.notes.append(f"Research maturity (descriptive, not scored): {rb.RESEARCH_MATURITY[maturity]}. Research potential is "
+                               f"not publication readiness: as submitted, it is {rb.PUBLICATION_READINESS[maturity]}.")
         scores[key] = s
 
     papers = [s for s in ctx.sources.values() if s.type == "paper"]
+    maturity = str(_get(ctx.claim, "maturity", "") or "")
     record = Evaluation(
+        schema_version=rb.SCHEMA_VERSION, novelty_family=ctx.family, novelty_family_reason=ctx.family_reason,
+        research_maturity=maturity if ctx.family == "research" and maturity in rb.RESEARCH_MATURITY else None,
         rubric=rubric_name, contributions=ctx.contributions, comparisons=ctx.comparisons, distributed=dist,
         closest_match=best.source_id if best else None, searches_worked={k: round(v, 2) for k, v in ctx.searches_worked.items()},
         literature={"papers": len(papers), "papers_compared": sum(1 for x in ctx.comparisons if x.type == "paper"),

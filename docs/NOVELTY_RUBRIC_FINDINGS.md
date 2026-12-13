@@ -2,6 +2,8 @@
 
 13 Dec 2026. Analysis only: no engine code changed, no live API calls. Scoring patches are paused.
 
+> **Outcome:** approved with modifications and implemented the same day; see `docs/EVALUATION_V2_DESIGN.md` section 13. The implemented version differs from this proposal: 40/45/15 aggregation, "evidence-supported" and "proposed" originality (not "established"), no audience or unresolved-question axes, and a concrete-claim rule.
+
 ## 1. Summary
 
 Yes, the shared novelty rubric fails to separate types and depths of contribution. On the

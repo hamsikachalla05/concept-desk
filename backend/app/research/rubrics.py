@@ -24,7 +24,7 @@ from typing import Literal
 Basis = Literal["comparison", "evidence", "evidence_only", "judgement"]
 
 ENGINE = "v2"
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 @dataclass(frozen=True)
@@ -38,6 +38,9 @@ class Criterion:
     essential: bool = False
     # A rating above this needs a demonstrated (not only proposed) benefit.
     proposed_cap: int | None = None
+    # Novelty innovation axis: rated like any criterion, but only the strongest (and one additional,
+    # independent) axis counts; see Rubric.aggregate.
+    axis: bool = False
 
 
 @dataclass(frozen=True)
@@ -48,6 +51,8 @@ class Rubric:
     higher_is: str  # what a high score means, shown next to the number
     rated_in: Literal["interpret", "synthesise"] = "synthesise"
     notes: tuple[str, ...] = field(default_factory=tuple)
+    # (essential criterion, strongest axis, additional independent axis) weights, for the novelty rubrics.
+    aggregate: tuple[float, float, float] | None = None
 
     def criterion(self, key: str) -> Criterion | None:
         return next((c for c in self.criteria if c.key == key), None)
@@ -57,73 +62,158 @@ class Rubric:
         return [c for c in self.criteria if c.essential]
 
 
-NOVELTY = Rubric("novelty", "Novelty", (
-    Criterion("core_contribution", "Core contribution originality", 0.35, "comparison",
-              "What does the core contribution add beyond the closest retrieved work? An exact combination not found in the "
-              "sources is not by itself evidence of originality.", (
-                  "A retrieved source already delivers the same core contribution for the same problem.",
-                  "The core contribution is an existing model applied to a new audience, market or place, or with minor variations "
-                  "(parameters, interface, pricing, packaging).",
-                  "An incremental improvement of known approaches, or a combination of established features whose parts all exist "
-                  "in the sources; the combination may be unseen, but nothing new works differently.",
-                  "A new mechanism, method or capability: the closest cited sources show what exists, and the idea works in a "
-                  "specific way they do not (named in the reasoning).",
-                  "A new mechanism or problem formulation with no close precedent: the cited closest sources are clearly more "
-                  "limited, and the searches worked and returned on-topic sources.",
-              ), essential=True),
-    Criterion("methodological", "Methodological originality", 0.25, "comparison",
-              "How does the method differ from the methods in the closest retrieved sources?", (
-                  "The same method is established practice for this problem in the retrieved sources.",
-                  "An established method with a routine adaptation (new data, audience or setting).",
-                  "Known methods transferred from a neighbouring field or used together as they are; precedent exists in the sources.",
-                  "A substantive change to how a known method works, named against the cited closest methods.",
-                  "A method not represented in the retrieved sources in any form, with the cited sources showing the closest ones.",
-              )),
-    Criterion("integration", "Non-trivial integration", 0.20, "comparison",
-              "Does combining the components need real design work for a stated technical or organisational reason, and give "
-              "more than the parts? Putting known features in one product is not enough.", (
-                  "No integration: the components are used separately, as they are.",
-                  "Components bundled side by side in one product or service with no interaction between them.",
-                  "Components connected in the ordinary way (one feeds the next), as retrieved solutions do; an unseen bundle of "
-                  "familiar features belongs here.",
-                  "The components must be adapted to each other for a named reason (a constraint, a conflict, a dependency), and "
-                  "the result does something the parts alone cannot.",
-                  "The integration creates a new capability through a specific interaction the cited sources do not have.",
-              )),
-    Criterion("application", "Application originality", 0.10, "comparison",
-              "How new is the application domain or audience for this kind of solution?", (
-                  "The same domain and audience are already served by retrieved solutions.",
-                  "A closely related domain or audience is served.",
-                  "An existing model brought to a new audience or region, where the sources show it is rarely used.",
-                  "A domain where the retrieved sources show no use of the approach, and applying it needs real changes.",
-                  "An application the retrieved sources explicitly describe as open.",
-              )),
-    Criterion("capability", "Capability originality", 0.10, "comparison",
-              "Does the idea offer a capability the retrieved solutions do not, beyond a different feature mix?", (
-                  "Every capability is offered by retrieved solutions.",
-                  "Existing capabilities in a different mix, or one minor capability not seen.",
-                  "An incremental capability beyond retrieved solutions.",
-                  "A capability that cited sources show is missing or limited today.",
-                  "A capability cited sources describe as not currently possible.",
-              )),
-), higher_is="more original than the solutions found",
-    notes=("Failed or missing searches never raise novelty: without on-topic sources the comparison criteria are insufficient evidence.",
-           "An exact combination not found in the sources is not evidence of originality.",
-           "Ratings of 3 or 4 need a new mechanism, method or capability and cited sources showing the baseline it goes beyond.",
-           "A rating is capped when a compared solution already overlaps the core contribution (see similarity)."))
+# ------------------------------------------------------------------ novelty: two families
+#
+# Novelty is judged against the kind of contribution the idea intends to make. A research idea
+# contributes knowledge (a method, a result, a theory, a resource); a commercial or social idea
+# contributes an offering (a product, a service, a way of delivering or paying for it). Each family
+# has one essential criterion, the advance over the closest existing work, and innovation axes. Only
+# the strongest axis (45%) and one additional, independent axis (15%) count, next to the advance
+# (40%): a focused contribution is not penalised for lacking unrelated ones, and a bundle of
+# middling parts does not add up. If no additional contribution applies, its 15% is shared
+# proportionally between the other two; if one applies but could not be rated, it is not.
+# These weights are an initial, unvalidated design choice.
+#
+# Every rating is made twice: the evidence-supported rating (what the retrieved comparisons
+# support) and the proposed rating (the originality of the contribution if its claims hold).
+# Neither rewards technical complexity, terminology or the size of the claims; both need a
+# concrete contribution, a meaningful difference from existing approaches and a way to test it.
 
-# Novelty types the model names for each novelty criterion, and the highest rating each allows there.
-# Ratings of 3 and 4 need a new mechanism, method or capability; the other types match the anchors at 1-2:
-# an existing model for a new audience is application originality (up to 2) but little else; a mix of
-# existing capabilities is anchor 1 of capability originality.
-NOVELTY_TYPES = ("new_mechanism", "incremental", "combination", "adaptation", "unclear")
-NOVELTY_TYPE_CAP = {
-    "core_contribution": {"new_mechanism": 4, "incremental": 2, "combination": 2, "adaptation": 1, "unclear": 2},
-    "methodological": {"new_mechanism": 4, "incremental": 2, "combination": 2, "adaptation": 1, "unclear": 2},
-    "integration": {"new_mechanism": 4, "incremental": 2, "combination": 2, "adaptation": 1, "unclear": 2},
-    "application": {"new_mechanism": 4, "incremental": 2, "combination": 2, "adaptation": 2, "unclear": 2},
-    "capability": {"new_mechanism": 4, "incremental": 2, "combination": 1, "adaptation": 1, "unclear": 2},
+NOVELTY_AGGREGATE = (0.40, 0.45, 0.15)
+NOT_NOVELTY = ("Technical complexity, specialist terminology and ambitious claims are not novelty. An exact combination not "
+               "found in the sources is not evidence of originality. Serving a different audience is not originality by "
+               "itself; it counts only through a substantive change to the product, service, delivery or method. An "
+               "unresolved question or a significant problem makes an idea important, not new: that belongs to potential.")
+
+NOVELTY_RESEARCH = Rubric("novelty", "Novelty (research)", (
+    Criterion("advance", "Advance over the closest existing work", 0.40, "comparison",
+              "How far does the intended contribution go beyond the closest existing work, judged by what it does differently "
+              "and not by how hard or important the problem is?", (
+                  "The closest work already makes this contribution.",
+                  "A routine extension: known methods applied to new data, a new setting or new parameters.",
+                  "A clear but modest step: a known approach made to work where the closest work does not, or a synthesis "
+                  "with partial precedent.",
+                  "A substantive advance: the closest work has a specific limitation and the idea states how it goes beyond it.",
+                  "Opens a direction: the closest work treats the problem as out of reach, and the idea gives a concrete, "
+                  "testable way in.",
+              ), essential=True),
+    Criterion("method", "Methodological contribution", 0.0, "comparison",
+              "Is there a new method, estimator, algorithm or procedure?", (
+                  "Established methods used as they are.",
+                  "A routine adaptation of a known method.",
+                  "A non-routine modification of a known method, with a stated reason.",
+                  "A new method or procedure with properties the closest methods lack, stated precisely.",
+                  "A method that changes how the problem can be approached, with the closest methods shown to be more limited.",
+              ), axis=True),
+    Criterion("theory", "Theoretical or mathematical contribution", 0.0, "comparison",
+              "Is there a new formal result, model or framing?", (
+                  "Known theory restated.",
+                  "Known results applied with small changes.",
+                  "A new formal model or framing of the problem.",
+                  "New guarantees, bounds, identifiability or impossibility results, stated precisely with a route to proof.",
+                  "A general result that reaches beyond this problem.",
+              ), axis=True),
+    Criterion("resource", "Data, benchmark or tool contribution", 0.0, "comparison",
+              "Is there a new dataset, benchmark, instrument or research tool others could use?", (
+                  "None beyond existing resources.",
+                  "A small resource of a familiar kind (a new sample of a common data type).",
+                  "A resource that measures or records something existing resources do not.",
+                  "A benchmark or instrument with ground truth or controls the field lacks, stated concretely.",
+                  "A resource likely to change how the problem is evaluated.",
+              ), axis=True),
+    Criterion("integration", "Non-trivial methodological integration", 0.0, "comparison",
+              "Does combining methods require solving a specific technical problem, and give a property none of them has alone?", (
+                  "Methods used separately.",
+                  "Methods chained one after another (plumbing), with no interaction.",
+                  "Methods connected with some adaptation; no specific obstacle named.",
+                  "A specific obstacle in combining them is named (validity, identifiability, compatibility) with a way through it.",
+                  "The combination yields a property none of the parts has, and why it needs the combination is argued against the closest work.",
+              ), axis=True),
+), higher_is="more original than the work found", aggregate=NOVELTY_AGGREGATE,
+    notes=(NOT_NOVELTY,
+           "Failed or missing searches never raise novelty: without on-topic sources the comparison criteria are insufficient evidence.",
+           "Evidence-supported ratings above 1 need cited sources; above 2 they also need compared work showing what exists and the "
+           "new element named against it."))
+
+NOVELTY_COMMERCIAL = Rubric("novelty", "Novelty (commercial and social)", (
+    Criterion("advance", "Advance over the closest alternatives", 0.40, "comparison",
+              "How far does the offering go beyond the closest existing alternatives for the people it serves?", (
+                  "An existing offering already does this for the same kind of user.",
+                  "The same as existing offerings with minor differences: price, interface, packaging, language or audience alone.",
+                  "A noticeably different offering, but each difference has precedent elsewhere.",
+                  "A difference users would notice that the closest alternatives lack, with the new element named.",
+                  "A new kind of offering: no comparable alternative, although the searches worked and found the field.",
+              ), essential=True),
+    Criterion("product", "Product or capability innovation", 0.0, "comparison",
+              "Does the product do something the alternatives cannot, through a mechanism that is itself new?", (
+                  "Standard features.",
+                  "Familiar features in a new mix.",
+                  "An incremental capability beyond the alternatives.",
+                  "A capability the alternatives lack, through a named new mechanism (complexity alone does not count).",
+                  "A capability the alternatives describe as not currently possible.",
+              ), axis=True),
+    Criterion("service", "Service or delivery innovation", 0.0, "comparison",
+              "Is the way it reaches and serves people new, in a way that changes what they can do?", (
+                  "A standard channel and format.",
+                  "A familiar format with small changes (shorter lessons, another language, another audience).",
+                  "A different delivery design with precedent elsewhere (outcome-based programmes, cohorts, assisted onboarding).",
+                  "A delivery model that removes a documented barrier in a way the alternatives do not.",
+                  "A delivery model that changes who can be served at all.",
+              ), axis=True),
+    Criterion("business", "Business-model innovation", 0.0, "comparison",
+              "Is the way value is created, paid for or shared new?", (
+                  "A standard model (subscription, advertising, commission, a one-off price).",
+                  "A known model with different prices or splits.",
+                  "A known mechanism (deposit and refund, revenue share, shared savings) used in a market where it is uncommon.",
+                  "A new way of capturing or sharing value, with incentives that fit together, that the alternatives lack.",
+                  "A model that makes a previously uneconomic offering viable, argued against the alternatives.",
+              ), axis=True),
+), higher_is="more original than the alternatives found", aggregate=NOVELTY_AGGREGATE,
+    notes=(NOT_NOVELTY,
+           "Failed or missing searches never raise novelty: without on-topic sources the comparison criteria are insufficient evidence.",
+           "Evidence-supported ratings above 1 need cited sources; above 2 they also need compared alternatives showing what exists "
+           "and the new element named against them."))
+
+NOVELTY_RUBRICS = {"research": NOVELTY_RESEARCH, "commercial": NOVELTY_COMMERCIAL}
+NOVELTY = NOVELTY_COMMERCIAL  # the default when nothing says otherwise
+
+# Categories that already say what kind of contribution is intended. Generic ones (software, AI/ML,
+# other) say how it is built, not what it contributes: there the understand call's reading decides.
+CATEGORY_FAMILY = {"research": "research", "saas": "commercial", "consumer": "commercial",
+                   "social_impact": "commercial", "hardware": "commercial"}
+FAMILY_NAME = {"research": "research", "commercial": "commercial and social"}
+
+RESEARCH_MATURITY = {
+    "concept": "Concept: a question and a motivation; no method design or results yet",
+    "design": "Design: methods and an evaluation plan, no results yet",
+    "preliminary": "Preliminary: early results, a prototype or a proof sketch",
+    "validated": "Validated: results or complete proofs reported by the submitter (not checked here)",
 }
+PUBLICATION_READINESS = {
+    "concept": "not ready for publication: it would need a method, results and validation",
+    "design": "not ready for publication: it would need results that test its claims",
+    "preliminary": "not yet ready for publication: the results or proofs would need to be completed and checked",
+    "validated": "possibly close to publication, but this report has not reviewed the results or proofs",
+}
+
+
+CATEGORY_LABEL = {"ai_ml": "AI/ML", "saas": "SaaS", "social_impact": "social impact"}
+
+
+def novelty_family(category: str, contribution_kind: str | None, idea_type: str | None) -> tuple[str, str]:
+    """(family, why). The person's category decides where it names the kind of contribution."""
+    label = CATEGORY_LABEL.get(category, category)
+    fam = CATEGORY_FAMILY.get(category)
+    if fam:
+        return fam, f"your category is {label}"
+    if contribution_kind in ("knowledge", "offering"):
+        fam = "research" if contribution_kind == "knowledge" else "commercial"
+        what = ("new knowledge (a method, result or research resource)" if fam == "research"
+                else "an offering for users or customers (a product, service or programme)")
+        return fam, f"your category ({label}) does not say, and the submission's intended contribution reads as {what}"
+    fam = "research" if idea_type == "research" else "commercial"
+    return fam, f"your category ({label}) does not say, so the idea type worked out from the submission ({idea_type or 'software'}) decided"
+
 
 SIMILARITY = Rubric("similarity", "Similarity", (
     Criterion("problem", "Core problem overlap", 0.15, "comparison", "Does the solution address the same problem?", (
@@ -331,17 +421,21 @@ def potential_rubric(category: str, kind: str | None) -> tuple[str, Rubric]:
 
 
 ASSESSED = {"novelty": NOVELTY, "differentiation": DIFFERENTIATION, "feasibility": FEASIBILITY}
+RUBRIC_VERSION = "2026-12-13"  # novelty in two families (research, commercial and social)
 ORDER = ["novelty", "similarity", "differentiation", "feasibility", "potential"]
 
 
 def all_rubrics() -> list[Rubric]:
-    return [NOVELTY, SIMILARITY, DIFFERENTIATION, FEASIBILITY, *POTENTIAL.values()]
+    return [NOVELTY_RESEARCH, NOVELTY_COMMERCIAL, SIMILARITY, DIFFERENTIATION, FEASIBILITY, *POTENTIAL.values()]
 
 
 def prompt_text(rubric: Rubric) -> str:
     """The rubric as the model sees it: one line per criterion with its anchors."""
-    lines = [f"{rubric.key}:"]
+    lines = [f"{rubric.key} ({rubric.name}):" if rubric.aggregate else f"{rubric.key}:"]
     for c in rubric.criteria:
-        lines.append(f"- {c.key} ({round(c.weight * 100)}%, basis {c.basis}{', essential' if c.essential else ''}): {c.question} "
+        weight = "innovation axis" if c.axis else f"{round(c.weight * 100)}%"
+        lines.append(f"- {c.key} ({weight}, basis {c.basis}{', essential' if c.essential else ''}): {c.question} "
                      + " | ".join(f"{i}: {a}" for i, a in enumerate(c.anchors)))
+    if rubric.aggregate:
+        lines.append(f"  Rules: {rubric.notes[0]}")
     return "\n".join(lines)

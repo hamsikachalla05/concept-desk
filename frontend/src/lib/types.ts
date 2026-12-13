@@ -90,6 +90,8 @@ export interface CriterionResult {
   status: 'supported' | 'submission_only' | 'insufficient'
   anchor?: string | null; reasoning: string; evidence: EvidenceRef[]; adjustments: string[]
   benefit?: 'proposed' | 'demonstrated' | 'n/a' | null; contradicted_by: string[]
+  /** Novelty innovation axes (from 13 Dec 2026): whether the idea makes this kind of contribution, and how the axis counted. */
+  applicable?: boolean; role?: string | null
 }
 
 export interface ScoreVariant { key: string; label: string; value: number | null; state: ScoreState; coverage: number; criteria_detail: CriterionResult[] }
@@ -101,6 +103,8 @@ export interface Score {
   engine?: 'v1' | 'v2'; state?: ScoreState | null; coverage?: number | null; higher_is?: string | null; rubric?: string | null
   criteria_detail?: CriterionResult[]; confidence_parts?: Record<string, number>; confidence_caps?: string[]
   limitations?: string[]; next_action?: string | null; variants?: ScoreVariant[]
+  /** Descriptive labels: the rubric used and why, research maturity. */
+  notes?: string[]
 }
 
 export interface Feasibility {

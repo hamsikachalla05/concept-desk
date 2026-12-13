@@ -527,3 +527,43 @@ answers (PEAK, GCACE and Velnora rated core originality 3 for combinations).
 Tests: `tests/test_novelty_calibration.py` (commonplace mixes, adaptations, incremental changes, a new
 mechanism with a baseline, unnamed kinds, submission-only and uncited high ratings, thin and off-topic
 retrieval, monotonicity when sources are removed).
+
+## 13. Novelty in two families (13 Dec 2026; methodology 2026-12-13.v2, evaluation schema 3)
+
+Approved after the review in `docs/NOVELTY_RUBRIC_FINDINGS.md`, with the owner's modifications. It
+replaces the shared novelty rubric and the novelty-type ceilings of 12 Dec in one change.
+
+- **Families.** Research (advance over the closest existing work; methodological, theoretical or
+  mathematical, data/benchmark/tool and non-trivial integration axes) and commercial and social
+  (advance over the closest alternatives; product or capability, service or delivery, business-model
+  axes). A category that names the kind of contribution decides (research → research; SaaS, consumer,
+  social impact, hardware → commercial). Software, AI/ML and other use the understand call's
+  `contribution_kind` (knowledge or offering), and failing that the idea type. The chosen rubric and
+  the reason are shown with the score; a submission that reads otherwise is pointed out.
+- **Aggregation.** 40% advance + 45% strongest axis + 15% one additional axis about an independent
+  contribution (one tied to other contribution ids than the strongest). An axis the idea makes no
+  contribution on is `applies: false` and left out; if no additional independent contribution
+  applies, the 15% is shared proportionally. If one applies but could not be rated, the 15% stays
+  unrated: coverage 85%, the score is provisional. Initial, unvalidated weights.
+- **Two assessments.** Evidence-supported originality (the headline; ratings above 1 need cited
+  sources, above 2 compared solutions showing what exists and at least two on-topic comparisons;
+  overlap and failed-search caps; thin retrieval makes it provisional with low confidence; failed
+  searches withhold it) and proposed originality (the same criteria rated "if the claims hold";
+  never below the evidence-supported rating; not affected by retrieval). Both support insufficient
+  evidence. The word "established" is not used.
+- **Concrete claims.** The assessment carries `novelty_claim`: the contribution, how it differs from
+  named existing approaches, and how it could be tested. If any is missing, every novelty rating
+  on both assessments is capped at 1. Complexity, terminology, ambition, an unseen combination and a
+  new audience alone are named in the anchors and prompt as not novelty; there is no audience axis.
+- **Significance.** No "unresolved question" in novelty: it belongs to potential (research
+  "unresolved limitations"), so it is not counted twice.
+- **Research maturity** (concept, design, preliminary, validated) is a descriptive label from the
+  submission, with what publication would still need. It changes no number.
+- **Compatibility.** Saved reports keep their own scores and render as before; reports made with
+  2026-12-12.v2 are marked as made with an earlier method. Cached model answers are keyed by the
+  methodology, so old answers are not reused. An answer in the old novelty format is not mapped onto
+  the new criteria: novelty is withheld and the unknown criteria are flagged.
+- **Tests.** `tests/test_novelty_calibration.py`: the 13 calibration ideas (printed with -s) and
+  unseen cases (focused mathematical contribution, substantive integration vs plumbing, business
+  model with simple technology, ordinary bundles, unsupported claims, sparse literature), plus
+  family selection, maturity, independence, proposed ≥ supported, monotonicity and retrieval.

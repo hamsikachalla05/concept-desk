@@ -109,6 +109,11 @@ function ScoreBars({ scores }: { scores: Score[] }) {
                 />
               )}
             </div>
+            {(s.variants ?? []).filter((v) => v.key === 'proposed').map((v) => (
+              <p key={v.key} className="mt-1 text-xs text-ink-muted">
+                {v.label}: {v.value === null ? 'withheld' : <><span className="tabular-nums text-ink">{v.value}</span>/100</>}
+              </p>
+            ))}
             {hover === s.key && (
               <div role="tooltip" className="absolute right-0 top-full z-20 mt-1 w-64 rounded-lg border border-line bg-surface p-3 text-xs text-ink-muted shadow-[var(--shadow-lift)]">
                 {s.explanation}
@@ -135,7 +140,7 @@ const STATE_TEXT = {
 
 const STATUS_TEXT = { supported: 'from sources', submission_only: 'from your submission only', insufficient: 'insufficient evidence' } as const
 
-function CriterionRow({ c }: { c: CriterionResult }) {
+function CriterionRow({ c, proposed }: { c: CriterionResult; proposed?: CriterionResult }) {
   return (
     <li className="border-t border-line/70 py-2.5 first:border-t-0">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -143,11 +148,18 @@ function CriterionRow({ c }: { c: CriterionResult }) {
           {c.name} <span className="font-normal text-ink-muted">({Math.round(c.weight * 100)}%{c.essential ? ', essential' : ''})</span>
         </span>
         <span className="tabular-nums text-ink">
-          {c.rating === null ? <span className="text-warning-ink">not rated</span> : <><strong>{c.rating}</strong><span className="text-ink-muted">/4</span></>}
+          {c.applicable === false ? <span className="text-ink-muted">not part of this idea</span>
+            : c.rating === null ? <span className="text-warning-ink">not rated</span> : <><strong>{c.rating}</strong><span className="text-ink-muted">/4</span></>}
         </span>
       </div>
+      {c.role && c.applicable !== false && <p className="text-xs text-secondary-ink">Counts as: {c.role}</p>}
+      {proposed && proposed.applicable !== false && (
+        <p className="text-xs text-ink-muted">
+          If the proposal's claims hold: {proposed.rating === null ? 'not rated' : <><strong className="text-ink">{proposed.rating}</strong>/4</>}
+        </p>
+      )}
       <p className="text-xs text-ink-muted">
-        {STATUS_TEXT[c.status]}
+        {c.applicable === false ? 'the idea makes no contribution of this kind, so this axis is left out' : STATUS_TEXT[c.status]}
         {c.benefit === 'proposed' ? ' · proposed benefit, not yet demonstrated' : c.benefit === 'demonstrated' ? ' · demonstrated benefit' : ''}
       </p>
       {c.anchor && <p className="mt-1 text-xs italic text-ink-muted">Level {c.rating}: {c.anchor}</p>}
@@ -191,6 +203,9 @@ function ScoreMethodV2({ s }: { s: Score }) {
       {s.higher_is && <p className="mt-2 text-xs text-ink-muted">Higher means {s.higher_is}.</p>}
       <p className="mt-3 text-sm text-ink">{s.explanation}</p>
       {s.next_action && <p className="mt-2 text-sm"><span className="font-medium text-primary">Next: </span>{s.next_action}</p>}
+      {(s.notes ?? []).length > 0 && (
+        <ul className="mt-2 space-y-1 text-xs text-ink">{s.notes!.map((n) => <li key={n}>{n}</li>)}</ul>
+      )}
       {(s.variants ?? []).map((v) => (
         <p key={v.key} className="mt-2 text-sm text-ink-muted">
           {v.label}: {v.value === null ? 'withheld' : <><strong className="text-ink">{v.value}</strong>/100</>} ({v.state})
@@ -201,7 +216,12 @@ function ScoreMethodV2({ s }: { s: Score }) {
       )}
       <Details summary="Criteria, ratings and evidence">
         {s.rubric && <p className="eyebrow mb-1">{s.rubric}{s.coverage != null ? ` · ${Math.round(s.coverage * 100)}% of the weight rated` : ''}</p>}
-        <ul className="mb-3">{(s.criteria_detail ?? []).map((c) => <CriterionRow key={c.key} c={c} />)}</ul>
+        <ul className="mb-3">
+          {(s.criteria_detail ?? []).map((c) => (
+            <CriterionRow key={c.key} c={c}
+              proposed={(s.variants ?? []).find((v) => v.key === 'proposed')?.criteria_detail.find((p) => p.key === c.key)} />
+          ))}
+        </ul>
         <p className="eyebrow mb-1">Formula</p>
         <p className="mb-3 font-mono text-xs text-ink">{s.method}</p>
         <p className="eyebrow mb-1">Confidence ({s.confidence})</p>
