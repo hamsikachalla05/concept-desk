@@ -130,6 +130,9 @@ original plan is in `docs/BETA_PLAN.md`, and the audit is in `docs/STABILITY_AUD
   Fix is configuration only: set Render `CORS_ORIGINS` to exactly `https://concept-desk.vercel.app` (no trailing slash; add
   any custom domain comma-separated) and redeploy. A foreign origin must still get 403.
 - Cleanup: delete the now unused `BETA_PASSWORD` env var on Render and on Vercel.
+- Owner's change, 13 Dec 2026 (frontend only): **Quick Brief is now the default view** for every report (supersedes the
+  earlier Deep-first decision below), and the page scrolls to the top when a report opens, when a running report finishes,
+  and on each switch between Quick Brief and Deep Research (`ReportView.tsx`; test in `src/brief.test.tsx`).
 
 ## CODEX HANDOVER (13 Dec 2026, about 19:25 IST) — read this first
 

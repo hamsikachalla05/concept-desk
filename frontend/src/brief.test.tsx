@@ -11,11 +11,22 @@ const withBrief = { ...(demo as unknown as Report), brief: brief as Brief }
 afterEach(() => vi.restoreAllMocks())
 
 describe('Quick Brief and Deep Research', () => {
-  it('opens on Deep Research, with the Quick Brief one tab away', () => {
+  it('opens on the Quick Brief at the top of the page, with Deep Research one tab away', () => {
+    const scroll = vi.fn()
+    vi.stubGlobal('scrollTo', scroll)
     render(<MemoryRouter><ReportView report={withBrief} /></MemoryRouter>)
-    expect(screen.getByRole('tab', { name: 'Deep Research' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: 'Quick Brief' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByLabelText('Quick Brief')).toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: 'Table of contents' })).toBeNull()
+    expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ top: 0 }))
+    scroll.mockClear()
+    fireEvent.click(screen.getByRole('tab', { name: 'Deep Research' }))
     expect(screen.getByRole('navigation', { name: 'Table of contents' })).toBeInTheDocument()
-    expect(screen.queryByLabelText('Quick Brief')).toBeNull()
+    expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ top: 0 }))
+    scroll.mockClear()
+    fireEvent.click(screen.getByRole('tab', { name: 'Quick Brief' }))
+    expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ top: 0 }))
+    vi.unstubAllGlobals()
   })
 
   it('shows the Quick Brief with no scores and every line marked by how sure it is', () => {

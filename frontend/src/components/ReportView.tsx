@@ -340,14 +340,17 @@ export function ReportView({ report, actions, back, onRerun, view: controlled, o
   view?: ReportViewMode
   onView?: (v: ReportViewMode) => void
 }) {
-  const [own, setOwn] = useState<ReportViewMode>('deep')  // Deep Research opens first; the brief is one tab away
+  const [own, setOwn] = useState<ReportViewMode>('brief')  // Quick Brief opens first; Deep Research is one tab away
   const hasBrief = !!report.brief
   const view: ReportViewMode = hasBrief ? (controlled ?? own) : 'deep'
   const setView = (v: ReportViewMode) => {
     setOwn(v)
     onView?.(v)
-    window.scrollTo?.({ top: 0 })
   }
+  // Start at the top when a report opens (also when a running one finishes) and after each switch of view.
+  useEffect(() => {
+    window.scrollTo?.({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior })
+  }, [report.generated_at, view])
   const outdated = report.limitations.notes.some((n) => n.startsWith(OUTDATED_NOTICE))
   const sources = useMemo(() => new Map<string, Source>(report.sources.map((s) => [s.id, s])), [report.sources])
   const { idea, profile } = report
