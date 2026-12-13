@@ -69,6 +69,7 @@ export interface FeatureComparison {
 }
 
 export interface Repo {
+  relevance_note?: string | null
   full_name: string; owner: string; name: string; description?: string | null; url: string
   stars?: number | null; language?: string | null; updated_at?: string | null; source_id: string; relevance: number; label: EvidenceLabel
 }

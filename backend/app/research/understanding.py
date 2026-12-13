@@ -11,6 +11,7 @@ from ..config import get_settings
 from ..llm.prompts import CONTRIBUTIONS_ASK, GROUND_RULES, LLMProfile, LLMProfileV2, understanding_prompt
 from ..schemas import Contribution, IdeaIn, IdeaProfile, SearchQueries
 from .components import method_components, with_components
+from . import relevance as rel
 from .ideatype import GUIDES, kind_of
 from .text import content_terms, keywords
 
@@ -178,6 +179,24 @@ def with_contribution_queries(queries: SearchQueries, raw: list, kind: str) -> S
 def _components(idea: IdeaIn) -> list[str]:
     text = " ".join(filter(None, [idea.description, idea.solution, idea.problem, getattr(idea, "pdf_notes", None)]))
     return method_components(text, exclude=idea.title)
+
+
+def refine(idea, profile):
+    """Keep submitted text intact; separate method searches from visible capabilities."""
+    text = "\n".join(filter(None, [idea.description, idea.problem, idea.solution, idea.pdf_notes]))
+    lines = [s.strip() for s in re.split(r"[\n;]|(?<=[.!?])\s+", text) if s.strip()]
+    profile.validation_requirements = [s for s in lines if rel.INSTRUCTION.match(s) or
+                                       re.search(r"\b(?:needs?|requires?) (?:further )?(?:testing|validation)\b", s, re.I)]
+    profile.constraints = [s for s in lines if s not in profile.validation_requirements and
+                           re.search(r"\b(?:shall|must|cannot|limited to|at most|no more than)\b", s, re.I)]
+    methods = [x for x in _components(idea) if rel.method(x)]
+    profile.research_methods = methods if profile.idea_type == "research" else []
+    profile.mechanisms = list(dict.fromkeys([x for x in profile.technical_requirements if rel.method(x)]
+                                            + ([] if profile.research_methods else methods)))
+    profile.key_features = [x for x in profile.key_features if rel.method(x) and
+                            x not in profile.constraints + profile.validation_requirements and
+                            (profile.idea_type == "research" or x not in methods)]
+    rel.plan(idea.title, profile.search_queries, profile)
 
 
 def _anchor(keywords: list[str], comps: list[str]) -> str:

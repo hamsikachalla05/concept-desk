@@ -14,12 +14,12 @@ from pydantic import BaseModel, ConfigDict, Field
 from ..schemas import METHODOLOGY, current_methodology
 
 # Part of every cache key: change it whenever a prompt or output model below changes.
-PROMPT_VERSION = f"coverage-2/{METHODOLOGY}"
+PROMPT_VERSION = f"relevance-1/{METHODOLOGY}"
 
 
 def prompt_version() -> str:
     """The cache-key version for the engine in use, so a v1 answer is never read as a v2 one."""
-    return f"coverage-2/{current_methodology()}"
+    return f"relevance-1/{current_methodology()}"
 
 GROUND_RULES = """You are the research analyst inside Concept Desk, an evidence-first idea research tool.
 Non-negotiable rules:
@@ -105,7 +105,9 @@ def understanding_prompt(idea: dict, searches: str = "") -> str:
     return (
         "Restructure this idea submission. Use only what the submitter wrote plus general "
         "terminology; do not research or name existing products in this step. key_features must be things a user or reader would notice, "
-        "in the submitter's words.\nPlan 4 web, 2-3 GitHub and 3 academic searches for the type of idea:\n" + searches + "\n\n"
+          "in the submitter's words. Exclude headings, constraints and evaluation instructions. Keep technical mechanisms "
+          "in technical_requirements. Search the problem, mechanism, audience and alternatives, not a bare proposed name. "
+          "Preserve named research methods.\nPlan 4 web, 2-3 GitHub and 3 academic searches for the type of idea:\n" + searches + "\n\n"
         + ("pdf_notes are the submitter's own notes taken from their PDF and reviewed by them: part of the submission, "
            "with the same standing as the other fields.\n" if idea.get("pdf_notes") else "")
         + f"IDEA SUBMISSION:\n{_compact(idea)}"

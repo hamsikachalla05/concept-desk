@@ -54,6 +54,9 @@ async def replay(key: str, engine: str, monkeypatch, fail: set[str] | None = Non
     tag = (key, engine + ("-fail" if fail else ""))
     if tag not in _cache:
         d = DATA[key]
+        # IDs in recorded model answers refer to the original query order and original
+        # input terms. Freeze the plan here. Exercise live planning in test_phase_c.
+        monkeypatch.setattr("app.research.pipeline.refine", lambda idea, profile: None)
         _cache[tag] = await ResearchPipeline(adapters=_adapters(d), llm=FakeLLM({k: v for k, v in d["model"].items() if v}, fail=fail),
                                              verify_urls=False).run(IdeaIn(**d["idea"]))
     return _cache[tag]
@@ -85,16 +88,21 @@ async def test_reports_have_five_checked_sections_and_no_scores(key, monkeypatch
     assert r.sections[-1].title == expected
 
 
-async def test_retrieval_and_closest_match_are_unchanged(key, monkeypatch):
-    """Removing the scores must not remove research: same sources, products, papers, code and closest match."""
+async def test_retrieval_provenance_and_closest_match(key, monkeypatch):
+    """Phase C can reject irrelevant evidence. Never reuse an ID or compare a dropped solution."""
     old = await replay(key, "v2", monkeypatch)
     new = await replay(key, "qualitative", monkeypatch)
-    assert [s.id for s in new.sources] == [s.id for s in old.sources]
-    assert [c.name for c in new.competitors] == [c.name for c in old.competitors]
-    assert [p.source_id for p in new.research] == [p.source_id for p in old.research]
-    assert [x.full_name for x in new.open_source] == [x.full_name for x in old.open_source]
-    assert new.evaluation.closest_match == old.evaluation.closest_match
-    assert [c.source_id for c in new.evaluation.comparisons] == [c.source_id for c in old.evaluation.comparisons]
+    original = {s.id: s.url for s in old.sources}
+    retained = {s.id: s.url for s in new.sources}
+    assert all(original[i] == retained[i] for i in retained.keys() & original.keys())
+    assert {p.source_id for p in new.research} <= retained.keys()
+    assert {repo.source_id for repo in new.open_source} <= retained.keys()
+    assert all(retained[c.source_ids[0]] == c.url for c in new.competitors)
+    comparisons = {x.source_id for x in new.evaluation.comparisons}
+    assert comparisons <= retained.keys()
+    if new.evaluation.closest_match:
+        assert new.evaluation.closest_match in comparisons
+    assert len(new.sections) == 5
     for field in ("gaps", "differentiation", "risks"):
         assert getattr(new, field), field  # the rest of the synthesis is still written
 

@@ -312,6 +312,14 @@ def _take(segs: list[Seg], limit: int, joiner: str = " ") -> tuple[str, int]:
     return value, dropped
 
 
+def _check_preferences(fields):
+    from ..research.relevance import technology
+    field = fields.get("tech_preferences")
+    if field and field.value and technology(field.value) != field.value.strip(" .;:-"):
+        field.flags.append("Research instructions excluded from preferred technologies. Review the extracted text.")
+        field.value = technology(field.value)
+
+
 def local_draft(pages: list[dict], visuals: list[dict], lines: list[dict] | None = None) -> DraftOut:
     """`lines`: page 1's lines with font sizes, when the extraction had them (used to find the title)."""
     if slides.is_deck(pages):
@@ -414,6 +422,7 @@ def local_draft(pages: list[dict], visuals: list[dict], lines: list[dict] | None
     if refs:
         flags.append(f"The reference list ({page_list([sg.page for sg in refs])}) is not copied into the form.")
     flags.append("Filled by simple rules on this server, without AI: check that each field says what you mean.")
+    _check_preferences(fields)
     return DraftOut(method="local", fields=fields, category=category, omitted=omitted, flags=flags)
 
 
@@ -501,6 +510,7 @@ def deck_draft(pages: list[dict], visuals: list[dict], lines: list[dict] | None 
     if category:
         flags.append(f"Category set to {category.replace('_', ' ').title()} because {why}. Change it in the form if that is wrong.")
     flags.append("Filled by simple rules on this server, without AI: check that each field says what you mean.")
+    _check_preferences(fields)
     return DraftOut(method="local", fields=fields, category=category, omitted=[], flags=flags)
 
 
@@ -634,6 +644,7 @@ def validate_ai(raw: LLMPdfDraft, *, page_count: int, sent_pages: list[int], pic
     d = fields.get("description")
     if d and CAPTION_RE.match(d.value):
         d.flags.append("This starts with a figure or table reference: the abstract or summary usually describes the idea better.")
+    _check_preferences(fields)
     return DraftOut(method="ai", fields=fields, category=category, omitted=omitted, flags=flags), readings
 
 

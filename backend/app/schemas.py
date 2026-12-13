@@ -136,6 +136,10 @@ class Contribution(BaseModel):
 
 
 class IdeaProfile(BaseModel):
+    mechanisms: list[str] = Field(default_factory=list)
+    research_methods: list[str] = Field(default_factory=list)
+    constraints: list[str] = Field(default_factory=list)
+    validation_requirements: list[str] = Field(default_factory=list)
     core_problem: str
     proposed_solution: str
     target_audience: str
@@ -180,6 +184,7 @@ class FeatureComparison(BaseModel):
 
 
 class Repo(BaseModel):
+    relevance_note: str | None = None
     full_name: str
     owner: str
     name: str
@@ -194,6 +199,7 @@ class Repo(BaseModel):
 
 
 class Paper(BaseModel):
+    research_role: Literal["direct", "related", "transferable", "background"] | None = None
     title: str
     authors: list[str]
     year: int | None
@@ -404,6 +410,8 @@ SourceRole = Literal["direct competitor", "partial overlap", "transferable resea
 
 
 class SectionEvidence(BaseModel):
+    support: Literal["excerpt", "paraphrase", "uncertain"] | None = None
+    provenance: str | None = None
     source_id: str
     role: SourceRole
     shows: str

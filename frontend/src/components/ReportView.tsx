@@ -590,6 +590,7 @@ export function ReportView({ report, actions, back, onRerun }: { report: Report;
                           <Cites ids={[r.source_id]} />
                         </div>
                         {r.description && <p className="mt-1 text-sm text-ink">{r.description}</p>}
+                        {r.relevance_note && <p className="mt-1 text-sm text-ink">{r.relevance_note}</p>}
                       </div>
                       <div className="flex shrink-0 flex-wrap items-center gap-3 text-xs text-ink-muted">
                         {r.stars != null && <span className="inline-flex items-center gap-1"><Star className="h-3.5 w-3.5" aria-hidden="true" />{r.stars.toLocaleString()}</span>}

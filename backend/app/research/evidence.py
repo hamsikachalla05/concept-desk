@@ -85,6 +85,7 @@ def _surnames(authors: list[str] | None) -> set[str]:
 
 class EvidenceRegistry:
     def __init__(self) -> None:
+        self.local_support = False
         self._sources: dict[str, Source] = {}
         self._issued = 0  # ids are never reused, even after a source is dropped
         self._by_url: dict[str, str] = {}
@@ -409,6 +410,13 @@ class EvidenceRegistry:
         years = {str(y) for s in usable if (y := self._sources[s].metadata.get("year"))}
         brands = facts.brand_words([self.source_text(s) for s in self.all()])
         wrong, unsure = facts.problems(c.text, texts, known=" ".join([self.idea_text, *self.idea_names]), years=years, brands=brands)
+        if self.local_support:
+            from .relevance import support, witnesses
+            supported = [s for s in usable if support(c.text, witnesses(self._sources[s], self.full_text.get(s, "")))]
+            if not supported:
+                unsure.append("no individual passage supports all the stated details")
+            elif all(self.origin(s) == "vendor" for s in supported):
+                notes.append("Provider-reported capability. Independent performance was not established.")
         # People's needs, as told by somebody who may be selling the answer.
         if not wrong and NEED_CLAIM_RE.search(c.text) and not any(self.origin(s) == "independent" for s in usable):
             unsure.append("no independent source says so")

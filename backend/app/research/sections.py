@@ -24,6 +24,7 @@ from typing import Any
 from ..schemas import QualitativeSection, SectionEvidence, SolutionComparison, Source
 from ..llm.prompts import POTENTIAL_LENS, sections_ask
 from .evaluation import direct_ok
+from . import provenance, relevance
 
 TITLES = {
     "originality": "Originality",
@@ -33,7 +34,7 @@ TITLES = {
     "potential": {"research": "Research potential", "commercial": "Commercial potential", "social": "Social potential"},
 }
 ORDER = ("originality", "existing_work", "differentiation", "feasibility", "potential")
-OVERCLAIM_RE = re.compile(r"\b(novel(ty)?|first[- ](of[- ]its[- ]kind|to)|the first\b|unique(ly)?|unprecedented|ground-?breaking|"
+OVERCLAIM_RE = re.compile(r"\b(novel(ty)?|first[- ](of[- ]its[- ]kind|to)|the first\b(?! (?:prototype|iteration|pilot|experiment|version|trial|step)\b(?! (?:ever|to|in the world)))|unique(ly)?|unprecedented|ground-?breaking|"
                           r"revolutionary|no (one|other|existing|prior|similar)\b|nothing (like|similar)|has never been|never been (done|built)|"
                           r"publishable|publication[- ]worthy|worthy of publication)", re.I)
 GRADE_RE = re.compile(r"\b((very\s+|fairly\s+|relatively\s+)?(high|medium|moderate|low)\s+(novelty|originality|feasibility|potential|similarity|"
@@ -61,6 +62,7 @@ class Checks:
     lens: str  # research | commercial | social
     kind: str  # research | software | ... (the idea type)
     removed: list[str] = field(default_factory=list)  # what was taken out, for the validation notes
+    full_text: dict[str, str] = field(default_factory=dict)
 
 
 def potential_lens(category: str, kind: str) -> str:
@@ -100,9 +102,9 @@ def role_for(sid: str, said: str, ck: Checks) -> tuple[str, str | None]:
     shares = bool(comp and comp.covers) or g("problem") >= 2 or g("contribution") >= 2 or g("capability") >= 2
 
     if said == "direct competitor":
-        if is_product and (kind == "direct" or (comp and direct_ok(kind, ov, False))):
+        if is_product and (kind == "direct" or (not kind and comp and direct_ok(kind, ov, False))):
             return said, None
-        if typ == "paper" and comp and direct_ok("", ov, True) and g("problem") >= 3:
+        if typ == "paper" and ck.paper_relationship.get(sid) != "background" and comp and direct_ok("", ov, True) and g("problem") >= 3:
             return said, None
         better = "partial overlap" if (shares or kind in ("direct", "indirect")) else (
             "transferable research" if typ in ("paper", "repository") and g("methodology") >= 2 else "background")
@@ -177,8 +179,20 @@ def _evidence(items: Any, ck: Checks, where: str) -> list[SectionEvidence]:
         role, note = role_for(sid, str(_get(e, "role", "background")), ck)
         quote = " ".join(str(_get(e, "quote", "") or "").split())
         checked = bool(quote) and ck.quote_found(quote, sid)
-        shows = _clean_text(str(_get(e, "shows", "")), ck, where) or ck.sources[sid].title[:140]
-        out.append(SectionEvidence(source_id=sid, role=role, shows=shows[:300], quote=quote if checked else "",  # type: ignore[arg-type]
+        src = ck.sources[sid]
+        shows = _clean_text(str(_get(e, "shows", "")), ck, where)
+        shows_original = shows
+        origin = src.metadata.get("origin") or provenance.origin(src)
+        supported = relevance.support(shows, relevance.witnesses(src, ck.full_text.get(sid, "")))
+        if not supported:
+            ck.removed.append(f"{where}: {sid} did not establish the full statement. Check the source before relying on it.")
+            shows = "Unconfirmed hypothesis: " + (shows or "the relevance of this source needs review.")
+        elif origin == "vendor":
+            shows = "Provider claim (not independently verified): " + shows
+        elif src.type == "web" and origin == "unclear":
+            shows = "Reported by this page (independence unclear): " + shows
+        out.append(SectionEvidence(source_id=sid, role=role, shows=shows, quote=quote if checked else "",  # type: ignore[arg-type]
+                                   provenance=origin, support=("excerpt" if checked and relevance.support(shows_original, [quote]) else "paraphrase") if supported else "uncertain",
                                    quote_checked=checked, role_note=note))
     return out[:5]
 
@@ -217,6 +231,10 @@ def from_model(raw: Any, ck: Checks, demonstrated_hint: str = "") -> list[Qualit
         qs = QualitativeSection(key=key, title=where, assessment=assessment,  # type: ignore[arg-type]
                                 evidence=_evidence(_get(sec, "evidence"), ck, where),
                                 limitations=limits, recommendations=_list(_get(sec, "recommendations"), ck, where, 3))
+        uncertain = [e.source_id for e in qs.evidence if e.support == "uncertain"]
+        if uncertain:
+            qs.limitations.insert(0, "Treat details attributed to " + ", ".join(uncertain) +
+                                   " as hypotheses. The available text does not establish every detail.")
         if key == "originality":
             qs.proposed = _clean_text(_get(sec, "proposed", ""), ck, where) or None
             qs.demonstrated = _clean_text(_get(sec, "demonstrated", ""), ck, where) or "Nothing demonstrated yet, according to the submission."

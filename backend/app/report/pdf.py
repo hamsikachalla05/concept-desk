@@ -191,7 +191,7 @@ def render_pdf(report: Report) -> bytes:
     section(6, "Open-source alternatives")
     if report.open_source:
         story.append(table([["Repository", "Description", "Stars", "Language", "Updated", "Src"]] +
-                           [[escape(r.full_name), escape(r.description or "-"), str(r.stars if r.stars is not None else "-"), r.language or "-",
+                           [[escape(r.full_name), escape(" ".join(filter(None, [r.description, r.relevance_note])) or "-"), str(r.stars if r.stars is not None else "-"), r.language or "-",
                              (r.updated_at or "-")[:10], f"[{r.source_id}]"] for r in report.open_source],
                            [40 * mm, W - 102 * mm, 14 * mm, 18 * mm, 18 * mm, 12 * mm]))
     else:
