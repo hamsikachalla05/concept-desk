@@ -11,10 +11,10 @@ from .test_qualitative import DATA, KEYS, replay
 CASES = [
     ("peak", "S25", "direct", "Sentinel-2 satellite images", True),
     ("peak", "S25", "paraphrase", "PyTorch UNet implementation for water segmentation in Sentinel-2 images.", True),
-    ("peak", "S25", "number", "PyTorch implementation for segmenting water in Sentinel-2 satellite images.", False),
+    ("peak", "S25", "number", "PyTorch implementation for segmenting water in Sentinel-3 satellite images.", False),
     ("peak", "S25", "partial", "The model segments water and issues flood alerts.", False),
-    ("peak", "S49", "direct", "Drawing on 5.4 billion simulations.", True),
-    ("peak", "S49", "number", "Drawing on 5.5 billion simulations.", False),
+    ("peak", "S48", "direct", "Drawing on 5.4 billion simulations.", True),
+    ("peak", "S48", "number", "Drawing on 5.5 billion simulations.", False),
     ("peak", "S6", "additional", "Requires cloud-free conditions for every alert.", False),
     ("concept", "S42", "paraphrase", "Combines LLM reasoning with business and financial analytics.", True),
     ("concept", "S42", "negation", "The framework does not combine LLM reasoning with business and financial analytics.", False),
