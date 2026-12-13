@@ -5,13 +5,14 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import time
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
-from .. import cache, limits
+from .. import cache, limits, stats
 from ..config import get_settings
 from ..db import Analysis, Idea, SearchLog, SourceRow, get_db, session_scope, utcnow
 from ..http import log_safely
@@ -143,6 +144,7 @@ async def _run_analysis(analysis_id: str, force_refresh: bool = False) -> None:
     db = session_scope()
     pipe = None
     fingerprint = None
+    started = time.monotonic()
     try:
         a = db.get(Analysis, analysis_id)
         if not a:
@@ -180,6 +182,7 @@ async def _run_analysis(analysis_id: str, force_refresh: bool = False) -> None:
             a.completed_at = utcnow()
             db.commit()
             log.warning("analysis failed id=%s: no sources were kept", a.id)
+            stats.count("reports_failed")
             return
         a.report = report.model_dump(mode="json")
         a.mode = report.mode
@@ -195,6 +198,8 @@ async def _run_analysis(analysis_id: str, force_refresh: bool = False) -> None:
                              result_count=r.result_count, error=r.error, duration_ms=r.duration_ms))
         await _commit(db)
         log.info("analysis completed id=%s mode=%s sources=%d", a.id, report.mode, len(report.sources))
+        stats.count("reports_completed")
+        stats.count("report_ms_total", int((time.monotonic() - started) * 1000))
     except Exception as exc:  # report the failure; never fabricate a report
         db.rollback()
         a = db.get(Analysis, analysis_id)
@@ -204,6 +209,7 @@ async def _run_analysis(analysis_id: str, force_refresh: bool = False) -> None:
             a.error = "The research took too long and was stopped. Please try again." if isinstance(exc, TimeoutError) else "The research run stopped unexpectedly. No partial report was produced. Please try again."
             a.completed_at = utcnow()
             db.commit()
+            stats.count("reports_failed")
     finally:
         llm = getattr(pipe, "llm", None)
         used = llm.generation() if llm else None
@@ -212,6 +218,9 @@ async def _run_analysis(analysis_id: str, force_refresh: bool = False) -> None:
             _forget_if_deleted(analysis_id, fingerprint)
         try:
             limits.add_tokens(used.total_tokens if used else 0)
+            for call in (used.calls if used else []):
+                if call.outcome not in ("cached", "shared"):  # every real attempt, failed ones and fallbacks included
+                    stats.count(f"tokens:{call.provider}", call.total_tokens)
         except Exception as exc:  # noqa: BLE001 - counting must never break a report
             log_safely(log, "could not count tokens", exc)
 
@@ -227,6 +236,16 @@ def _forget_if_deleted(analysis_id: str, fingerprint: str) -> None:
         db.close()
     if gone:
         cache.forget_idea(fingerprint)
+
+
+def _capacity() -> None:
+    """At most MAX_CONCURRENT_REPORTS researched at once on this server (memory, provider limits). Asked before
+    any daily allowance is taken, so a busy answer costs the visitor nothing."""
+    running = sum(1 for t in _tasks.values() if not t.done())
+    if running >= max(1, get_settings().max_concurrent_reports):
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
+                            "Concept Desk is researching other ideas right now. Please try again in a minute; "
+                            "your saved reports are still available.", headers={"Retry-After": "60"})
 
 
 def start_background(analysis_id: str, force_refresh: bool = False) -> None:
@@ -275,7 +294,10 @@ async def create_analysis(body: AnalysisIn, request: Request, response: Response
         response.headers["Location"] = f"/api/analyses/{running.id}"
         return full(running)
     _hourly(desk, request)
+    _capacity()
     limits.take_report(db, desk, request)
+    stats.count("reports_started")
+    stats.browser_started(desk)
     idea = Idea(desk_id=desk, **body.model_dump(exclude={"force_refresh"}))
     db.add(idea)
     db.flush()
@@ -314,7 +336,10 @@ async def rerun(analysis_id: str, request: Request, body: RerunIn | None = None,
     if running:
         return full(running)
     _hourly(desk, request)
+    _capacity()
     limits.take_report(db, desk, request)
+    stats.count("reports_started")
+    stats.browser_started(desk)
     a = Analysis(idea_id=old.idea_id, desk_id=desk, status="queued", progress=[])
     db.add(a)
     db.commit()
@@ -387,6 +412,7 @@ def pdf(analysis_id: str, request: Request, desk: str = Depends(desk_id), db: Se
     version = a.completed_at.isoformat() if a.completed_at else "none"
     try:
         data = exports.get(a.id, version, lambda: render_pdf(with_notices(Report.model_validate(report))))
+        stats.count("pdf_exports")
     except Busy:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Many PDFs are being prepared right now. Please try again in a moment.",
                             headers={"Retry-After": "10"}) from None

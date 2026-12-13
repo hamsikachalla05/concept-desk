@@ -122,7 +122,26 @@ def take_report(db: Session, desk: str, request: Request) -> None:
         _refuse("You already have a report in progress. Wait for it to finish.", 60)
 
 
+def _month_key() -> str:
+    """All language-model tokens this calendar month (UTC): reports and PDF drafts, every retry and fallback."""
+    return f"month|{utcnow().strftime('%Y-%m')}|tokens"
+
+
+def month_tokens_left() -> bool:
+    cap = get_settings().limit_llm_tokens_per_month
+    if cap <= 0:
+        return True
+    db = session_scope()
+    try:
+        return _count(db, _month_key()) < cap
+    finally:
+        db.close()
+
+
 def tokens_left() -> bool:
+    """Whether a report may use the language model: within today's and this month's budget."""
+    if not month_tokens_left():
+        return False
     cap = get_settings().limit_llm_tokens_per_day
     if cap <= 0:
         return True
@@ -133,12 +152,15 @@ def tokens_left() -> bool:
         db.close()
 
 
-def add_tokens(n: int) -> None:
+def add_tokens(n: int, *, report: bool = True) -> None:
+    """Count tokens actually used (every attempt, including failed ones and fallbacks, as the providers report them)."""
     if n <= 0:
         return
     db = session_scope()
     try:
-        _add(db, _key("tokens"), n)
+        if report:
+            _add(db, _key("tokens"), n)
+        _add(db, _month_key(), n)
         db.commit()
     finally:
         db.close()
@@ -192,6 +214,8 @@ def refund_upload(keys: list[str]) -> None:
 def reserve_pdf_tokens(n: int) -> bool:
     """Set aside an estimate of the tokens one AI draft will use, in one statement, so two drafts
     at once cannot both take the last of the day's PDF budget. False: not enough left today."""
+    if not month_tokens_left():
+        return False
     cap = get_settings().limit_pdf_tokens_per_day
     if cap <= 0:
         return True
@@ -206,6 +230,7 @@ def reserve_pdf_tokens(n: int) -> bool:
 
 def settle_pdf_tokens(reserved: int, used: int) -> None:
     """Replace a reservation with what the draft actually used (more or less)."""
+    add_tokens(used, report=False)  # the monthly budget counts what was used
     if get_settings().limit_pdf_tokens_per_day <= 0 or used == reserved:
         return
     db = session_scope()

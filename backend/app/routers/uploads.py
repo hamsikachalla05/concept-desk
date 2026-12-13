@@ -29,7 +29,7 @@ from urllib.parse import unquote
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
-from .. import limits
+from .. import limits, stats
 from ..config import get_settings
 from ..db import session_scope
 from ..llm.client import LLMError
@@ -188,6 +188,7 @@ async def upload_pdf(request: Request, desk: str = Depends(desk_session)) -> Upl
         taken = limits.take_upload(db, desk, request)
     finally:
         db.close()
+    stats.count("pdf_uploads")
 
     _busy.add(desk)
     data = b""
@@ -370,6 +371,7 @@ async def draft_with_ai(request: Request, desk: str = Depends(desk_session)) -> 
                 for vid in ids:
                     flags[vid] = "not interpreted: every image-capable AI model failed"
             used += sum(c.total_tokens for c in llm.calls)
+            _count_tokens(llm)
         if result is None:
             ids_text: list[str] = []
             prompt_text, sent, unsent = drafting.build_prompt(pages, visuals, ids_text, s.pdf_max_prompt_chars)
@@ -382,8 +384,10 @@ async def draft_with_ai(request: Request, desk: str = Depends(desk_session)) -> 
             except LLMError as exc:
                 failures.append(f"text models: {exc}")
             used += sum(c.total_tokens for c in llm.calls)
+            _count_tokens(llm)
     finally:
         limits.settle_pdf_tokens(reserve, used)
+        stats.count("pdf_ai_drafts")
     log.info("pdf draft: pages_sent=%d pages_unsent=%d images=%d tokens=%d ok=%s", len(sent), len(unsent), len(ids), used, result is not None)
     if result is None:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, "The AI draft failed (" + "; ".join(failures) + "). "
@@ -409,6 +413,13 @@ async def draft_with_ai(request: Request, desk: str = Depends(desk_session)) -> 
                                      area_pct=0, status=status_ if vid not in flags else "not_interpreted", reason=reason,
                                      ocr_text=v.ocr_text, ai_reading=reading))
     return DraftResult(draft=draft, visuals=out_visuals, limitations=limitations)
+
+
+def _count_tokens(llm) -> None:
+    """Tokens per provider for the statistics: every real attempt, failed ones and fallbacks included."""
+    for c in llm.calls:
+        if c.outcome not in ("cached", "shared"):
+            stats.count(f"tokens:{c.provider}", c.total_tokens)
 
 
 def _who(llm: FallbackLLM) -> str | None:

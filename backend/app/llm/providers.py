@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any, Literal
 
+import logging
+
 import httpx
 from pydantic import BaseModel
 
@@ -392,6 +394,7 @@ class OpenAICompatibleProvider(LLMProvider):
 
 
 # Verified 11 Dec 2026: console.groq.com/docs/structured-outputs and openrouter.ai/api/v1/models
+log = logging.getLogger("concept_desk.llm")
 GROQ_JSON_SCHEMA_MODELS = {"openai/gpt-oss-20b", "openai/gpt-oss-120b", "qwen/qwen3.8-27b"}
 OPENROUTER_JSON_SCHEMA_MODELS = {"meta/muse-ember-1.1:free", "nvidia/nemotron-3.5-super-vl:free"}
 
@@ -420,6 +423,18 @@ def all_providers(s: Settings | None = None, http: httpx.AsyncClient | None = No
     return [known[n] for n in dict.fromkeys(order) if n in known]
 
 
+def paid_models(s: Settings) -> list[str]:
+    """Configured OpenRouter models that are not free ones. (Gemini and Groq bill only if billing is turned on for
+    the key's account, which cannot be seen from here: use keys from accounts without billing. docs/DEPLOYMENT.md)"""
+    return [m for m in (s.openrouter_model_fast, s.openrouter_model_strong) if m and not m.endswith(":free")]
+
+
 def configured_providers(s: Settings | None = None, http: httpx.AsyncClient | None = None) -> list[LLMProvider]:
     s = s or get_settings()
-    return [p for p in all_providers(s, http) if p.configured] if s.llm_provider.lower() != "none" else []
+    if s.llm_provider.lower() == "none":
+        return []
+    out = [p for p in all_providers(s, http) if p.configured]
+    if s.llm_free_models_only and paid_models(s):
+        log.warning("openrouter left out: model ids without ':free' are not allowed (LLM_FREE_MODELS_ONLY)")
+        out = [p for p in out if p.name != "openrouter"]
+    return out

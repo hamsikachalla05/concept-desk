@@ -51,6 +51,33 @@ Limits per network depend on knowing the visitor's real address, and that depend
 - **One worker, one instance.** Hourly limits live in memory, and reports run inside the API process.
 - **Postgres.** On a host with a temporary disk, SQLite would forget the counts at each restart.
 
+### Capacity, budgets and free models (beta)
+
+- **`MAX_CONCURRENT_REPORTS=2`**: reports researched at once on this server. A third visitor gets "Concept Desk is researching
+  other ideas right now… your saved reports are still available" (503, Retry-After 60), and none of their daily allowance is used.
+  PDF reading already runs one worker process at a time (`PDF_WORKERS`); PDF exports render one at a time (`PDF_RENDER_SLOTS=1`)
+  and are cached (`PDF_CACHE_MB=16`), so a repeat download costs nothing.
+- **Budgets.** `LIMIT_LLM_TOKENS_PER_DAY` (reports), `LIMIT_PDF_TOKENS_PER_DAY` (AI drafts of PDFs) and
+  `LIMIT_LLM_TOKENS_PER_MONTH` (everything). All count the tokens the providers report for every attempt, including failed
+  ones, retries and fallbacks. When a report budget is used up, reports are made from the evidence alone; AI drafts are refused.
+- **Free models only.** `LLM_FREE_MODELS_ONLY=true` (default) leaves OpenRouter out unless both its model ids end in `:free`.
+  Gemini and Groq cannot be checked from here: they bill only if billing is turned on for the key's account, so use keys from
+  accounts **without billing enabled**. Then a used-up free quota is an error (the next provider is tried, or the report is
+  made from evidence alone), never a charge. Default chain: Gemini 3.5 Flash / Flash-Lite (free tier) → Groq gpt-oss-120b /
+  20b (free tier) → OpenRouter `:free` models.
+
+### Statistics
+
+`GET /api/admin/stats?days=30` with header `X-Admin-Token: <ADMIN_TOKEN>` returns counts only: browsers that started research
+(unique per day), new and returning browsers, reports started / completed / failed, average report time, PDF uploads, AI drafts
+and exports, tokens by provider, requests refused for capacity or quota, and today's budgets. Set `ADMIN_TOKEN` to a random
+string of at least 24 characters (e.g. `python -c "import secrets; print(secrets.token_urlsafe(32))"`). Without it the endpoint
+does not exist. Requests from web pages are refused; use curl:
+
+    curl -H "X-Admin-Token: $ADMIN_TOKEN" https://<your-api>.onrender.com/api/admin/stats
+
+No idea text, report, address or cookie is stored for statistics: a browser is counted by a one-way hash of its session hash.
+
 ### Finding the proxy count
 
 Render adds to `X-Forwarded-For` rather than replacing it, and does not document how many entries it adds, so measure it:

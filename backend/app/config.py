@@ -105,6 +105,15 @@ class Settings(BaseSettings):
     eval_min_coverage: float = 0.6  # weighted criteria coverage for a full score: an unvalidated heuristic
     eval_provisional_coverage: float = 0.4  # below this a score is withheld: an unvalidated heuristic
     limit_llm_tokens_per_day: int = 250_000  # after this, reports are evidence-only until midnight UTC
+    # All language-model tokens in a calendar month (reports and PDF drafts, retries and fallbacks included).
+    # After this, reports are evidence-only and AI drafts of PDFs are refused until the month ends.
+    limit_llm_tokens_per_month: int = 5_000_000
+    # Reports researched at the same time on this server; more get "busy, try again in a minute" (512 MB hosts: 2).
+    max_concurrent_reports: int = 2
+    # Refuse any language model that is not on a free tier (OpenRouter ids must end in ":free").
+    llm_free_models_only: bool = True
+    # Secret for GET /api/admin/stats (header X-Admin-Token). Unset: the endpoint does not exist.
+    admin_token: str | None = None
     trusted_proxy_hops: int = 0  # how many of our own proxies add to X-Forwarded-For
     # The website forwards /api to this server (vercel.json). Every request then arrives from the
     # forwarder's addresses, so limits per network would count all visitors as one and are skipped.
