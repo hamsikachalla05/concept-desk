@@ -40,7 +40,7 @@ class Settings(BaseSettings):
     llm_request_timeout_seconds: float = 60.0
     # Per task, "task=value" pairs. A task not listed uses the general value above.
     llm_task_timeouts: str = Field("understand=30,interpret=45,synthesise=60,repair=25", description="seconds per request, per task")
-    llm_max_output_tokens: str = Field("understand=2048,interpret=4096,synthesise=8192,pdf_draft=4096",
+    llm_max_output_tokens: str = Field("understand=2048,interpret=8192,synthesise=8192,pdf_draft=4096",
                                        description="most output tokens a model may write per task, thinking included where the provider counts it")
     llm_expected_output_tokens: str = Field("understand=900,interpret=2500,synthesise=5000,pdf_draft=1500",
                                             description="typical answer size, used to tell whether a request fits a model's limit before sending it")
