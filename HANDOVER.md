@@ -117,6 +117,20 @@ original plan is in `docs/BETA_PLAN.md`, and the audit is in `docs/STABILITY_AUD
 - **Results:** backend 787 passed, frontend 33 passed, `tsc -b` clean, build OK. A browser check of both views at 1280 px and
   375 px wide found no sideways scrolling. Both demo PDFs exported from a fresh local API.
 
+## LATEST (13 Dec 2026): public beta, no password
+
+- Commit 0622b57 (pushed to `origin/main`, deployed on Vercel and Render) removes the shared `BETA_PASSWORD` gate:
+  `frontend/middleware.js` is gone and the backend no longer asks for Basic auth. Anyone with the link can use the site.
+  Unchanged: global 20 reports/day, per-browser and concurrency limits, token budgets, cookie sessions and private desks,
+  origin (CSRF) checks, server-side keys. `backend/tests/test_public_access.py` covers anonymous access and the origin check.
+  Tests at 0622b57: backend 795 passed, frontend 34 passed.
+- Live check after deploy: `https://concept-desk.vercel.app/` and `/api/health` answer 200 without a login.
+- **"This request did not come from Concept Desk."** Cause: Render's `CORS_ORIGINS` does not contain the site's origin, so
+  every POST from the browser (Origin `https://concept-desk.vercel.app`) is refused with 403 (reproduced directly on Render).
+  Fix is configuration only: set Render `CORS_ORIGINS` to exactly `https://concept-desk.vercel.app` (no trailing slash; add
+  any custom domain comma-separated) and redeploy. A foreign origin must still get 403.
+- Cleanup: delete the now unused `BETA_PASSWORD` env var on Render and on Vercel.
+
 ## CODEX HANDOVER (13 Dec 2026, about 19:25 IST) — read this first
 
 ### Repository state
