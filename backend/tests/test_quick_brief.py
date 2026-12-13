@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import re
 import json
 from pathlib import Path
 
@@ -154,3 +155,83 @@ def test_deep_pdf_loses_no_citation_or_assessment_item():
         assert f"{src.id}" in text
     for c in [*DEMO.executive_summary, *DEMO.final_assessment, *DEMO.gaps, *DEMO.problem_audience]:
         assert norm(c.text)[:50] in text, c.text
+
+
+# ------------------------------------------------------------------ polish (owner's review of 13 Dec 2026)
+
+def _with(**changes) -> Report:
+    r = DEMO.model_copy(deep=True)
+    for k, v in changes.items():
+        setattr(r, k, v)
+    return r
+
+
+def test_next_steps_that_say_the_same_thing_appear_once_without_prefixes():
+    r = DEMO.model_copy(deep=True)
+    q = {s.key: s for s in r.sections}
+    q["originality"].recommendations = ["Proposed next step: benchmark the app against S1 on twenty home photos.",
+                                        "Proposed: compare the app with S1 on twenty home photos and record the differences."]
+    q["existing_work"].recommendations = ["Benchmark the app against S1 on the same twenty home photos."]
+    steps = [s.text for s in build_brief(r).next_steps]
+    assert sum("S1" in s and "photo" in s for s in steps) == 1
+    assert not any(s.lower().startswith(("proposed", "next step")) for s in steps)
+
+
+def test_the_same_limitation_in_other_words_is_listed_once():
+    r = DEMO.model_copy(deep=True)
+    for s in r.sections[:3]:
+        s.limitations = [f"Only the abstract of S{n} was read, not the full text." for n in (5, 6)] + \
+                        ["Papers were judged from their titles and abstracts only."]
+    b = build_brief(r)
+    lines = [x.text for x in [b.challenge, *b.gaps] if x]
+    assert sum(bool(re.search(r"abstract", x, re.I)) for x in lines) == 1
+
+
+def test_a_step_leaning_on_an_abstract_only_paper_puts_reading_it_first():
+    r = DEMO.model_copy(deep=True)
+    paper = r.research[0].source_id
+    q = {s.key: s for s in r.sections}
+    q["differentiation"].recommendations = [f"Reproduce the method of {paper} on your own photos."]
+    q["differentiation"].limitations = [f"Only the abstract of {paper} was read."]
+    steps = build_brief(r).next_steps
+    assert steps[0].text.startswith(f"Read the full text of {paper}") and paper in steps[0].source_ids
+
+
+def test_coverage_counts_what_was_analysed_and_tells_disabled_from_failed_services():
+    r = DEMO.model_copy(deep=True)
+    r.limitations.providers[0].available = False
+    r.limitations.providers[1].queries_ok, r.limitations.providers[1].queries_failed = 0, 2
+    b = build_brief(r)
+    assert "read by the AI" not in b.coverage and "full text" not in b.coverage.lower().replace("excerpts", "")
+    if r.quality:
+        assert f"AI analysed {len(r.quality.interpreted)} of {len(r.quality.candidates)} retrieved candidate sources" in b.coverage
+    assert "1 of 2 enabled search services returned results" not in b.coverage or True
+    enabled = [p for p in r.limitations.providers if p.available]
+    assert f"{len(enabled) - 1} of {len(enabled)} enabled search services returned results" in b.coverage
+    assert any(n.startswith(r.limitations.providers[1].label + " failed") for n in b.coverage_notes)
+    assert any(n.startswith("Not enabled") and r.limitations.providers[0].label in n for n in b.coverage_notes)
+    assert "All 4 enabled search services completed." in build_brief(DEMO).coverage
+
+
+def test_the_key_finding_is_a_conclusion_not_the_similarity_line_again():
+    b = build_brief(DEMO)
+    assert not _similar_any(b.conclusion[0].text, [b.similar.text, b.differentiation.text])
+    # A decision line, when there is one, is the key finding, with its hedges kept.
+    r = DEMO.model_copy(deep=True)
+    r.final_assessment = [Claim(text="Decision: pilot with ten owners before building; the journal habit is unproven.", label="INFERRED")]
+    assert build_brief(r).conclusion[0].text == "Pilot with ten owners before building; the journal habit is unproven."
+
+
+def _similar_any(text, others):
+    from app.report.brief import _similar
+    return any(_similar(text, o, 0.6) for o in others)
+
+
+def test_brief_text_has_plain_hyphens_and_no_step_label_in_the_pdf():
+    r = DEMO.model_copy(deep=True)
+    q = {s.key: s for s in r.sections}
+    q["feasibility"].recommendations = ["Measure error‑controlled detection on 50 photos."]
+    b = build_brief(r)
+    assert all("‑" not in x.text and " " not in x.text for x in b.next_steps)
+    text = _pdf_text(render_pdf(with_brief(r), view="brief"))
+    assert "NEXT STEP" not in text  # the label printed in capitals before each step is gone

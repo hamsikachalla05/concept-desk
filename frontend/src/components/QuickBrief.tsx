@@ -28,7 +28,7 @@ function Line({ item, lead = false }: { item: BriefItem; lead?: boolean }) {
   const inText = new Set(item.text.match(/\bS\d{1,3}\b/g) ?? [])
   return (
     <p className={lead ? 'text-pretty text-body-lg leading-relaxed text-ink' : 'text-pretty leading-relaxed text-ink'}>
-      <Kind kind={item.kind} />
+      <Kind kind={item.kind} />{' '}
       <CitedText text={item.text} /> <Cites ids={item.source_ids.filter((i) => !inText.has(i))} />
     </p>
   )

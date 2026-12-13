@@ -2,8 +2,8 @@
   "lens": "commercial",
   "conclusion": [
     {
-      "text": "Photo diagnosis of houseplant problems already exists (S1), and so do plant care journals (S2). What this idea adds is the link between them: a care plan after the diagnosis and a journal that follows whether the treatment worked.",
-      "kind": "inference",
+      "text": "Petal Clinic's clearest angle is joining the diagnosis to a journal that shows whether the plant recovered.",
+      "kind": "assumption",
       "source_ids": [
         "S1",
         "S2"
@@ -115,7 +115,7 @@
       "source_ids": []
     }
   ],
-  "coverage": "10 sources: 4 products, 2 papers, 3 repositories, from 4 of 4 search services. Partly AI-analysed (9 of 10 candidate sources read).",
+  "coverage": "10 sources: 4 products, 2 papers, 3 repositories. All 4 enabled search services completed. AI analysed 9 of 10 retrieved candidate sources, from their titles, abstracts and excerpts.",
   "coverage_notes": [],
   "from_older_fields": false
 }

@@ -67,16 +67,43 @@ def _claim_kind(c: Claim) -> Kind:
 
 
 def _item(c: Claim) -> BriefItem:
-    text, kind = _strip(c.text)
+    text, kind = _strip(_clean(c.text))
     return BriefItem(text=text, kind=kind or _claim_kind(c), source_ids=list(c.source_ids) or _ID.findall(text))  # type: ignore[arg-type]
 
 
 def _section_item(text: str, kind: Kind) -> BriefItem:
+    text = _clean(text)
     return BriefItem(text=text, kind=kind, source_ids=list(dict.fromkeys(_ID.findall(text))))
 
 
 def _key(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()[:90]
+
+
+_STOP = set("""a an the of for and or to in on with by from into via as at be is are was were it its this that these those
+than then so such can could may might must should will would not no only also both each any all more most one two three
+before after against within without using use run test check""".split())
+_STEP_PREFIX = re.compile(r"^(?:proposed(?: next step)?|next step|recommendation|recommended|action)\s*[:.-]\s*", re.I)
+_ABSTRACT = re.compile(r"abstracts? only|titles? and abstracts?|only (?:the )?(?:titles?|abstracts?)|full[- ]text|beyond (?:the )?abstract", re.I)
+_COVERAGE = re.compile(r"not searched|search (?:was )?limited|limited search|sources searched|not (?:in|among) the sources|digest", re.I)
+
+
+def _clean(text: str) -> str:
+    """Plain text for reading and for the PDF fonts: ordinary hyphens and spaces, no doubled spaces."""
+    text = re.sub(r"[\u2010\u2011\u2012\u2013\u2212]", "-", text).replace("\u00a0", " ").replace("\u202f", " ")
+    return " ".join(text.split())
+
+
+def _words(text: str) -> set[str]:
+    return {w[:6] for w in re.findall(r"[a-z][a-z0-9-]+", text.lower()) if w not in _STOP and len(w) > 2}
+
+
+def _similar(a: str, b: str, at: float = 0.5) -> bool:
+    """Two lines that say much the same: most of the shorter one's words are in the other."""
+    wa, wb = _words(a), _words(b)
+    if not wa or not wb:
+        return False
+    return len(wa & wb) / min(len(wa), len(wb)) >= at
 
 
 def _closest(report: Report, sections: dict[str, QualitativeSection], lens: Lens) -> list[BriefMatch]:
@@ -136,20 +163,6 @@ def build_brief(report: Report) -> Brief:
     sections = {s.key: s for s in report.sections}
     older = not sections
 
-    # Conclusion: the decision line when there is one; otherwise the opening of the originality part, which the
-    # brief does not repeat anywhere else.
-    conclusion: list[BriefItem] = []
-    decision = next((c for c in report.final_assessment if c.text.lower().startswith("decision")), None)
-    first = sections.get("originality") or sections.get("existing_work")
-    if decision:
-        conclusion.append(_item(decision))
-    elif first:
-        conclusion.append(_section_item(_sentences(first.assessment, 2), "inference"))
-    else:
-        lead = next((c for c in report.executive_summary if not _QUALITY_LEAD.match(c.text)), None) or next(iter(report.executive_summary), None)
-        if lead:
-            conclusion.append(_item(lead))
-
     # Does something similar exist?
     if "existing_work" in sections:
         similar = _section_item(_sentences(sections["existing_work"].assessment, 2), "inference")
@@ -164,6 +177,27 @@ def build_brief(report: Report) -> Brief:
         differentiation = BriefItem(text=f"{d.title}: {_strip(d.rationale.text)[0]}", kind=_claim_kind(d.rationale), source_ids=d.rationale.source_ids)
     else:
         differentiation = None
+
+    # Conclusion: what the report concludes, not a repeat of the similarity or differentiation lines. The decision line
+    # when there is one; then the summary's own conclusion; the originality opening only as a last resort.
+    conclusion: list[BriefItem] = []
+    decision = next((c for c in report.final_assessment if c.text.lower().startswith("decision")), None)
+    if decision:
+        conclusion.append(_item(decision))
+    else:
+        for c in report.executive_summary:
+            if _QUALITY_LEAD.match(c.text) or c.text.lower().startswith(("evidence:", "from your submission")):
+                continue
+            x = _item(c)
+            if not any(y and _similar(x.text, y.text, 0.6) for y in (similar, differentiation)):
+                conclusion.append(x)
+                break
+    if not conclusion:
+        first = sections.get("originality") or sections.get("existing_work")
+        if first:
+            conclusion.append(_section_item(_sentences(first.assessment, 2), "inference"))
+        elif report.executive_summary:
+            conclusion.append(_item(report.executive_summary[0]))
 
     # Feasibility constraints.
     feasibility: list[BriefItem] = []
@@ -190,8 +224,19 @@ def build_brief(report: Report) -> Brief:
     gaps += [_item(c) for c in report.executive_summary if c.label == "NOT_FOUND" and _key(c.text) not in seen]
     if older and not gaps:
         gaps = [_item(c) for c in report.gaps if c.label in ("NOT_FOUND", "UNVERIFIED")]
-    challenge = unresolved[0] if unresolved else (gaps.pop(0) if gaps else None)
-    gaps = (unresolved[1:] + gaps)[:3]
+    # One line per limitation: the same point in other words (abstract-only reading, a limited search) is said once.
+    merged: list[BriefItem] = []
+    for g in [*unresolved, *gaps]:
+        theme = "abstract" if _ABSTRACT.search(g.text) else "coverage" if _COVERAGE.search(g.text) and len(g.text) < 140 else None
+        same = next((m for m in merged if (theme and (_ABSTRACT.search(m.text) if theme == "abstract" else _COVERAGE.search(m.text)))
+                     or _similar(m.text, g.text)), None)
+        if same:
+            same.source_ids = list(dict.fromkeys([*same.source_ids, *g.source_ids]))
+            continue
+        merged.append(g)
+    unresolved_set = {id(x) for x in unresolved}
+    challenge = next((x for x in merged if id(x) in unresolved_set), None) or (merged[0] if merged else None)
+    gaps = [x for x in merged if x is not challenge][:3]
 
     # Next steps: each section's recommendations, taken in turn in the order this kind of idea needs.
     steps: list[BriefItem] = []
@@ -200,13 +245,27 @@ def build_brief(report: Report) -> Brief:
     while len(steps) < 5 and any(pools):
         for pool in pools:
             while pool:
-                r = pool.pop(0)
-                if _key(r) not in seen:
-                    seen.add(_key(r))
+                r = _STEP_PREFIX.sub("", _clean(pool.pop(0)))
+                r = r[:1].upper() + r[1:]
+                ids = set(_ID.findall(r))
+                dup = any(_key(r) == _key(x.text) or _similar(r, x.text, 0.55)
+                          or (ids and ids & set(x.source_ids) and _similar(r, x.text, 0.25)) for x in steps)
+                if not dup:
                     steps.append(_section_item(r, "action"))
                     break
             if len(steps) == 5:
                 break
+    # When a step leans on a paper that was read only from its abstract, reading it in full comes first.
+    abstract_only = any(_ABSTRACT.search(x.text) for x in [*gaps, *([challenge] if challenge else [])]) or \
+        any(_ABSTRACT.search(n) for n in report.limitations.notes)
+    papers = {p.source_id for p in report.research}
+    leaning = list(dict.fromkeys(i for x in steps for i in x.source_ids if i in papers))
+    if abstract_only and leaning and not any(re.search(r"\bread\b|full text|full paper", x.text, re.I) for x in steps[:1]):
+        ids = leaning[:3]
+        names = ", ".join(ids[:-1]) + (" and " if len(ids) > 1 else "") + ids[-1]
+        their, were = ("their methods", "their results; only their abstracts were") if len(ids) > 1 else ("its method", "its results; only its abstract was")
+        steps.insert(0, BriefItem(text=f"Read the full text of {names} before reproducing {their} or relying on {were} read here.",
+                                  kind="action", source_ids=ids))
     if len(steps) < 3:  # older reports: the first version and the roadmap
         for x in [*report.mvp.features[:2], *(p.items[0] for p in report.roadmap if p.items)]:
             if len(steps) >= 5:
@@ -215,18 +274,32 @@ def build_brief(report: Report) -> Brief:
                 seen.add(_key(x))
                 steps.append(BriefItem(text=x, kind="action"))
 
-    # Coverage, compactly.
+    # Coverage, compactly and exactly: what was analysed, and which search services worked, failed or were not enabled.
     lim = report.limitations
-    searched = [p for p in lim.providers if p.available and p.queries_ok > 0]
-    coverage = (f"{len(report.sources)} sources: {len(report.competitors)} products, {len(report.research)} papers, "
-                f"{len(report.open_source)} repositories, from {len(searched)} of {len(lim.providers)} search services.")
+    enabled = [p for p in lim.providers if p.available]
+    failed = [p for p in enabled if p.queries_ok == 0 and p.queries_failed > 0]
+    partial = [p for p in enabled if p.queries_ok > 0 and p.queries_failed > 0]
+    disabled = [p for p in lim.providers if not p.available]
+    def n(k: int, one: str, many: str) -> str:
+        return f"{k} {one if k == 1 else many}"
+    coverage = (f"{n(len(report.sources), 'source', 'sources')}: {n(len(report.competitors), 'product', 'products')}, "
+                f"{n(len(report.research), 'paper', 'papers')}, {n(len(report.open_source), 'repository', 'repositories')}.")
+    if not failed and not partial:
+        coverage += f" All {len(enabled)} enabled search services completed." if len(enabled) > 1 else \
+            (f" The one enabled search service completed." if enabled else "")
+    else:
+        coverage += f" {len(enabled) - len(failed)} of {len(enabled)} enabled search services returned results."
     q = report.quality
     if q:
-        coverage += {"fully_ai": " Every candidate source was read by the AI.",
-                     "partial": f" Partly AI-analysed ({len(q.interpreted)} of {len(q.candidates)} candidate sources read).",
-                     "degraded": " The AI read only some sources; the rest were judged by fixed rules.",
+        k, m = len(q.interpreted), len(q.candidates)
+        coverage += {"fully_ai": f" AI analysed {k} of {m} retrieved candidate sources, from their titles, abstracts and excerpts.",
+                     "partial": f" AI analysed {k} of {m} retrieved candidate sources, from their titles, abstracts and excerpts.",
+                     "degraded": f" AI analysed {k} of {m} retrieved candidate sources; the rest were judged by fixed rules.",
                      "evidence_only": " The AI writing step did not run; this is built from the evidence alone."}[q.status]
-    notes = [n for n in lim.notes if re.search(r"every query failed|was not searched|could not be searched|unavailable", n, re.I)][:2]
+    notes = [f"{p.label} failed: none of its searches returned results." for p in failed]
+    notes += [f"{p.label}: {p.queries_failed} of {p.queries_ok + p.queries_failed} searches failed." for p in partial]
+    if disabled:
+        notes.append("Not enabled for this report: " + ", ".join(p.label for p in disabled) + ".")
     if report.mode == "evidence_only":
         notes.insert(0, "Evidence only: the AI did not write this report, so the brief is built from the sources and fixed rules.")
     if older:

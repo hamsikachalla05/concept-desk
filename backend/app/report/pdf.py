@@ -411,7 +411,8 @@ def _brief_story(report: Report, st: dict, label, cited, table, W: float, sans_b
     def item(x, bullet: str = "") -> Paragraph:
         ids = " ".join(f"[{i}]" for i in x.source_ids if f"[{i}]" not in cited(x.text))
         cites = f" <font color='#{CLAY.hexval()[2:]}'>{ids}</font>" if ids else ""
-        return Paragraph(f"{bullet}{tag(x.kind)}&nbsp; {cited(x.text)}{cites}", st["body"])
+        lead = "" if x.kind == "action" else f"{tag(x.kind)}&nbsp;&nbsp;"
+        return Paragraph(f"{bullet}{lead}{cited(x.text)}{cites}", st["body"])
 
     out += [Paragraph("concept desk. · Quick Brief", st["h3"]),
             Paragraph(escape(report.idea.title), ParagraphStyle("bt", parent=st["title"], fontSize=20, leading=24)),
@@ -430,7 +431,7 @@ def _brief_story(report: Report, st: dict, label, cited, table, W: float, sans_b
     if b.closest:
         out.append(Paragraph("Closest existing work", h))
         out.append(table([["Name", "Type", "How close", "What the source shows", "Src"]] +
-                         [[escape(m.name[:70]), m.type, m.closeness, Paragraph(escape(m.what), st["cell"]), f"[{m.source_id}]"] for m in b.closest],
+                         [[Paragraph(escape(m.name), st["cell"]), m.type, m.closeness, Paragraph(escape(m.what), st["cell"]), f"[{m.source_id}]"] for m in b.closest],
                          [42 * mm, 18 * mm, 26 * mm, W - 98 * mm, 12 * mm]))
     if b.differentiation:
         out += [Paragraph("Strongest potential differentiation", h), item(b.differentiation)]
@@ -460,5 +461,5 @@ def _brief_story(report: Report, st: dict, label, cited, table, W: float, sans_b
     used = [by_id[i] for i in dict.fromkeys(cited_ids) if i in by_id]
     if used:
         out.append(Paragraph("Sources cited in this brief", h))
-        out += [Paragraph(f"[{s.id}] {escape(s.title[:110])} <font color='#{CLAY.hexval()[2:]}'>{escape(s.url[:90])}</font>", st["small"]) for s in used]
+        out += [Paragraph(f"[{s.id}] {escape(s.title)} <font color='#{CLAY.hexval()[2:]}'>{escape(s.url)}</font>", st["small"]) for s in used]
     return out

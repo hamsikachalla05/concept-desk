@@ -117,6 +117,22 @@ original plan is in `docs/BETA_PLAN.md`, and the audit is in `docs/STABILITY_AUD
 - **Results:** backend 787 passed, frontend 33 passed, `tsc -b` clean, build OK. A browser check of both views at 1280 px and
   375 px wide found no sideways scrolling. Both demo PDFs exported from a fresh local API.
 
+## Quick Brief polish (owner's review of the research-proposal brief, 13 Dec 2026)
+
+These are fixed rules in `backend/app/report/brief.py` and apply to every category:
+- **Key finding:** the decision line, or else the summary's own conclusion. It is never a line that repeats the similarity or
+  differentiation text. Hedges are kept as written, and the label still comes from the source field.
+- **Next steps:** prefixes such as "Proposed:" are dropped. A step that says much the same as an earlier one, or aims at the
+  same sources with similar words, is merged into it. When a step leans on a paper that was read only from its abstract,
+  "Read the full text of S… first" goes to the top.
+- **Gaps:** one line per limitation. Abstract-only reading and a limited search each appear once, whatever the wording.
+- **Coverage:** for example "AI analysed 51 of 51 retrieved candidate sources, from their titles, abstracts and excerpts". The
+  enabled search services are counted on their own ("All 3 enabled search services completed"). Failed services and services
+  not enabled are listed separately.
+- **Formatting:** text uses plain hyphens and spaces. In the PDF, full titles and URLs wrap instead of being cut off, there is no
+  "NEXT STEP" label, and labels have proper spacing (in the web view too).
+- **Tests:** 6 new ones in `backend/tests/test_quick_brief.py`; backend 793 passed, frontend 34 passed.
+
 ## Targeted fixes (deferred; recorded 13 Dec 2026, from a second SkinLayer report)
 
 These are deferred and outside the readability work's scope.
