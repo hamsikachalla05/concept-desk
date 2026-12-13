@@ -30,6 +30,7 @@ from urllib.parse import unquote
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
 from .. import limits, stats
+from ..http import SecureClientError, log_safely
 from ..config import get_settings
 from ..db import session_scope
 from ..llm.client import LLMError
@@ -386,6 +387,10 @@ async def draft_with_ai(request: Request, desk: str = Depends(desk_session)) -> 
                 failures.append(f"text models: {exc}")
             used += sum(c.total_tokens for c in llm.calls)
             _count_tokens(llm)
+    except SecureClientError as exc:
+        log_safely(log, "stage=pdf_draft kind=secure_connection_initialization", exc)
+        raise HTTPException(503, "The AI draft could not open a secure connection. "
+                            "Your locally extracted text and draft are unchanged.") from None
     finally:
         limits.settle_pdf_tokens(reserve, used)
         stats.count("pdf_ai_drafts")

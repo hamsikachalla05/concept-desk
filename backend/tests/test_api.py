@@ -51,6 +51,22 @@ def test_health_lists_capabilities(client):
     assert caps["github"]["available"] is True
 
 
+def test_connection_setup_failure_is_private_and_actionable(client, monkeypatch, caplog):
+    from app import http
+
+    def denied():
+        raise PermissionError(13, "private-setup-detail")
+
+    monkeypatch.setattr(http, "ssl_context", denied)
+    aid = client.post("/api/analyses", json=IDEA, headers=DESK).json()["id"]
+    result = wait_done(client, aid)
+    assert result["status"] == "failed" and result["stage"] == "initialise"
+    assert "secure connection" in result["error"] and not result["report"]
+    assert "kind=secure_connection_initialization" in caplog.text
+    assert "errno=13" in caplog.text
+    assert "private-setup-detail" not in caplog.text + result["error"]
+
+
 def test_submit_poll_report_pdf_bookmark_flow(client):
     r = client.post("/api/analyses", json=IDEA, headers=DESK)
     assert r.status_code == 202

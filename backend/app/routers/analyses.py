@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from .. import cache, limits, stats
 from ..config import get_settings
 from ..db import Analysis, Idea, SearchLog, SourceRow, get_db, session_scope, utcnow
-from ..http import log_safely
+from ..http import SecureClientError, log_safely
 from ..llm.client import LLMClient
 from ..ratelimit import RateLimiter
 from ..report.notices import EVIDENCE_ONLY, OUTDATED, is_outdated, with_notices
@@ -140,10 +140,32 @@ async def _commit(db: Session) -> None:
         await asyncio.to_thread(db.commit)
 
 
+_STAGE_LABELS = {
+    "initialise": "preparing research", "understand": "planning searches",
+    "search": "retrieving sources", "verify": "checking source links",
+    "interpret": "interpreting evidence", "assess": "comparing solutions",
+    "synthesise": "writing the report", "validate": "validating the report",
+    "save": "saving the report",
+}
+
+
+def _failure(exc: Exception, stage: str) -> tuple[str, str]:
+    label = _STAGE_LABELS.get(stage, "processing the report")
+    if isinstance(exc, SecureClientError):
+        return ("secure_connection_initialization",
+                f"Research stopped while {label}. The service could not initialise a secure connection. "
+                "Your idea is saved. The service configuration needs to be checked before retrying.")
+    if isinstance(exc, TimeoutError):
+        return "research_timeout", f"The research took too long while {label}. Please try again."
+    kind = {"save": "persistence_failed", "validate": "report_validation_failed"}.get(stage, "unexpected_internal_error")
+    return kind, f"The research run stopped unexpectedly while {label}. No report was saved."
+
+
 async def _run_analysis(analysis_id: str, force_refresh: bool = False) -> None:
     db = session_scope()
     pipe = None
     fingerprint = None
+    current_stage = "initialise"
     started = time.monotonic()
     try:
         a = db.get(Analysis, analysis_id)
@@ -156,6 +178,8 @@ async def _run_analysis(analysis_id: str, force_refresh: bool = False) -> None:
         db.commit()
 
         async def progress(stage: str, st: str, message: str) -> None:
+            nonlocal current_stage
+            current_stage = stage
             ev = {"stage": stage, "status": st, "message": message, "at": datetime.now(timezone.utc).isoformat()}
             a.progress = [*(a.progress or []), ev]
             a.stage = stage
@@ -169,6 +193,7 @@ async def _run_analysis(analysis_id: str, force_refresh: bool = False) -> None:
             pipe.notes.append(why[0].upper() + why[1:] + ", so this report was written from evidence-only templates.")
             pipe.notices.append(why)
         report = await asyncio.wait_for(pipe.run(idea), get_settings().report_max_seconds)
+        current_stage = "save"
         failure = research_failure(report)
         if failure:
             # Never present a zero-source investigation as a completed report.
@@ -204,9 +229,12 @@ async def _run_analysis(analysis_id: str, force_refresh: bool = False) -> None:
         db.rollback()
         a = db.get(Analysis, analysis_id)
         if a:
-            log_safely(log, f"analysis failed id={analysis_id}", exc)
+            kind, message = _failure(exc, current_stage)
+            elapsed = int((time.monotonic() - started) * 1000)
+            log_safely(log, f"analysis failed id={analysis_id} stage={current_stage} kind={kind} elapsed_ms={elapsed}", exc)
             a.status = "failed"
-            a.error = "The research took too long and was stopped. Please try again." if isinstance(exc, TimeoutError) else "The research run stopped unexpectedly. No partial report was produced. Please try again."
+            a.stage = current_stage
+            a.error = message
             a.completed_at = utcnow()
             db.commit()
             stats.count("reports_failed")

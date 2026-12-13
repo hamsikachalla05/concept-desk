@@ -481,6 +481,21 @@ def test_when_vision_fails_text_is_drafted_and_pictures_are_flagged(client, mixe
 
 
 @respx.mock(assert_all_mocked=True)
+def test_shared_setup_failure_stops_draft_without_trying_other_models(client, mixed, monkeypatch):
+    from app import http
+
+    attempts = []
+
+    def denied():
+        attempts.append(1)
+        raise PermissionError("private-setup-detail")
+
+    monkeypatch.setattr(http, "ssl_context", denied)
+    r = client.post("/api/uploads/draft", json=draft_body(mixed), headers=desk_cookie("a" * 43))
+    assert r.status_code == 503 and "secure connection" in r.json()["detail"]
+    assert "private-setup-detail" not in r.text and len(attempts) == 1
+
+
 def test_when_every_model_fails_the_local_draft_stays(client, mixed, respx_mock):
     respx_mock.post(GEMINI).mock(return_value=httpx.Response(503, json={"error": {"message": "overloaded"}}))
     respx_mock.post(prov.GROQ_URL).mock(return_value=httpx.Response(503, json={"error": {"message": "overloaded"}}))

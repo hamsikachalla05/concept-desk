@@ -12,6 +12,7 @@ import logging
 import random
 import re
 import ssl
+import sys
 import traceback
 from typing import Any
 
@@ -67,7 +68,9 @@ def log_safely(logger: logging.Logger, message: str, exc: BaseException) -> None
     """Log an unexpected error without its message, which can quote the idea or a model's answer."""
     frames = traceback.extract_tb(exc.__traceback__)[-4:]
     where = " <- ".join(f"{f.filename.replace(chr(92), '/').rsplit('/', 1)[-1]}:{f.lineno} {f.name}" for f in reversed(frames))
-    logger.error("%s: %s at %s", message, type(exc).__name__, where)
+    cause = exc.__cause__ or exc
+    logger.error("%s: %s at %s cause=%s errno=%s", message, type(exc).__name__, where,
+                 type(cause).__name__, getattr(cause, "errno", None))
 
 
 def _where(url: str | httpx.URL) -> str:
@@ -92,6 +95,10 @@ class UpstreamError(Exception):
         return self.kind in CONNECTIVITY_KINDS
 
 
+class SecureClientError(RuntimeError):
+    """Shared local setup failure. Changing upstream providers cannot repair it."""
+
+
 def ssl_context() -> ssl.SSLContext:
     """Trust the operating system's certificate store as well as certifi's bundle.
 
@@ -99,7 +106,14 @@ def ssl_context() -> ssl.SSLContext:
     machine's browsers and curl trust: on Windows that includes the root that antivirus
     HTTPS scanning (for example Avast Web Shield) installs, which certifi does not know.
     """
-    ctx = ssl.create_default_context(cafile=certifi.where())
+    # Mirror Python's verified client defaults without its SSLKEYLOGFILE hook.
+    # Clearing the variable, even briefly, would affect concurrent requests.
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ctx.verify_mode = ssl.CERT_REQUIRED
+    ctx.check_hostname = True
+    if sys.version_info >= (3, 13):
+        ctx.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN | ssl.VERIFY_X509_STRICT
+    ctx.load_verify_locations(cafile=certifi.where())
     if get_settings().http_trust_os_store:
         try:
             ctx.load_default_certs(ssl.Purpose.SERVER_AUTH)
@@ -111,12 +125,15 @@ def ssl_context() -> ssl.SSLContext:
 def make_client(timeout: float | None = None) -> httpx.AsyncClient:
     s = get_settings()
     read = timeout or s.http_timeout_seconds
-    return httpx.AsyncClient(
-        timeout=httpx.Timeout(read, connect=min(s.http_connect_timeout_seconds, read)),
-        headers={"User-Agent": USER_AGENT},
-        follow_redirects=True,
-        verify=ssl_context(),
-    )
+    try:
+        return httpx.AsyncClient(
+            timeout=httpx.Timeout(read, connect=min(s.http_connect_timeout_seconds, read)),
+            headers={"User-Agent": USER_AGENT},
+            follow_redirects=True,
+            verify=ssl_context(),
+        )
+    except (OSError, ValueError, RuntimeError, ImportError) as exc:
+        raise SecureClientError("Secure HTTP client initialisation failed") from exc
 
 
 def classify_transport_error(exc: Exception) -> tuple[str, str]:
@@ -172,8 +189,8 @@ async def request_json(
         except (httpx.TimeoutException, httpx.TransportError) as exc:
             kind, msg = classify_transport_error(exc)
             retryable = kind in ("timeout", "connect")
-            log.warning("upstream %s %s %s failed attempt=%d/%d kind=%s err=%s", provider, method, where,
-                        attempt + 1, max_retries + 1, kind, msg)
+            log.warning("upstream %s %s %s failed attempt=%d/%d kind=%s", provider, method, where,
+                        attempt + 1, max_retries + 1, kind)
             if retryable and attempt < max_retries:
                 await _backoff(attempt)
                 attempt += 1
