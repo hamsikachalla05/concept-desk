@@ -115,6 +115,30 @@ export interface Feasibility {
   building_blocks: string[]
 }
 
+export type SourceRole = 'direct competitor' | 'partial overlap' | 'transferable research' | 'background'
+
+export interface SectionEvidence {
+  source_id: string
+  role: SourceRole
+  shows: string
+  quote: string
+  quote_checked: boolean
+  role_note?: string | null
+}
+
+/** One dimension of the analysis in words: reasoning, cited evidence, limits and next steps. No rating. */
+export interface QualitativeSection {
+  key: 'originality' | 'existing_work' | 'differentiation' | 'feasibility' | 'potential'
+  title: string
+  assessment: string
+  proposed?: string | null
+  demonstrated?: string | null
+  evidence: SectionEvidence[]
+  limitations: string[]
+  recommendations: string[]
+  written_by: 'model' | 'evidence'
+}
+
 export interface Report {
   version: number
   /** Which scoring and labelling rules made this report. Older reports have none. */
@@ -140,7 +164,10 @@ export interface Report {
   roadmap: { phase: string; duration: string; items: string[] }[]
   risks: { risk: string; severity: Level; mitigation: string; label: EvidenceLabel }[]
   final_assessment: Claim[]
+  /** Only reports made with the earlier score-based method have scores. */
   scores: Score[]
+  /** The qualitative analysis (from methodology 2026-12-13.q1). */
+  sections?: QualitativeSection[]
   sources: Source[]
   limitations: { retrieved_at: string; providers: ProviderStatus[]; searches: SearchRecord[]; notes: string[] }
   validation: ValidationFlag[]

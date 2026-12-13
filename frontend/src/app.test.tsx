@@ -94,18 +94,40 @@ describe('report view', () => {
 })
 
 describe('old reports', () => {
-  it('says plainly that a report made with an earlier method shows old scores, and offers a rerun', () => {
+  it('marks a report made with the earlier score-based method as historical, and offers a rerun', () => {
     const old = { ...report, is_demo: false, methodology: '2026-12-11.3',
       limitations: { ...report.limitations, notes: ['This report was made with an earlier method. Run it again to update it.', ...report.limitations.notes] } }
     let reran = 0
     render(<MemoryRouter><ReportView report={old as Report} onRerun={() => { reran++ }} /></MemoryRouter>)
-    expect(screen.getByRole('alert', { name: 'Old scores' })).toHaveTextContent(/2026-12-11\.3/)
+    expect(screen.getByRole('alert', { name: 'Earlier method' })).toHaveTextContent(/2026-12-11\.3/)
+    expect(screen.getByRole('alert', { name: 'Earlier method' })).toHaveTextContent(/historical record only, not as a current/)
+    expect(screen.getByText('Show the earlier scores')).toBeInTheDocument()  // collapsed, not shown as current
     fireEvent.click(screen.getByRole('button', { name: /Research again with the current method/ }))
     expect(reran).toBe(1)
   })
 
+  it('shows the five written sections and no scores on a current report', () => {
+    const current = { ...report, scores: [], sections: SECTIONS_Q }
+    render(<MemoryRouter><ReportView report={current as Report} /></MemoryRouter>)
+    for (const t of ['Originality', 'Existing work and similarity', 'Differentiation', 'Technical feasibility', 'Commercial potential']) {
+      expect(screen.getByRole('heading', { name: t, level: 3 })).toBeInTheDocument()
+    }
+    expect(screen.getByText('Proposed contribution')).toBeInTheDocument()
+    expect(screen.getAllByText('Partial overlap')).toHaveLength(5)
+    expect(screen.queryByText(/\/100/)).toBeNull()
+    expect(screen.queryByText('Show the earlier scores')).toBeNull()
+  })
+
   it('shows no such banner on a current report', () => {
     render(<MemoryRouter><ReportView report={report} /></MemoryRouter>)
-    expect(screen.queryByRole('alert', { name: 'Old scores' })).toBeNull()
+    expect(screen.queryByRole('alert', { name: 'Earlier method' })).toBeNull()
   })
 })
+
+const SECTIONS_Q = ['originality', 'existing_work', 'differentiation', 'feasibility', 'potential'].map((key, i) => ({
+  key, title: ['Originality', 'Existing work and similarity', 'Differentiation', 'Technical feasibility', 'Commercial potential'][i],
+  assessment: `Reasoning about ${key}. More detail.`, proposed: key === 'originality' ? 'A new thing.' : null,
+  demonstrated: key === 'originality' ? 'Nothing yet.' : null,
+  evidence: [{ source_id: 'S1', role: 'partial overlap', shows: 'what it shows', quote: '', quote_checked: false }],
+  limitations: ['Only excerpts were read.'], recommendations: ['Talk to five users.'], written_by: 'model',
+}))

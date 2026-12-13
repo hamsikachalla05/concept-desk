@@ -15,10 +15,12 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import type { CriterionResult, Report, Score, Source } from '../lib/types'
 import { categoryLabel } from '../lib/types'
+import { AtAGlance, SectionCard } from './Assessment'
 import { Cites, ClaimList, ConfidenceDots, ExtLink, LabelBadge, LabelLegend, SourcesContext } from './Evidence'
 
 export const SECTIONS = [
   ['summary', 'Executive summary'],
+  ['analysis', 'Assessment'],
   ['understanding', 'Understanding your idea'],
   ['audience', 'Problem and audience'],
   ['competitors', 'Existing products'],
@@ -34,7 +36,7 @@ export const SECTIONS = [
   ['roadmap', 'Roadmap'],
   ['risks', 'Risks'],
   ['assessment', 'Final assessment'],
-  ['scores', 'Scores and method'],
+  ['scores', 'Earlier scores'],
   ['limitations', 'Search coverage'],
   ['sources', 'Sources'],
 ] as const
@@ -321,7 +323,17 @@ function ReadingProgress() {
   return <div className="no-print fixed left-0 top-0 z-50 h-0.5 bg-primary transition-[width] duration-150 ease-out" style={{ width: `${pct}%` }} aria-hidden="true" />
 }
 
-const tocLabel = (i: number, label: string) => (i < 16 ? `${i + 1}. ${label}` : label)
+const UNNUMBERED = new Set(['scores', 'limitations', 'sources'])
+type SectionId = (typeof SECTIONS)[number][0]
+
+/** The sections this report has: new reports have the assessment, older ones their (historical) scores. */
+function sectionsOf(report: Report) {
+  return SECTIONS.filter(([id]) => (id === 'analysis' ? (report.sections?.length ?? 0) > 0 : id === 'scores' ? report.scores.length > 0 : true))
+}
+function numberer(list: ReturnType<typeof sectionsOf>) {
+  const numbered = list.filter(([id]) => !UNNUMBERED.has(id)).map(([id]) => id)
+  return (id: SectionId) => (numbered.includes(id) ? numbered.indexOf(id) + 1 : undefined)
+}
 
 /** The server marks a saved report made with an earlier scoring method with this notice (backend/app/report/notices.py). */
 export const OUTDATED_NOTICE = 'This report was made with an earlier method'
@@ -334,6 +346,10 @@ export function ReportView({ report, actions, back, onRerun }: { report: Report;
   const lim = report.limitations
   const searchedProviders = lim.providers.filter((p) => p.available && p.queries_ok > 0).length
   const active = useActiveSection()
+  const shown = sectionsOf(report)
+  const num = numberer(shown)
+  const tocLabel = (id: SectionId, label: string) => (num(id) ? `${num(id)}. ${label}` : label)
+  const hasSections = (report.sections?.length ?? 0) > 0
 
   return (
     <SourcesContext.Provider value={sources}>
@@ -376,11 +392,11 @@ export function ReportView({ report, actions, back, onRerun }: { report: Report;
         </header>
 
         {outdated && (
-          <div role="alert" aria-label="Old scores" className="panel-warning mt-6 flex flex-wrap items-center justify-between gap-3 rounded-lg p-4 text-body-sm">
+          <div role="alert" aria-label="Earlier method" className="panel-warning mt-6 flex flex-wrap items-center justify-between gap-3 rounded-lg p-4 text-body-sm">
             <p className="max-w-3xl text-pretty">
-              <strong className="font-semibold">Old scores.</strong> This report was scored with an earlier method
-              {report.methodology ? ` (${report.methodology})` : ''}. Saved reports are never rescored, so the scores below are the old ones and
-              can't be compared with new reports. Research it again to score it with the current method.
+              <strong className="font-semibold">Earlier method.</strong> This report was made with an earlier, score-based method
+              {report.methodology ? ` (${report.methodology})` : ''}. Its scores are kept below as a historical record only, not as a current
+              assessment. Research it again for the current written analysis.
             </p>
             {onRerun && (
               <button type="button" className="btn-primary btn-sm no-print" onClick={onRerun}>
@@ -396,8 +412,8 @@ export function ReportView({ report, actions, back, onRerun }: { report: Report;
             Report contents <ChevronDown className="h-[18px] w-[18px] transition-transform group-open:rotate-180" aria-hidden="true" />
           </summary>
           <nav aria-label="Report sections" className="mt-3 grid grid-cols-1 gap-2 border-t border-line pt-3 sm:grid-cols-2">
-            {SECTIONS.map(([id, label], i) => (
-              <a key={id} href={`#${id}`} className="text-body-sm text-ink-muted hover:text-primary">{tocLabel(i, label)}</a>
+            {shown.map(([id, label]) => (
+              <a key={id} href={`#${id}`} className="text-body-sm text-ink-muted hover:text-primary">{tocLabel(id, label)}</a>
             ))}
           </nav>
         </details>
@@ -407,10 +423,10 @@ export function ReportView({ report, actions, back, onRerun }: { report: Report;
           <aside className="no-print sticky top-24 hidden lg:col-span-3 lg:block">
             <nav aria-label="Table of contents" className="flex max-h-[calc(100vh-8rem)] flex-col gap-0.5 overflow-auto border-l border-line pl-4">
               <span className="note mb-1 text-secondary">Contents</span>
-              {SECTIONS.map(([id, label], i) => (
+              {shown.map(([id, label]) => (
                 <a key={id} href={`#${id}`} aria-current={active === id ? 'location' : undefined}
                   className={`py-1 text-body-sm transition-colors duration-150 ${active === id ? 'text-primary underline underline-offset-4' : 'text-ink-muted hover:text-ink'}`}>
-                  {tocLabel(i, label)}
+                  {tocLabel(id, label)}
                 </a>
               ))}
             </nav>
@@ -420,8 +436,15 @@ export function ReportView({ report, actions, back, onRerun }: { report: Report;
             {/* At a glance */}
             <div className="grid gap-4 xl:grid-cols-[1.25fr_1fr]">
               <div className="card p-6">
-                <p className="note mb-4 text-primary">At a glance{outdated && <span className="text-secondary"> · old method</span>}</p>
-                <ScoreBars scores={report.scores} />
+                <p className="note mb-4 text-primary">At a glance</p>
+                {hasSections ? (
+                  <AtAGlance sections={report.sections ?? []} />
+                ) : (
+                  <p className="text-body-sm text-ink-muted">
+                    This report predates the written assessment. Its earlier scores are kept, collapsed, under{' '}
+                    <a href="#scores" className="text-primary underline underline-offset-4">Earlier scores</a>.
+                  </p>
+                )}
               </div>
               <div className="panel p-6">
                 <p className="note mb-3 text-secondary">Reading this report</p>
@@ -430,11 +453,23 @@ export function ReportView({ report, actions, back, onRerun }: { report: Report;
               </div>
             </div>
 
-            <Section id="summary" n={1} title="Executive summary">
+            <Section id="summary" n={num('summary')} title="Executive summary">
               <div className="panel px-6 py-3"><ClaimList claims={report.executive_summary} /></div>
             </Section>
 
-            <Section id="understanding" n={2} title="Understanding your idea"
+            {hasSections && (
+              <Section id="analysis" n={num('analysis')} title="Assessment">
+                <p className="mb-4 max-w-3xl text-body-sm text-ink-muted">
+                  Five parts, each with its reasoning, the sources behind it, what the evidence cannot show, and what to do next. There are
+                  no scores: the sources found decide what can be said, and absence from a small search is never taken as proof.
+                </p>
+                <div className="space-y-4">
+                  {(report.sections ?? []).map((s) => <SectionCard key={s.key} s={s} />)}
+                </div>
+              </Section>
+            )}
+
+            <Section id="understanding" n={num('understanding')} title="Understanding your idea"
               aside={<Pill tone="sand">{profile.generated_by === 'llm' ? 'Structured by language model' : 'Structured by keyword extraction'}</Pill>}>
               <dl className="grid gap-4 sm:grid-cols-2">
                 {[
@@ -469,11 +504,11 @@ export function ReportView({ report, actions, back, onRerun }: { report: Report;
               </Details>
             </Section>
 
-            <Section id="audience" n={3} title="Problem and target audience">
+            <Section id="audience" n={num('audience')} title="Problem and target audience">
               <ClaimList claims={report.problem_audience} />
             </Section>
 
-            <Section id="competitors" n={4} title="Existing products and competitors">
+            <Section id="competitors" n={num('competitors')} title="Existing products and competitors">
               {report.competitors.length ? (
                 <div className="grid gap-4 sm:grid-cols-2">
                   {report.competitors.map((c) => (
@@ -502,7 +537,7 @@ export function ReportView({ report, actions, back, onRerun }: { report: Report;
               )}
             </Section>
 
-            <Section id="comparison" n={5} title="Competitor feature comparison">
+            <Section id="comparison" n={num('comparison')} title="Competitor feature comparison">
               {report.comparison.rows.length ? (
                 <>
                   <div className="overflow-x-auto rounded-xl border border-line/70 bg-surface">
@@ -543,7 +578,7 @@ export function ReportView({ report, actions, back, onRerun }: { report: Report;
               )}
             </Section>
 
-            <Section id="open-source" n={6} title="Open-source alternatives">
+            <Section id="open-source" n={num('open-source')} title="Open-source alternatives">
               {report.open_source.length ? (
                 <ul className="divide-y divide-line/50 rounded-xl border border-line/70 bg-surface">
                   {report.open_source.map((r) => (
@@ -570,7 +605,7 @@ export function ReportView({ report, actions, back, onRerun }: { report: Report;
               )}
             </Section>
 
-            <Section id="research" n={7} title="Relevant academic research">
+            <Section id="research" n={num('research')} title="Relevant academic research">
               {report.research.length ? (
                 <ul className="space-y-4">
                   {report.research.map((p) => (
@@ -601,14 +636,14 @@ export function ReportView({ report, actions, back, onRerun }: { report: Report;
               )}
             </Section>
 
-            <Section id="novelty" n={8} title="Novelty and similarity">
+            <Section id="novelty" n={num('novelty')} title="Novelty and similarity">
               <div className="panel p-5">
                 <ClaimList claims={[report.novelty.statement]} />
               </div>
               <p className="mt-3 text-xs text-ink-muted">We never call an idea original. We can only report what the sources searched did and did not show.</p>
             </Section>
 
-            <Section id="feasibility" n={9} title="Technical feasibility" aside={<Pill tone={levelTone(report.feasibility.complexity)}>{report.feasibility.complexity} complexity</Pill>}>
+            <Section id="feasibility" n={num('feasibility')} title="Technical feasibility" aside={<Pill tone={levelTone(report.feasibility.complexity)}>{report.feasibility.complexity} complexity</Pill>}>
               <ul className="grid gap-3 sm:grid-cols-2">
                 {report.feasibility.factors.map((f) => (
                   <li key={f.name} className="card p-4">
@@ -642,7 +677,7 @@ export function ReportView({ report, actions, back, onRerun }: { report: Report;
               )}
             </Section>
 
-            <Section id="stack" n={10} title="Recommended technology stack" aside={<LabelBadge label="INFERRED" />}>
+            <Section id="stack" n={num('stack')} title="Recommended technology stack" aside={<LabelBadge label="INFERRED" />}>
               <div className="overflow-x-auto rounded-xl border border-line/70 bg-surface">
                 <table className="w-full text-sm">
                   <caption className="sr-only">Suggested technology choices</caption>
@@ -666,11 +701,11 @@ export function ReportView({ report, actions, back, onRerun }: { report: Report;
               </div>
             </Section>
 
-            <Section id="gaps" n={11} title="Market gaps and opportunities">
+            <Section id="gaps" n={num('gaps')} title="Market gaps and opportunities">
               <ClaimList claims={report.gaps} />
             </Section>
 
-            <Section id="differentiation" n={12} title="Differentiation strategies">
+            <Section id="differentiation" n={num('differentiation')} title="Differentiation strategies">
               <ol className="grid gap-4 sm:grid-cols-2">
                 {report.differentiation.map((d, i) => (
                   <li key={d.title} className="card relative p-5 pl-12">
@@ -683,7 +718,7 @@ export function ReportView({ report, actions, back, onRerun }: { report: Report;
               </ol>
             </Section>
 
-            <Section id="mvp" n={13} title="Recommended MVP" aside={<LabelBadge label="INFERRED" />}>
+            <Section id="mvp" n={num('mvp')} title="Recommended MVP" aside={<LabelBadge label="INFERRED" />}>
               <p className="max-w-3xl text-body-lg text-ink">{report.mvp.summary}</p>
               <div className="mt-5 grid gap-5 md:grid-cols-3">
                 <ListCard title="In the first version" items={report.mvp.features} tone="oxblood" />
@@ -692,7 +727,7 @@ export function ReportView({ report, actions, back, onRerun }: { report: Report;
               </div>
             </Section>
 
-            <Section id="roadmap" n={14} title="Development roadmap" aside={<LabelBadge label="INFERRED" />}>
+            <Section id="roadmap" n={num('roadmap')} title="Development roadmap" aside={<LabelBadge label="INFERRED" />}>
               <ol className="relative space-y-6 border-l border-dashed border-muted pl-6">
                 {report.roadmap.map((p) => (
                   <li key={p.phase} className="relative">
@@ -707,7 +742,7 @@ export function ReportView({ report, actions, back, onRerun }: { report: Report;
               </ol>
             </Section>
 
-            <Section id="risks" n={15} title="Potential risks">
+            <Section id="risks" n={num('risks')} title="Potential risks">
               <ul className="space-y-3">
                 {report.risks.map((r) => (
                   <li key={r.risk} className="card grid gap-2 p-4 sm:grid-cols-[1fr_auto]">
@@ -724,17 +759,26 @@ export function ReportView({ report, actions, back, onRerun }: { report: Report;
               </ul>
             </Section>
 
-            <Section id="assessment" n={16} title="Final assessment">
+            <Section id="assessment" n={num('assessment')} title="Final assessment">
               <div className="card border-l-4 border-l-primary p-5">
                 <ClaimList claims={report.final_assessment} />
               </div>
             </Section>
 
-            <Section id="scores" title="Scores and methodology">
-              <div className="grid gap-4 md:grid-cols-2">
-                {report.scores.map((s) => <ScoreMethod key={s.key} s={s} />)}
-              </div>
-            </Section>
+            {report.scores.length > 0 && (
+              <Section id="scores" title="Earlier scores (historical)">
+                <p className="max-w-3xl text-body-sm text-ink-muted">
+                  Made with an earlier, score-based method that Concept Desk no longer uses. Kept for reference only; they are not a current
+                  assessment and can't be compared with new reports.
+                </p>
+                <Details summary="Show the earlier scores">
+                  <ScoreBars scores={report.scores} />
+                  <div className="mt-4 grid gap-4 md:grid-cols-2">
+                    {report.scores.map((s) => <ScoreMethod key={s.key} s={s} />)}
+                  </div>
+                </Details>
+              </Section>
+            )}
 
             <Section id="limitations" title="Search coverage and limitations">
               <div className="overflow-x-auto rounded-xl border border-line/70 bg-surface">

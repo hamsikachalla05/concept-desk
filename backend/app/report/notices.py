@@ -26,8 +26,9 @@ def partial_notice(why: str) -> str:
 
 
 def outdated_notice() -> str:
-    return (f"{OUTDATED}. Its scores and evidence labels were worked out differently and are less strict than today's, "
-            "so don't compare them with newer reports. Run it again to update it.")
+    return (f"{OUTDATED}, which gave numerical scores. Concept Desk now writes a qualitative assessment instead; this report's "
+            "scores are kept only as a historical record, not as a current assessment, and its evidence labels were less strict. "
+            "Run it again for the current analysis.")
 
 
 def is_outdated(report: dict | Report | None) -> bool:

@@ -10,7 +10,7 @@ const STAGES: [string, string][] = [
   ['search', 'Searching the web, GitHub and papers'],
   ['verify', 'Checking source links'],
   ['interpret', 'Identifying products and research'],
-  ['assess', 'Assessing feasibility and scoring'],
+  ['assess', 'Comparing with what was found'],
   ['synthesise', 'Writing the report'],
   ['validate', 'Checking every claim'],
 ]
@@ -133,7 +133,7 @@ const STAGE_NOTES: Record<string, string> = {
   search: 'Querying the web, GitHub, OpenAlex and Semantic Scholar.',
   verify: 'Checking that every link still resolves.',
   interpret: 'Sorting results into competitors, repositories and papers.',
-  assess: 'Working out feasibility and scores by written rules.',
+  assess: 'Comparing your idea with each product, paper and repository found.',
   synthesise: 'Writing the report from the retrieved evidence only.',
   validate: 'Checking every claim against its cited source.',
 }
