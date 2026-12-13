@@ -18,7 +18,11 @@ original plan is in `docs/BETA_PLAN.md`, and the audit is in `docs/STABILITY_AUD
 
 ## Branch and state
 
-- Branch: `stability`, local only and never pushed. Its base is `eval-v2`; `main` is the default branch.
+- `main` (local): `stability` merged into it on 13 Dec 2026 (merge commit 5d320d5) after the history sanitisation. On the merged
+  `main`: backend 776 passed, frontend 28 passed, `tsc -b` clean, `npm run build` OK, and a browser check (landing page, example
+  report, demo PDF export, new-idea form, My Desk, mobile width) with no console errors and no live API calls.
+- Nothing pushed: GitHub `main` is still 04e5573. A push of local `main` is a fast-forward of 04e5573 (the rewrite kept that commit).
+- Branch `stability` is kept and equals `main` minus the merge commit.
 - Uncommitted changes: none in the project, apart from what is listed under "Known loose ends".
 - The numerical scoring work is archived, not deleted:
   - branch `archive/numerical-scoring`;
