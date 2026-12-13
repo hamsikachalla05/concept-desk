@@ -169,6 +169,8 @@ export interface Report {
   scores: Score[]
   /** The qualitative analysis (from methodology 2026-12-13.q1). */
   sections?: QualitativeSection[]
+  /** Made from this report by fixed rules when it is read; no AI is involved. Missing on very old cached copies. */
+  brief?: Brief | null
   sources: Source[]
   limitations: { retrieved_at: string; providers: ProviderStatus[]; searches: SearchRecord[]; notes: string[] }
   validation: ValidationFlag[]
@@ -235,3 +237,23 @@ export interface UploadInfo {
   max_vision_images: number; providers: ProviderPolicy[]; consent_version: string; retention: string
 }
 export interface PdfDraftResult { draft: PdfDraft; visuals: PdfVisual[]; limitations: string[] }
+
+// ------------------------------------------------------------------ Quick Brief
+
+export type BriefKind = 'evidence' | 'inference' | 'assumption' | 'missing' | 'action'
+export interface BriefItem { text: string; kind: BriefKind; source_ids: string[] }
+export interface BriefMatch { name: string; url: string; type: 'product' | 'paper' | 'repository'; closeness: string; what: string; source_id: string }
+export interface Brief {
+  lens: 'research' | 'commercial' | 'hardware' | 'impact'
+  conclusion: BriefItem[]
+  similar: BriefItem | null
+  closest: BriefMatch[]
+  differentiation: BriefItem | null
+  feasibility: BriefItem[]
+  challenge: BriefItem | null
+  gaps: BriefItem[]
+  next_steps: BriefItem[]
+  coverage: string
+  coverage_notes: string[]
+  from_older_fields: boolean
+}

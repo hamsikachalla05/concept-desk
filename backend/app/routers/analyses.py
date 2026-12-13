@@ -7,6 +7,7 @@ import logging
 import re
 import time
 from datetime import datetime, timedelta, timezone
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from sqlalchemy import or_, select, update
@@ -18,6 +19,7 @@ from ..db import Analysis, Idea, SearchLog, SourceRow, get_db, session_scope, ut
 from ..http import SecureClientError, log_safely
 from ..llm.client import LLMClient
 from ..ratelimit import RateLimiter
+from ..report.brief import with_brief
 from ..report.notices import EVIDENCE_ONLY, OUTDATED, is_outdated, with_notices
 from ..report.exports import Busy, exports
 from ..report.pdf import render_pdf
@@ -117,7 +119,7 @@ def full(a: Analysis) -> AnalysisOut:
         idea=_idea_in(a.idea),
         progress=[ProgressEvent(**p) for p in (a.progress or [])],
         error=a.error,
-        report=with_notices(Report.model_validate(a.report)) if a.report else None,
+        report=with_brief(with_notices(Report.model_validate(a.report))) if a.report else None,
     )
 
 
@@ -428,7 +430,8 @@ def bookmark(idea_id: str, body: BookmarkIn, desk: str = Depends(desk_id), db: S
 
 
 @router.get("/analyses/{analysis_id}/pdf")
-def pdf(analysis_id: str, request: Request, desk: str = Depends(desk_id), db: Session = Depends(get_db)) -> Response:
+def pdf(analysis_id: str, request: Request, view: Literal["deep", "brief"] = "deep", desk: str = Depends(desk_id),
+        db: Session = Depends(get_db)) -> Response:
     a = _get_owned(db, analysis_id, desk)
     if a.status != "completed" or not a.report:
         raise HTTPException(status.HTTP_409_CONFLICT, "The report is not ready yet")
@@ -439,14 +442,14 @@ def pdf(analysis_id: str, request: Request, desk: str = Depends(desk_id), db: Se
     report = a.report
     version = a.completed_at.isoformat() if a.completed_at else "none"
     try:
-        data = exports.get(a.id, version, lambda: render_pdf(with_notices(Report.model_validate(report))))
+        data = exports.get(a.id, f"{version}|{view}", lambda: render_pdf(with_notices(Report.model_validate(report)), view=view))
         stats.count("pdf_exports")
     except Busy:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Many PDFs are being prepared right now. Please try again in a moment.",
                             headers={"Retry-After": "10"}) from None
     slug = re.sub(r"[^a-z0-9]+", "-", a.idea.title.lower()).strip("-")[:40] or "report"
     return Response(data, media_type="application/pdf",
-                    headers={"Content-Disposition": f'attachment; filename="concept-desk-{slug}.pdf"'})
+                    headers={"Content-Disposition": f'attachment; filename="concept-desk-{slug}{"-brief" if view == "brief" else ""}.pdf"'})
 
 
 def mark_interrupted() -> None:

@@ -13,32 +13,20 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import type { CriterionResult, Report, Score, Source } from '../lib/types'
+import type { CriterionResult, QualitativeSection, Report, Score, Source } from '../lib/types'
 import { categoryLabel } from '../lib/types'
-import { AtAGlance, SectionCard } from './Assessment'
+import { SectionCard } from './Assessment'
+import { QuickBrief } from './QuickBrief'
 import { Cites, ClaimList, ConfidenceDots, ExtLink, LabelBadge, LabelLegend, SourcesContext } from './Evidence'
 
 export const SECTIONS = [
-  ['summary', 'Executive summary'],
-  ['analysis', 'Assessment'],
-  ['understanding', 'Understanding your idea'],
-  ['audience', 'Problem and audience'],
-  ['competitors', 'Existing products'],
-  ['comparison', 'Feature comparison'],
-  ['open-source', 'Open-source alternatives'],
-  ['research', 'Academic research'],
-  ['novelty', 'Novelty and similarity'],
-  ['feasibility', 'Technical feasibility'],
-  ['stack', 'Technology stack'],
-  ['gaps', 'Gaps and opportunities'],
-  ['differentiation', 'Differentiation'],
-  ['mvp', 'Recommended MVP'],
-  ['roadmap', 'Roadmap'],
-  ['risks', 'Risks'],
-  ['assessment', 'Final assessment'],
-  ['scores', 'Earlier scores'],
-  ['limitations', 'Search coverage'],
-  ['sources', 'Sources'],
+  ['findings', 'Key findings'],
+  ['overview', 'Idea and problem overview'],
+  ['landscape', 'Competitive landscape'],
+  ['originality', 'Originality and opportunities'],
+  ['feasibility', 'Feasibility'],
+  ['plan', 'Action plan'],
+  ['library', 'Research library and sources'],
 ] as const
 
 function Section({ id, n, title, children, aside }: { id: string; n?: number; title: string; children: ReactNode; aside?: ReactNode }) {
@@ -49,6 +37,19 @@ function Section({ id, n, title, children, aside }: { id: string; n?: number; ti
           {n !== undefined && <span className="text-secondary">{n}. </span>}
           {title}
         </h2>
+        {aside}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+/** A part inside one of the seven sections: a heading and its content, nothing more. */
+function Sub({ id, title, children, aside }: { id: string; title: string; children: ReactNode; aside?: ReactNode }) {
+  return (
+    <section id={id} aria-labelledby={`${id}-h`} className="scroll-mt-24 pt-6 first:pt-0">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <h3 id={`${id}-h`} className="text-headline-sm">{title}</h3>
         {aside}
       </div>
       {children}
@@ -289,7 +290,7 @@ function ScoreMethod({ s }: { s: Score }) {
 
 /* ───────────────────────── main report ───────────────────────── */
 
-function useActiveSection(): string {
+function useActiveSection(key: string): string {
   const [active, setActive] = useState<string>(SECTIONS[0][0])
   useEffect(() => {
     if (typeof IntersectionObserver === 'undefined') return
@@ -305,7 +306,7 @@ function useActiveSection(): string {
       if (el) io.observe(el)
     }
     return () => io.disconnect()
-  }, [])
+  }, [key])
   return active
 }
 
@@ -323,33 +324,43 @@ function ReadingProgress() {
   return <div className="no-print fixed left-0 top-0 z-50 h-0.5 bg-primary transition-[width] duration-150 ease-out" style={{ width: `${pct}%` }} aria-hidden="true" />
 }
 
-const UNNUMBERED = new Set(['scores', 'limitations', 'sources'])
 type SectionId = (typeof SECTIONS)[number][0]
-
-/** The sections this report has: new reports have the assessment, older ones their (historical) scores. */
-function sectionsOf(report: Report) {
-  return SECTIONS.filter(([id]) => (id === 'analysis' ? (report.sections?.length ?? 0) > 0 : id === 'scores' ? report.scores.length > 0 : true))
-}
-function numberer(list: ReturnType<typeof sectionsOf>) {
-  const numbered = list.filter(([id]) => !UNNUMBERED.has(id)).map(([id]) => id)
-  return (id: SectionId) => (numbered.includes(id) ? numbered.indexOf(id) + 1 : undefined)
-}
 
 /** The server marks a saved report made with an earlier scoring method with this notice (backend/app/report/notices.py). */
 export const OUTDATED_NOTICE = 'This report was made with an earlier method'
 
-export function ReportView({ report, actions, back, onRerun }: { report: Report; actions?: ReactNode; back?: { to: string; label: string }; onRerun?: () => void }) {
+export type ReportViewMode = 'brief' | 'deep'
+
+export function ReportView({ report, actions, back, onRerun, view: controlled, onView }: {
+  report: Report
+  actions?: ReactNode
+  back?: { to: string; label: string }
+  onRerun?: () => void
+  /** Quick Brief or Deep Research. Both come from the same saved report: switching fetches nothing. */
+  view?: ReportViewMode
+  onView?: (v: ReportViewMode) => void
+}) {
+  const [own, setOwn] = useState<ReportViewMode>('brief')
+  const hasBrief = !!report.brief
+  const view: ReportViewMode = hasBrief ? (controlled ?? own) : 'deep'
+  const setView = (v: ReportViewMode) => {
+    setOwn(v)
+    onView?.(v)
+    window.scrollTo?.({ top: 0 })
+  }
   const outdated = report.limitations.notes.some((n) => n.startsWith(OUTDATED_NOTICE))
   const sources = useMemo(() => new Map<string, Source>(report.sources.map((s) => [s.id, s])), [report.sources])
   const { idea, profile } = report
   const gen = new Date(report.generated_at)
   const lim = report.limitations
   const searchedProviders = lim.providers.filter((p) => p.available && p.queries_ok > 0).length
-  const active = useActiveSection()
-  const shown = sectionsOf(report)
-  const num = numberer(shown)
-  const tocLabel = (id: SectionId, label: string) => (num(id) ? `${num(id)}. ${label}` : label)
+  const active = useActiveSection(view)
+  const tocLabel = (id: SectionId, label: string) => `${SECTIONS.findIndex(([x]) => x === id) + 1}. ${label}`
   const hasSections = (report.sections?.length ?? 0) > 0
+  const q = Object.fromEntries((report.sections ?? []).map((x) => [x.key, x])) as Partial<Record<string, QualitativeSection>>
+  // The final assessment repeats some summary lines word for word; show each line once.
+  const said = new Set(report.executive_summary.map((c) => c.text.trim().toLowerCase()))
+  const finalOnly = report.final_assessment.filter((c) => !said.has(c.text.trim().toLowerCase()))
 
   return (
     <SourcesContext.Provider value={sources}>
@@ -406,13 +417,27 @@ export function ReportView({ report, actions, back, onRerun }: { report: Report;
           </div>
         )}
 
+        {hasBrief && (
+          <div role="tablist" aria-label="Report view" className="no-print mt-6 inline-flex rounded-lg border border-line bg-surface-low p-1">
+            {([['brief', 'Quick Brief'], ['deep', 'Deep Research']] as const).map(([v, label]) => (
+              <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => setView(v)}
+                className={`rounded-md px-4 py-1.5 text-label-md font-medium transition-colors ${view === v ? 'bg-surface text-primary shadow-sm' : 'text-ink-muted hover:text-ink'}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {view === 'brief' && report.brief ? (
+          <div className="mt-8"><QuickBrief report={report} brief={report.brief} onDeep={() => setView('deep')} /></div>
+        ) : (<>
         {/* Contents on small screens */}
         <details className="no-print group mt-6 rounded-lg border border-line bg-surface-low p-4 lg:hidden">
           <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-semibold text-ink">
             Report contents <ChevronDown className="h-[18px] w-[18px] transition-transform group-open:rotate-180" aria-hidden="true" />
           </summary>
           <nav aria-label="Report sections" className="mt-3 grid grid-cols-1 gap-2 border-t border-line pt-3 sm:grid-cols-2">
-            {shown.map(([id, label]) => (
+            {SECTIONS.map(([id, label]) => (
               <a key={id} href={`#${id}`} className="text-body-sm text-ink-muted hover:text-primary">{tocLabel(id, label)}</a>
             ))}
           </nav>
@@ -423,7 +448,7 @@ export function ReportView({ report, actions, back, onRerun }: { report: Report;
           <aside className="no-print sticky top-24 hidden lg:col-span-3 lg:block">
             <nav aria-label="Table of contents" className="flex max-h-[calc(100vh-8rem)] flex-col gap-0.5 overflow-auto border-l border-line pl-4">
               <span className="note mb-1 text-secondary">Contents</span>
-              {shown.map(([id, label]) => (
+              {SECTIONS.map(([id, label]) => (
                 <a key={id} href={`#${id}`} aria-current={active === id ? 'location' : undefined}
                   className={`py-1 text-body-sm transition-colors duration-150 ${active === id ? 'text-primary underline underline-offset-4' : 'text-ink-muted hover:text-ink'}`}>
                   {tocLabel(id, label)}
@@ -433,44 +458,23 @@ export function ReportView({ report, actions, back, onRerun }: { report: Report;
           </aside>
 
           <div className="min-w-0 lg:col-span-9">
-            {/* At a glance */}
-            <div className="grid gap-4 xl:grid-cols-[1.25fr_1fr]">
-              <div className="card p-6">
-                <p className="note mb-4 text-primary">At a glance</p>
-                {hasSections ? (
-                  <AtAGlance sections={report.sections ?? []} />
-                ) : (
-                  <p className="text-body-sm text-ink-muted">
-                    This report predates the written assessment. Its earlier scores are kept, collapsed, under{' '}
-                    <a href="#scores" className="text-primary underline underline-offset-4">Earlier scores</a>.
-                  </p>
-                )}
-              </div>
-              <div className="panel p-6">
-                <p className="note mb-3 text-secondary">Reading this report</p>
-                <LabelLegend single />
-                <p className="mt-4 text-body-sm text-ink-muted">Hover or focus a source tag such as <span className="font-mono text-mono-md text-primary">[S1]</span> to see where a claim came from.</p>
-              </div>
+            <div className="panel mb-2 p-5">
+              <p className="note mb-3 text-secondary">Reading this report</p>
+              <LabelLegend single />
+              <p className="mt-3 text-body-sm text-ink-muted">Hover or focus a source tag such as <span className="font-mono text-mono-md text-primary">[S1]</span> to see where a claim came from.</p>
             </div>
 
-            <Section id="summary" n={num('summary')} title="Executive summary">
-              <div className="panel px-6 py-3"><ClaimList claims={report.executive_summary} /></div>
+            <Section id="findings" n={1} title="Key findings">
+              <div className="card border-l-4 border-l-primary px-6 py-3"><ClaimList claims={report.executive_summary} /></div>
+              {finalOnly.length > 0 && (
+                <Details summary="Final assessment: decision, open questions and assumptions">
+                  <ClaimList claims={finalOnly} />
+                </Details>
+              )}
             </Section>
 
-            {hasSections && (
-              <Section id="analysis" n={num('analysis')} title="Assessment">
-                <p className="mb-4 max-w-3xl text-body-sm text-ink-muted">
-                  Five parts, each with its reasoning, the sources behind it, what the evidence cannot show, and what to do next. There are
-                  no scores: the sources found decide what can be said, and absence from a small search is never taken as proof.
-                </p>
-                <div className="space-y-4">
-                  {(report.sections ?? []).map((s) => <SectionCard key={s.key} s={s} />)}
-                </div>
-              </Section>
-            )}
-
-            <Section id="understanding" n={num('understanding')} title="Understanding your idea"
-              aside={<Pill tone="sand">{profile.generated_by === 'llm' ? 'Structured by language model' : 'Structured by keyword extraction'}</Pill>}>
+            <Section id="overview" n={2} title="Idea and problem overview">
+                <Sub id="d-understanding" title="How we understood your idea" aside={<Pill tone="sand">{profile.generated_by === 'llm' ? 'Structured by language model' : 'Structured by keyword extraction'}</Pill>}>
               <dl className="grid gap-4 sm:grid-cols-2">
                 {[
                   ['Core problem', profile.core_problem],
@@ -502,19 +506,22 @@ export function ReportView({ report, actions, back, onRerun }: { report: Report;
                   ))}
                 </div>
               </Details>
-            </Section>
-
-            <Section id="audience" n={num('audience')} title="Problem and target audience">
+                </Sub>
+                <Sub id="d-audience" title="Problem and target audience">
               <ClaimList claims={report.problem_audience} />
+                </Sub>
             </Section>
 
-            <Section id="competitors" n={num('competitors')} title="Existing products and competitors">
+            <Section id="landscape" n={3} title="Competitive landscape and existing solutions">
+              <div className="space-y-4">
+                {q.existing_work && <SectionCard s={q.existing_work} />}
+                <Sub id="d-competitors" title="Existing products">
               {report.competitors.length ? (
                 <div className="grid gap-4 sm:grid-cols-2">
                   {report.competitors.map((c) => (
                     <div key={c.url} className="card flex flex-col p-5">
                       <div className="flex items-start justify-between gap-3">
-                        <h3 className="text-headline-sm">{c.name}</h3>
+                        <h4 className="text-headline-sm">{c.name}</h4>
                         <Pill tone={c.kind === 'direct' ? 'clay' : c.kind === 'indirect' ? 'sage' : 'sand'}>{c.kind}</Pill>
                       </div>
                       <ExtLink href={c.url} className="mt-1 truncate text-xs">{c.url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')}</ExtLink>
@@ -535,9 +542,8 @@ export function ReportView({ report, actions, back, onRerun }: { report: Report;
                     : 'Web search was not available for this report, so existing products were not searched. Add a Tavily key to enable it.'}
                 </Empty>
               )}
-            </Section>
-
-            <Section id="comparison" n={num('comparison')} title="Competitor feature comparison">
+                </Sub>
+                <Sub id="d-comparison" title="Feature comparison">
               {report.comparison.rows.length ? (
                 <>
                   <div className="overflow-x-auto rounded-xl border border-line/70 bg-surface">
@@ -576,9 +582,8 @@ export function ReportView({ report, actions, back, onRerun }: { report: Report;
               ) : (
                 <Empty>No comparison is possible without retrieved competitors.</Empty>
               )}
-            </Section>
-
-            <Section id="open-source" n={num('open-source')} title="Open-source alternatives">
+                </Sub>
+                <Sub id="d-open-source" title="Open-source alternatives">
               {report.open_source.length ? (
                 <ul className="divide-y divide-line/50 rounded-xl border border-line/70 bg-surface">
                   {report.open_source.map((r) => (
@@ -604,9 +609,8 @@ export function ReportView({ report, actions, back, onRerun }: { report: Report;
               ) : (
                 <Empty>No relevant repositories were found in the GitHub searches run.</Empty>
               )}
-            </Section>
-
-            <Section id="research" n={num('research')} title="Relevant academic research">
+                </Sub>
+                <Sub id="d-research" title="Relevant academic research">
               {report.research.length ? (
                 <ul className="space-y-4">
                   {report.research.map((p) => (
@@ -616,9 +620,9 @@ export function ReportView({ report, actions, back, onRerun }: { report: Report;
                         {p.cross_verified && <Pill tone="sage">Found in two indexes</Pill>}
                         <Cites ids={[p.source_id]} />
                       </div>
-                      <h3 className="mt-2 text-title-lg">
+                      <h4 className="mt-2 text-title-lg">
                         <ExtLink href={p.url} className="font-display text-primary no-underline hover:underline">{p.title}</ExtLink>
-                      </h3>
+                      </h4>
                       <p className="mt-1 text-xs text-ink-muted">
                         {p.authors.slice(0, 4).join(', ')}{p.authors.length > 4 ? ' et al.' : ''} · {p.year ?? 'n.d.'}
                         {p.venue ? ` · ${p.venue}` : ''}{p.citation_count != null ? ` · cited ${p.citation_count}×` : ''}
@@ -635,16 +639,45 @@ export function ReportView({ report, actions, back, onRerun }: { report: Report;
               ) : (
                 <Empty>No relevant papers were found in the academic sources searched.</Empty>
               )}
+                </Sub>
+              </div>
             </Section>
 
-            <Section id="novelty" n={num('novelty')} title="Novelty and similarity">
+            <Section id="originality" n={4} title="Originality, differentiation and opportunities">
+              <div className="space-y-4">
+                {q.originality && <SectionCard s={q.originality} />}
+                {q.differentiation && <SectionCard s={q.differentiation} />}
+                {q.potential && <SectionCard s={q.potential} />}
+                {!hasSections && (
+                <Sub id="d-novelty" title="Novelty and similarity">
               <div className="panel p-5">
                 <ClaimList claims={[report.novelty.statement]} />
               </div>
               <p className="mt-3 text-xs text-ink-muted">We never call an idea original. We can only report what the sources searched did and did not show.</p>
+                </Sub>
+                )}
+                <Sub id="d-gaps" title="Market gaps and opportunities">
+              <ClaimList claims={report.gaps} />
+                </Sub>
+                <Sub id="d-differentiation" title="Differentiation strategies">
+              <ol className="grid gap-4 sm:grid-cols-2">
+                {report.differentiation.map((d, i) => (
+                  <li key={d.title} className="card relative p-5 pl-12">
+                    <span className="note-lg absolute left-4 top-3 text-secondary">{i + 1}</span>
+                    <h4 className="text-title-lg">{d.title}</h4>
+                    <p className="mt-2 text-sm text-ink">{d.rationale.text} <Cites ids={d.rationale.source_ids} /></p>
+                    <div className="mt-2"><LabelBadge label={d.rationale.label} /></div>
+                  </li>
+                ))}
+              </ol>
+                </Sub>
+              </div>
             </Section>
 
-            <Section id="feasibility" n={num('feasibility')} title="Technical feasibility" aside={report.feasibility.complexity && <Pill tone={levelTone(report.feasibility.complexity)}>{report.feasibility.complexity} complexity</Pill>}>
+            <Section id="feasibility" n={5} title="Technical and practical feasibility">
+              <div className="space-y-4">
+                {q.feasibility && <SectionCard s={q.feasibility} />}
+                <Sub id="d-feasibility" title="Feasibility factors" aside={report.feasibility.complexity && <Pill tone={levelTone(report.feasibility.complexity)}>{report.feasibility.complexity} complexity</Pill>}>
               <ul className="grid gap-3 sm:grid-cols-2">
                 {report.feasibility.factors.map((f) => (
                   <li key={f.name} className="card p-4">
@@ -676,9 +709,8 @@ export function ReportView({ report, actions, back, onRerun }: { report: Report;
               {report.feasibility.building_blocks.length > 0 && (
                 <p className="mt-2 text-sm text-ink-muted">Possible building blocks: <Cites ids={report.feasibility.building_blocks} /></p>
               )}
-            </Section>
-
-            <Section id="stack" n={num('stack')} title="Recommended technology stack" aside={<LabelBadge label="INFERRED" />}>
+                </Sub>
+                <Sub id="d-stack" title="Recommended technology stack" aside={<LabelBadge label="INFERRED" />}>
               <div className="overflow-x-auto rounded-xl border border-line/70 bg-surface">
                 <table className="w-full text-sm">
                   <caption className="sr-only">Suggested technology choices</caption>
@@ -700,50 +732,8 @@ export function ReportView({ report, actions, back, onRerun }: { report: Report;
                   </tbody>
                 </table>
               </div>
-            </Section>
-
-            <Section id="gaps" n={num('gaps')} title="Market gaps and opportunities">
-              <ClaimList claims={report.gaps} />
-            </Section>
-
-            <Section id="differentiation" n={num('differentiation')} title="Differentiation strategies">
-              <ol className="grid gap-4 sm:grid-cols-2">
-                {report.differentiation.map((d, i) => (
-                  <li key={d.title} className="card relative p-5 pl-12">
-                    <span className="note-lg absolute left-4 top-3 text-secondary">{i + 1}</span>
-                    <h3 className="text-title-lg">{d.title}</h3>
-                    <p className="mt-2 text-sm text-ink">{d.rationale.text} <Cites ids={d.rationale.source_ids} /></p>
-                    <div className="mt-2"><LabelBadge label={d.rationale.label} /></div>
-                  </li>
-                ))}
-              </ol>
-            </Section>
-
-            <Section id="mvp" n={num('mvp')} title="Recommended MVP" aside={<LabelBadge label="INFERRED" />}>
-              <p className="max-w-3xl text-body-lg text-ink">{report.mvp.summary}</p>
-              <div className="mt-5 grid gap-5 md:grid-cols-3">
-                <ListCard title="In the first version" items={report.mvp.features} tone="oxblood" />
-                <ListCard title="Not yet" items={report.mvp.out_of_scope} tone="taupe" />
-                <ListCard title="Architecture" items={report.mvp.architecture} tone="olive" />
-              </div>
-            </Section>
-
-            <Section id="roadmap" n={num('roadmap')} title="Development roadmap" aside={<LabelBadge label="INFERRED" />}>
-              <ol className="relative space-y-6 border-l border-dashed border-muted pl-6">
-                {report.roadmap.map((p) => (
-                  <li key={p.phase} className="relative">
-                    <span className="absolute -left-[1.85rem] top-1.5 h-3 w-3 rounded-full border-2 border-surface bg-primary" aria-hidden="true" />
-                    <div className="flex flex-wrap items-baseline gap-3">
-                      <h3 className="text-title-lg">{p.phase}</h3>
-                      <span className="note text-tertiary">{p.duration}</span>
-                    </div>
-                    <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm text-ink">{p.items.map((x) => <li key={x}>{x}</li>)}</ul>
-                  </li>
-                ))}
-              </ol>
-            </Section>
-
-            <Section id="risks" n={num('risks')} title="Potential risks">
+                </Sub>
+                <Sub id="d-risks" title="Potential risks">
               <ul className="space-y-3">
                 {report.risks.map((r) => (
                   <li key={r.risk} className="card grid gap-2 p-4 sm:grid-cols-[1fr_auto]">
@@ -758,30 +748,37 @@ export function ReportView({ report, actions, back, onRerun }: { report: Report;
                   </li>
                 ))}
               </ul>
-            </Section>
-
-            <Section id="assessment" n={num('assessment')} title="Final assessment">
-              <div className="card border-l-4 border-l-primary p-5">
-                <ClaimList claims={report.final_assessment} />
+                </Sub>
               </div>
             </Section>
 
-            {report.scores.length > 0 && (
-              <Section id="scores" title="Earlier scores (historical)">
-                <p className="max-w-3xl text-body-sm text-ink-muted">
-                  Made with an earlier, score-based method that Concept Desk no longer uses. Kept for reference only; they are not a current
-                  assessment and can't be compared with new reports.
-                </p>
-                <Details summary="Show the earlier scores">
-                  <ScoreBars scores={report.scores} />
-                  <div className="mt-4 grid gap-4 md:grid-cols-2">
-                    {report.scores.map((s) => <ScoreMethod key={s.key} s={s} />)}
-                  </div>
-                </Details>
-              </Section>
-            )}
+            <Section id="plan" n={6} title="Recommended action plan">
+                <Sub id="d-mvp" title="Recommended MVP" aside={<LabelBadge label="INFERRED" />}>
+              <p className="max-w-3xl text-body-lg text-ink">{report.mvp.summary}</p>
+              <div className="mt-5 grid gap-5 md:grid-cols-3">
+                <ListCard title="In the first version" items={report.mvp.features} tone="oxblood" />
+                <ListCard title="Not yet" items={report.mvp.out_of_scope} tone="taupe" />
+                <ListCard title="Architecture" items={report.mvp.architecture} tone="olive" />
+              </div>
+                </Sub>
+                <Sub id="d-roadmap" title="Development roadmap" aside={<LabelBadge label="INFERRED" />}>
+              <ol className="relative space-y-6 border-l border-dashed border-muted pl-6">
+                {report.roadmap.map((p) => (
+                  <li key={p.phase} className="relative">
+                    <span className="absolute -left-[1.85rem] top-1.5 h-3 w-3 rounded-full border-2 border-surface bg-primary" aria-hidden="true" />
+                    <div className="flex flex-wrap items-baseline gap-3">
+                      <h4 className="text-title-lg">{p.phase}</h4>
+                      <span className="note text-tertiary">{p.duration}</span>
+                    </div>
+                    <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm text-ink">{p.items.map((x) => <li key={x}>{x}</li>)}</ul>
+                  </li>
+                ))}
+              </ol>
+                </Sub>
+            </Section>
 
-            <Section id="limitations" title="Search coverage and limitations">
+            <Section id="library" n={7} title="Research library and sources">
+                <Sub id="d-limitations" title="Search coverage and limitations">
               <div className="overflow-x-auto rounded-xl border border-line/70 bg-surface">
                 <table className="w-full min-w-[32rem] text-sm">
                   <caption className="sr-only">Which research sources were searched</caption>
@@ -835,9 +832,8 @@ export function ReportView({ report, actions, back, onRerun }: { report: Report;
                   </ul>
                 </Details>
               )}
-            </Section>
-
-            <Section id="sources" title="Sources">
+                </Sub>
+                <Sub id="d-sources" title="Sources">
               {report.sources.length ? (
                 <ol className="space-y-2.5 text-sm">
                   {report.sources.map((s) => (
@@ -856,9 +852,25 @@ export function ReportView({ report, actions, back, onRerun }: { report: Report;
               ) : (
                 <Empty>No sources were retrieved for this report.</Empty>
               )}
+                </Sub>
+                {report.scores.length > 0 && (
+                <Sub id="d-scores" title="Earlier scores (historical)">
+                <p className="max-w-3xl text-body-sm text-ink-muted">
+                  Made with an earlier, score-based method that Concept Desk no longer uses. Kept for reference only; they are not a current
+                  assessment and can't be compared with new reports.
+                </p>
+                <Details summary="Show the earlier scores">
+                  <ScoreBars scores={report.scores} />
+                  <div className="mt-4 grid gap-4 md:grid-cols-2">
+                    {report.scores.map((s) => <ScoreMethod key={s.key} s={s} />)}
+                  </div>
+                </Details>
+                </Sub>
+                )}
             </Section>
           </div>
         </div>
+        </>)}
       </article>
     </SourcesContext.Provider>
   )

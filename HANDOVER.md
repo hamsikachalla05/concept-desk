@@ -23,6 +23,7 @@ original plan is in `docs/BETA_PLAN.md`, and the audit is in `docs/STABILITY_AUD
   report, demo PDF export, new-idea form, My Desk, mobile width) with no console errors and no live API calls.
 - Nothing pushed: GitHub `main` is still 04e5573. A push of local `main` is a fast-forward of 04e5573 (the rewrite kept that commit).
 - Branch `stability` is kept and equals `main` minus the merge commit.
+- Branch `report-readability` (local, from `main` at 5f52c2d): Quick Brief and Deep Research. Not merged, not pushed.
 - Uncommitted changes: none in the project, apart from what is listed under "Known loose ends".
 - The numerical scoring work is archived, not deleted:
   - branch `archive/numerical-scoring`;
@@ -78,6 +79,56 @@ original plan is in `docs/BETA_PLAN.md`, and the audit is in `docs/STABILITY_AUD
    batched and repair requests are model calls too, so they count toward the daily and monthly token budgets like any other.
 5. **Free tier.** Use one process and one worker (hourly limits and running reports live in memory), with Postgres (Supabase) for
    persistence, because Render's disk is ephemeral. Retention stays at 180 days.
+
+## Report readability: Quick Brief and Deep Research (13 Dec 2026, branch `report-readability`)
+
+- **Quick Brief** is the default view of a finished report. It is built by fixed rules in `backend/app/report/brief.py`
+  (`build_brief`), only from the saved report. It is added when the report is read (`with_brief`, in the analysis GET and
+  `/api/demo/report`) and never stored. It makes no AI call and no search.
+- **Contents of the brief:** key finding, whether something similar exists, the 3 closest matches, the strongest
+  differentiation, feasibility constraints, the biggest unresolved challenge and other gaps, 3–5 next steps, and compact coverage.
+  - Every line is marked as evidence, inference, assumption or missing evidence. There are no scores.
+  - The order follows the category: a research lens puts originality first and compares papers first; hardware puts feasibility
+    first; social impact puts potential first; everything else uses the commercial lens.
+  - Older reports without written sections get a brief from their older fields, and it says so.
+- **Deep Research** has the same data in 7 sections:
+  1. key findings, with the final assessment folded in and its duplicate lines removed;
+  2. overview;
+  3. landscape;
+  4. originality and opportunities;
+  5. feasibility;
+  6. action plan;
+  7. library and sources.
+  The five written sections sit in the groups they belong to, and the "At a glance" card that repeated them is gone. The switch
+  between the views is client-side only, and a test checks that it makes no fetch.
+- **PDFs:** `GET /api/analyses/{id}/pdf?view=brief|deep` (deep is the default) and `/api/demo/report/pdf?view=...`.
+  - They are cached per report version and view in the existing export cache, under the same limits.
+  - The Brief PDF is 2 pages for the demo and the two benchmark reports. The Deep PDF is 7–12 pages.
+- **The example page** is static, so its brief is generated into `frontend/src/data/demo-brief.json` by
+  `backend/scripts/write_demo_brief.py`. A test fails if it is out of date.
+- **Tests:**
+  - `backend/tests/test_quick_brief.py` checks determinism, labels, category lenses, older reports, both PDFs and the cache.
+    It also checks that GET and both exports work with the LLM, outgoing HTTP and the pipeline all patched to fail.
+  - `frontend/src/brief.test.tsx` checks the default view, the switch without fetching, and that an old report opens Deep.
+- **Results:** backend 785 passed, frontend 31 passed, `tsc -b` clean, build OK. A browser check of both views at 1280 px and
+  375 px wide found no sideways scrolling. Both demo PDFs exported from a fresh local API.
+
+## Targeted fixes (deferred; recorded 13 Dec 2026, from a second SkinLayer report)
+
+These are deferred and outside the readability work's scope.
+1. **"SkinLayer Studio"**, an unrelated 3D modelling tool, was kept as an "alternative" because of name similarity. Identity
+   resolution should require functional overlap, not a name match.
+2. **The feature matrix** (keyword "mentioned / not found" per competitor) contradicts capabilities described elsewhere in the
+   report.
+3. **Market gaps** sometimes describe functionality that competitors already offer.
+4. **Evidence labels** are duplicated or conflict in some sections.
+5. **Semantic Scholar was still queried.** That report (analysis 27f13667, made 13 Dec 2026 13:00 UTC) came from the local API
+   process started at 16:10 IST. That was before the Phase D commit (17:48 IST, which made Scholar opt-in), and the process runs
+   without reload, so it was the older backend. The current code has `semantic_scholar_enabled` False by default, and `.env` does
+   not set it. A restart of the local API applies this.
+
+The Quick Brief of that report does not show SkinLayer Studio: its closest three come from the written analysis's
+direct-competitor roles. Its gaps are about missing user and accuracy evidence, not features that competitors have.
 
 ## Remaining tasks, in priority order
 

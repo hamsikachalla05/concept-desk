@@ -1,0 +1,121 @@
+{
+  "lens": "commercial",
+  "conclusion": [
+    {
+      "text": "Photo diagnosis of houseplant problems already exists (S1), and so do plant care journals (S2). What this idea adds is the link between them: a care plan after the diagnosis and a journal that follows whether the treatment worked.",
+      "kind": "inference",
+      "source_ids": [
+        "S1",
+        "S2"
+      ]
+    }
+  ],
+  "similar": {
+    "text": "The closest existing work is LeafLens (S1), which does the same core job: diagnose a houseplant from a photo. Greenhouse Notes (S2) overlaps on the journal only.",
+    "kind": "inference",
+    "source_ids": [
+      "S1",
+      "S2"
+    ]
+  },
+  "closest": [
+    {
+      "name": "LeafLens",
+      "url": "https://leaflens.example/",
+      "type": "product",
+      "closeness": "direct competitor",
+      "what": "LeafLens is a mobile app that diagnoses houseplant disease from a photo of a leaf and suggests treatments.",
+      "source_id": "S1"
+    },
+    {
+      "name": "Greenhouse Notes",
+      "url": "https://greenhousenotes.example/",
+      "type": "product",
+      "closeness": "partial overlap",
+      "what": "Greenhouse Notes is a plant care journal for houseplant owners with watering reminders and photo timelines.",
+      "source_id": "S2"
+    },
+    {
+      "name": "The Potting Shed Helpline",
+      "url": "https://pottingshed.example/helpline",
+      "type": "product",
+      "closeness": "related product",
+      "what": "The Potting Shed Helpline is a subscription service where horticulturists answer houseplant care questions by chat.",
+      "source_id": "S4"
+    }
+  ],
+  "differentiation": {
+    "text": "The difference from LeafLens (S1) is the record of what happened after treatment, which could help an owner choose the next step. It is a real difference only if owners keep the journal; a journal nobody opens adds nothing.",
+    "kind": "inference",
+    "source_ids": [
+      "S1"
+    ]
+  },
+  "feasibility": [
+    {
+      "text": "The MVP is a photo upload, a classifier call and a journal. An open classifier (S6) gives a starting point, but home photos vary in light and angle, which the study (S9) reports lowers accuracy.",
+      "kind": "inference",
+      "source_ids": [
+        "S6",
+        "S9"
+      ]
+    },
+    {
+      "text": "Diagnosis accuracy on home photos",
+      "kind": "inference",
+      "source_ids": []
+    }
+  ],
+  "challenge": {
+    "text": "No evidence yet that owners would keep a recovery journal.",
+    "kind": "missing",
+    "source_ids": []
+  },
+  "gaps": [
+    {
+      "text": "The classifier's accuracy on home photos was not measured here.",
+      "kind": "missing",
+      "source_ids": []
+    },
+    {
+      "text": "No source shows how many owners would pay, or how much.",
+      "kind": "missing",
+      "source_ids": []
+    },
+    {
+      "text": "Only the descriptions of the apps were read, not the apps themselves, so a follow-up feature could exist without being described.",
+      "kind": "missing",
+      "source_ids": []
+    }
+  ],
+  "next_steps": [
+    {
+      "text": "Test with ten owners whether they log a second photo a week after treatment.",
+      "kind": "action",
+      "source_ids": []
+    },
+    {
+      "text": "Measure the classifier on 50 phone photos before building the care plan.",
+      "kind": "action",
+      "source_ids": []
+    },
+    {
+      "text": "Ask twenty owners what they do today when a plant looks sick, and what they would pay to save it.",
+      "kind": "action",
+      "source_ids": []
+    },
+    {
+      "text": "Compare LeafLens's treatment advice with your planned care plan on five real cases.",
+      "kind": "action",
+      "source_ids": []
+    },
+    {
+      "text": "Install LeafLens and Greenhouse Notes and note exactly what happens after a diagnosis.",
+      "kind": "action",
+      "source_ids": []
+    }
+  ],
+  "coverage": "10 sources: 4 products, 2 papers, 3 repositories, from 4 of 4 search services. Partly AI-analysed (9 of 10 candidate sources read).",
+  "coverage_notes": [],
+  "from_older_fields": false
+}

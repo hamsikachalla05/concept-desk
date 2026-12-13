@@ -176,9 +176,9 @@ export const api = {
   }) => req<PdfDraftResult>('/api/uploads/draft', { method: 'POST', body: JSON.stringify(body), timeout: TIMEOUTS.long }),
   bookmark: (ideaId: string, bookmarked: boolean) =>
     req<AnalysisSummary | null>(`/api/ideas/${ideaId}/bookmark`, { method: 'PATCH', body: JSON.stringify({ bookmarked }) }),
-  /** Download a report's PDF. Made on the server from the saved report: no AI is involved. */
-  async downloadPdf(id: string | 'demo', filename: string, signal?: AbortSignal) {
-    const path = id === 'demo' ? '/api/demo/report/pdf' : `/api/analyses/${id}/pdf`
+  /** Download a report's PDF, the Quick Brief or the full Deep Research. Made on the server from the saved report: no AI is involved. */
+  async downloadPdf(id: string | 'demo', filename: string, view: 'brief' | 'deep' = 'deep', signal?: AbortSignal) {
+    const path = (id === 'demo' ? '/api/demo/report/pdf' : `/api/analyses/${id}/pdf`) + `?view=${view}`
     if (id !== 'demo') await ensureSession()
     const blob = await fetchWithin(`${BASE}${path}`, { timeout: 60_000, retries: 1, signal }, async (res) => {
       if (!res.ok) {

@@ -31,10 +31,12 @@ describe('report view', () => {
   it('labels demo data and renders every section, the written assessment included', () => {
     render(<MemoryRouter><ReportView report={report} /></MemoryRouter>)
     expect(screen.getByRole('note')).toHaveTextContent('DEMO DATA')
-    for (const h of ['Executive summary', 'Existing products and competitors', 'Relevant academic research', 'Final assessment', 'Search coverage and limitations']) {
+    for (const h of ['Key findings', 'Existing products', 'Relevant academic research', 'Search coverage and limitations', 'Research library and sources']) {
       expect(screen.getByRole('heading', { name: new RegExp(h) })).toBeInTheDocument()
     }
-    expect(screen.getAllByRole('heading', { level: 2 }).length).toBeGreaterThanOrEqual(19)
+    // Seven sections, each with its parts; the final assessment is kept, folded under the key findings.
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(7)
+    expect(screen.getByText(/Final assessment/)).toBeInTheDocument()
   })
 
   it('shows withheld V2 scores honestly instead of a number', () => {
@@ -89,7 +91,7 @@ describe('report view', () => {
   it('has a contents list linking every section, and citations jump to their source', () => {
     render(<MemoryRouter><ReportView report={report} back={{ to: '/', label: 'Overview' }} /></MemoryRouter>)
     const toc = screen.getByRole('navigation', { name: 'Table of contents' })
-    expect(toc.querySelectorAll('a').length).toBe(19)
+    expect(toc.querySelectorAll('a').length).toBe(7)
     expect(screen.getByRole('link', { name: /Overview/ })).toHaveAttribute('href', '/')
     const first = report.executive_summary.find((c) => c.source_ids.length)!
     expect(screen.getAllByRole('link', { name: `[${first.source_ids[0]}]` })[0]).toHaveAttribute('href', `#src-${first.source_ids[0]}`)

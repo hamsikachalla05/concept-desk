@@ -105,8 +105,14 @@ export default function Analysis() {
         onRerun={changing ? undefined : () => act('rerun', async () => { const a = await api.rerun(data.id); nav(`/analysis/${a.id}`) })}
         actions={
           <>
-            <button className="btn-secondary btn-sm" disabled={busy.pdf || changing} aria-busy={busy.pdf} onClick={() => act('pdf', () => api.downloadPdf(data.id, `concept-desk-${slug}.pdf`))}>
-              {busy.pdf ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <FileDown className="h-[18px] w-[18px] text-primary" aria-hidden="true" />} {busy.pdf ? 'Preparing PDF…' : 'Export PDF'}
+            {data.report.brief && (
+              <button className="btn-secondary btn-sm" disabled={busy.pdfBrief || changing} aria-busy={busy.pdfBrief}
+                onClick={() => act('pdfBrief', () => api.downloadPdf(data.id, `concept-desk-${slug}-brief.pdf`, 'brief'))}>
+                {busy.pdfBrief ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <FileDown className="h-[18px] w-[18px] text-primary" aria-hidden="true" />} {busy.pdfBrief ? 'Preparing PDF…' : 'Quick Brief PDF'}
+              </button>
+            )}
+            <button className="btn-secondary btn-sm" disabled={busy.pdf || changing} aria-busy={busy.pdf} onClick={() => act('pdf', () => api.downloadPdf(data.id, `concept-desk-${slug}.pdf`, 'deep'))}>
+              {busy.pdf ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <FileDown className="h-[18px] w-[18px] text-primary" aria-hidden="true" />} {busy.pdf ? 'Preparing PDF…' : data.report.brief ? 'Deep Research PDF' : 'Export PDF'}
             </button>
             <button className="btn-secondary btn-sm" aria-pressed={data.bookmarked} disabled={busy.bm || changing}
               onClick={() => act('bm', async () => { await api.bookmark(data.idea_id, !data.bookmarked); setData({ ...data, bookmarked: !data.bookmarked }) })}>

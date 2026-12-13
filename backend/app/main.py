@@ -9,6 +9,7 @@ import time
 from contextlib import asynccontextmanager
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -20,6 +21,7 @@ from .db import init_db
 from .http import log_safely
 from .llm.providers import all_providers
 from .llm.router import health as llm_health
+from .report.brief import with_brief
 from .report.pdf import render_pdf
 from .research.pipeline import default_adapters
 from . import stats
@@ -190,15 +192,15 @@ def demo_report() -> Report:
 
 @app.get("/api/demo/report", response_model=Report, tags=["demo"])
 def get_demo() -> Report:
-    return demo_report()
+    return with_brief(demo_report())
 
 
 @lru_cache
-def demo_pdf() -> bytes:
-    return render_pdf(demo_report())
+def demo_pdf(view: str = "deep") -> bytes:
+    return render_pdf(demo_report(), view=view)
 
 
 @app.get("/api/demo/report/pdf", tags=["demo"])
-def get_demo_pdf() -> Response:
-    return Response(demo_pdf(), media_type="application/pdf",
-                    headers={"Content-Disposition": 'attachment; filename="concept-desk-demo-report.pdf"'})
+def get_demo_pdf(view: Literal["deep", "brief"] = "deep") -> Response:
+    name = "concept-desk-demo-brief.pdf" if view == "brief" else "concept-desk-demo-report.pdf"
+    return Response(demo_pdf(view), media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{name}"'})

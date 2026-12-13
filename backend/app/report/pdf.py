@@ -61,7 +61,8 @@ def _fonts() -> tuple[str, str, str, str, str]:
         return "Times-Bold", "Times-Italic", "Helvetica", "Helvetica-Bold", "Times-Italic"
 
 
-def render_pdf(report: Report) -> bytes:
+def render_pdf(report: Report, view: str = "deep") -> bytes:
+    """view "deep": the full report in seven parts. view "brief": the Quick Brief, one or two pages."""
     serif, serif_i, sans, sans_b, hand = _fonts()
     st = {
         "title": ParagraphStyle("title", fontName=serif, fontSize=30, leading=34, textColor=OXBLOOD),
@@ -114,6 +115,10 @@ def render_pdf(report: Report) -> bytes:
         return re.sub(r"\(?\b(S\d{1,3})\b\)?", lambda m: f"<font color='#{CLAY.hexval()[2:]}'>[{m.group(1)}]</font>" if m.group(1) in src_ids else "",
                       escape(text))
 
+    if view == "brief":
+        story += _brief_story(report, st, label, cited, table, W, sans_b)
+        return _build(story, report, serif, sans, sans_b)
+
     # Cover ---------------------------------------------------------------------
     story += [Spacer(1, 30 * mm), Paragraph("concept desk.", st["title"]),
               Paragraph("A little desk for big ideas.", st["tag"]), Spacer(1, 14 * mm)]
@@ -135,40 +140,57 @@ def render_pdf(report: Report) -> bytes:
               PageBreak()]
 
     p = report.profile
-    section(1, "Executive summary")
+    qs = {q.key: q for q in report.sections}
+
+    def sub(title: str) -> None:
+        story.append(Paragraph(escape(title), ParagraphStyle("sub", parent=st["h3"], fontSize=11.5, leading=14, textColor=OXBLOOD, spaceBefore=10)))
+
+    def qblock(key: str) -> None:
+        q = qs.get(key)
+        if not q:
+            return
+        block = [Paragraph(escape(q.title) + (" <font size='7.5'>(written from the evidence alone)</font>" if q.written_by == "evidence" else ""),
+                           ParagraphStyle("qh", parent=st["h3"], fontSize=11.5, leading=14, textColor=OXBLOOD, spaceBefore=8)),
+                 Paragraph(cited(q.assessment), st["body"])]
+        if q.key == "originality":
+            block.append(table([["Proposed contribution", "Demonstrated so far"],
+                                [escape(q.proposed or "Not stated in the submission."),
+                                 escape(q.demonstrated or "Nothing demonstrated yet, according to the submission.")]], [W / 2, W / 2]))
+        if q.evidence:
+            block.append(Paragraph("Evidence", st["h3"]))
+            block.append(table([["Source", "Role", "What it shows"]] +
+                               [[f"[{e.source_id}]", e.role, Paragraph(escape(e.shows) + (f' <i>"{escape(e.quote)}"</i>' if e.quote_checked and e.quote else ""),
+                                                                       st["cell"])] for e in q.evidence],
+                               [14 * mm, 30 * mm, W - 44 * mm]))
+        for title, items in (("Limitations and uncertainty", q.limitations), ("Recommendations", q.recommendations)):
+            if items:
+                block.append(Paragraph(title, st["h3"]))
+                block += [Paragraph(f"· {cited(i)}", st["body"]) for i in items]
+        story.append(KeepTogether(block[:3]))
+        story.extend(block[3:])
+
+    # 1 ---------------------------------------------------------------------------------------------------------
+    section(1, "Key findings")
     story += [claim(c) for c in report.executive_summary]
-    if report.sections:
-        section(2, "Assessment")
-        story.append(Paragraph("Five parts, each with its reasoning, the sources behind it, what the evidence cannot show, and what to do "
-                               "next. There are no scores; absence from a small search is never taken as proof.", st["small"]))
-        for q in report.sections:
-            block = [Paragraph(escape(q.title) + (" <font size='7.5'>(written from the evidence alone)</font>" if q.written_by == "evidence" else ""),
-                               ParagraphStyle("qh", parent=st["h3"], fontSize=11.5, leading=14, textColor=OXBLOOD, spaceBefore=8)),
-                     Paragraph(cited(q.assessment), st["body"])]
-            if q.key == "originality":
-                block.append(table([["Proposed contribution", "Demonstrated so far"],
-                                    [escape(q.proposed or "Not stated in the submission."),
-                                     escape(q.demonstrated or "Nothing demonstrated yet, according to the submission.")]], [W / 2, W / 2]))
-            if q.evidence:
-                block.append(Paragraph("Evidence", st["h3"]))
-                block.append(table([["Source", "Role", "What it shows"]] +
-                                   [[f"[{e.source_id}]", e.role, Paragraph(escape(e.shows) + (f' <i>"{escape(e.quote)}"</i>' if e.quote_checked and e.quote else ""),
-                                                                           st["cell"])] for e in q.evidence],
-                                   [14 * mm, 30 * mm, W - 44 * mm]))
-            for title, items in (("Limitations and uncertainty", q.limitations), ("Recommendations", q.recommendations)):
-                if items:
-                    block.append(Paragraph(title, st["h3"]))
-                    block += [Paragraph(f"· {cited(i)}", st["body"]) for i in items]
-            story.append(KeepTogether(block[:3]))
-            story += block[3:]
-    section(2, "Understanding your idea")
+    said = {" ".join(c.text.lower().split()) for c in report.executive_summary}
+    final = [c for c in report.final_assessment if " ".join(c.text.lower().split()) not in said]
+    if final:
+        sub("Final assessment")
+        story += [claim(c) for c in final]
+
+    # 2 ---------------------------------------------------------------------------------------------------------
+    section(2, "Idea and problem overview")
     story.append(table([["Aspect", "Summary"], ["Core problem", escape(p.core_problem)], ["Proposed solution", escape(p.proposed_solution)],
                         ["Main functionality", escape(p.main_functionality)], ["Key features", escape("; ".join(p.key_features))],
                         ["Keywords", escape(", ".join(p.keywords))]], [35 * mm, W - 35 * mm]))
-    section(3, "Problem and target audience")
-    story += [claim(c) for c in report.problem_audience]
+    if report.problem_audience:
+        sub("Problem and target audience")
+        story += [claim(c) for c in report.problem_audience]
 
-    section(4, "Existing products and competitors")
+    # 3 ---------------------------------------------------------------------------------------------------------
+    section(3, "Competitive landscape and existing solutions")
+    qblock("existing_work")
+    sub("Existing products")
     if report.competitors:
         story.append(table([["Product", "Type", "What the source says", "Source"]] +
                            [[escape(c.name), c.kind, Paragraph(f"{label(c.description.label)} {escape(c.description.text)}", st["cell"]),
@@ -176,19 +198,15 @@ def render_pdf(report: Report) -> bytes:
                            [32 * mm, 20 * mm, W - 70 * mm, 18 * mm]))
     else:
         story.append(Paragraph(f"{label('NOT_FOUND')} No competitors were identified among the sources searched.", st["body"]))
-
-    section(5, "Competitor feature comparison")
     cmp = report.comparison
     if cmp.rows and cmp.features:
+        sub("Feature comparison")
         fw = (W - 34 * mm) / len(cmp.features)
         story.append(table([["Product"] + [escape(f) for f in cmp.features]] +
                            [[f"{escape(r.competitor)} [{r.source_id}]"] + ["mentioned" if r.cells.get(f) == "mentioned" else "not found" for f in cmp.features]
                             for r in cmp.rows], [34 * mm] + [fw] * len(cmp.features)))
         story.append(Paragraph(escape(cmp.method), st["small"]))
-    else:
-        story.append(Paragraph("No comparison possible: no competitors were retrieved.", st["body"]))
-
-    section(6, "Open-source alternatives")
+    sub("Open-source projects")
     if report.open_source:
         story.append(table([["Repository", "Description", "Stars", "Language", "Updated", "Src"]] +
                            [[escape(r.full_name), escape(" ".join(filter(None, [r.description, r.relevance_note])) or "-"), str(r.stars if r.stars is not None else "-"), r.language or "-",
@@ -196,8 +214,7 @@ def render_pdf(report: Report) -> bytes:
                            [40 * mm, W - 102 * mm, 14 * mm, 18 * mm, 18 * mm, 12 * mm]))
     else:
         story.append(Paragraph(f"{label('NOT_FOUND')} No relevant repositories were found in the searches run.", st["body"]))
-
-    section(7, "Relevant academic research")
+    sub("Academic research")
     if report.research:
         for pa in report.research:
             authors = ", ".join(pa.authors[:4]) + (" et al." if len(pa.authors) > 4 else "")
@@ -208,11 +225,26 @@ def render_pdf(report: Report) -> bytes:
     else:
         story.append(Paragraph(f"{label('NOT_FOUND')} No relevant papers were found in the academic sources searched.", st["body"]))
 
-    section(8, "Novelty and similarity assessment")
-    story.append(claim(report.novelty.statement))
+    # 4 ---------------------------------------------------------------------------------------------------------
+    section(4, "Originality, differentiation and opportunities")
+    for key in ("originality", "differentiation", "potential"):
+        qblock(key)
+    if not qs:
+        sub("Novelty and similarity")
+        story.append(claim(report.novelty.statement))
+    if report.gaps:
+        sub("Gaps and opportunities")
+        story += [claim(c) for c in report.gaps]
+    if report.differentiation:
+        sub("Differentiation strategies")
+        for s in report.differentiation:
+            story += [Paragraph(f"<b>{escape(s.title)}</b>", st["body"]), claim(s.rationale), Spacer(1, 3)]
 
-    section(9, "Technical feasibility")
+    # 5 ---------------------------------------------------------------------------------------------------------
+    section(5, "Technical and practical feasibility")
+    qblock("feasibility")
     f = report.feasibility
+    sub("Feasibility factors")
     if f.complexity:
         story.append(Paragraph(f"Overall complexity: <b>{f.complexity}</b>", st["body"]))
     story.append(table([["Factor", "Level", "Why"]] + [[escape(x.name), x.level, escape(x.note)] for x in f.factors],
@@ -224,28 +256,42 @@ def render_pdf(report: Report) -> bytes:
             story.append(Paragraph(escape(" · ".join(items)), st["body"]))
     story.append(Paragraph("Estimated effort", st["h3"]))
     story.append(claim(f.effort_estimate))
+    if report.stack:
+        sub("Suggested technology stack")
+        story.append(table([["Layer", "Choice", "Reason"]] + [[escape(s.layer), escape(s.choice), escape(s.reason)] for s in report.stack],
+                           [28 * mm, 50 * mm, W - 78 * mm]))
+    if report.risks:
+        sub("Risks")
+        story.append(table([["Risk", "Severity", "Mitigation"]] + [[escape(r.risk), r.severity, escape(r.mitigation)] for r in report.risks],
+                           [W * 0.45, 18 * mm, W * 0.55 - 18 * mm]))
 
-    section(10, "Recommended technology stack")
-    story.append(table([["Layer", "Choice", "Reason"]] + [[escape(s.layer), escape(s.choice), escape(s.reason)] for s in report.stack],
-                       [28 * mm, 50 * mm, W - 78 * mm]))
-    section(11, "Market gaps and opportunities")
-    story += [claim(c) for c in report.gaps]
-    section(12, "Differentiation strategies")
-    for s in report.differentiation:
-        story += [Paragraph(f"<b>{escape(s.title)}</b>", st["body"]), claim(s.rationale), Spacer(1, 3)]
-    section(13, "Recommended MVP")
+    # 6 ---------------------------------------------------------------------------------------------------------
+    section(6, "Recommended action plan")
+    sub("First version")
     story.append(Paragraph(escape(report.mvp.summary), st["body"]))
-    for title, items in (("In the MVP", report.mvp.features), ("Not yet", report.mvp.out_of_scope), ("Architecture", report.mvp.architecture)):
-        story.append(Paragraph(title, st["h3"]))
-        story += [Paragraph(f"· {escape(i)}", st["body"]) for i in items]
-    section(14, "Development roadmap")
-    story.append(table([["Phase", "Duration", "Work"]] + [[escape(r.phase), escape(r.duration), escape("; ".join(r.items))] for r in report.roadmap],
-                       [28 * mm, 24 * mm, W - 52 * mm]))
-    section(15, "Potential risks")
-    story.append(table([["Risk", "Severity", "Mitigation"]] + [[escape(r.risk), r.severity, escape(r.mitigation)] for r in report.risks],
-                       [W * 0.45, 18 * mm, W * 0.55 - 18 * mm]))
-    section(16, "Final assessment")
-    story += [claim(c) for c in report.final_assessment]
+    for title, items in (("In the first version", report.mvp.features), ("Not yet", report.mvp.out_of_scope), ("Architecture", report.mvp.architecture)):
+        if items:
+            story.append(Paragraph(title, st["h3"]))
+            story += [Paragraph(f"· {escape(i)}", st["body"]) for i in items]
+    if report.roadmap:
+        sub("Roadmap")
+        story.append(table([["Phase", "Duration", "Work"]] + [[escape(r.phase), escape(r.duration), escape("; ".join(r.items))] for r in report.roadmap],
+                           [28 * mm, 24 * mm, W - 52 * mm]))
+
+    # 7 ---------------------------------------------------------------------------------------------------------
+    section(7, "Research library and sources")
+    sub("Search coverage and limitations")
+    lim = report.limitations
+    story.append(table([["Source", "Status", "Queries ok / failed", "Results kept"]] +
+                       [[escape(pr.label), "searched" if pr.available else "not searched", f"{pr.queries_ok} / {pr.queries_failed}", str(pr.results)]
+                        for pr in lim.providers], [60 * mm, 30 * mm, 35 * mm, W - 125 * mm]))
+    story += [Paragraph(f"· {escape(n)}", st["small"]) for n in lim.notes]
+    story.append(Paragraph(f"Retrieval date: {lim.retrieved_at:%d %B %Y, %H:%M} UTC", st["small"]))
+    sub("Sources")
+    story.append(table([["ID", "Source", "Type", "Check"]] +
+                       [[s.id, Paragraph(f"{escape(s.title)}<br/><font color='#{CLAY.hexval()[2:]}'>{escape(s.url)}</font>", st["cell"]),
+                         s.provider, s.verification] for s in report.sources],
+                       [12 * mm, W - 62 * mm, 26 * mm, 24 * mm]))
 
     if report.scores:
         story.append(PageBreak())
@@ -268,20 +314,11 @@ def render_pdf(report: Report) -> bytes:
             Paragraph(f"Inputs: {escape(str(s.inputs))}", st["small"]),
             Paragraph(escape(s.explanation), st["small"]), Spacer(1, 5)]))
 
-    story.append(Paragraph("Search coverage and limitations", st["h2"]))
-    lim = report.limitations
-    story.append(table([["Source", "Status", "Queries ok / failed", "Results kept"]] +
-                       [[escape(pr.label), "searched" if pr.available else "not searched", f"{pr.queries_ok} / {pr.queries_failed}", str(pr.results)]
-                        for pr in lim.providers], [60 * mm, 30 * mm, 35 * mm, W - 125 * mm]))
-    story += [Paragraph(f"· {escape(n)}", st["small"]) for n in lim.notes]
-    story.append(Paragraph(f"Retrieval date: {lim.retrieved_at:%d %B %Y, %H:%M} UTC", st["small"]))
+    return _build(story, report, serif, sans, sans_b)
 
-    story.append(Paragraph("Sources", st["h2"]))
-    story.append(table([["ID", "Source", "Type", "Check"]] +
-                       [[s.id, Paragraph(f"{escape(s.title)}<br/><font color='#{CLAY.hexval()[2:]}'>{escape(s.url)}</font>", st["cell"]),
-                         s.provider, s.verification] for s in report.sources],
-                       [12 * mm, W - 62 * mm, 26 * mm, 24 * mm]))
 
+def _build(story: list, report: Report, serif: str, sans: str, sans_b: str) -> bytes:
+    idea = report.idea
     buf = io.BytesIO()
 
     def frame(canvas, doc) -> None:
@@ -351,4 +388,77 @@ def _v2_score(s, st, table, W) -> list:
         out.append(Paragraph(f"<b>Next:</b> {escape(s.next_action)}", st["small"]))
     out.append(Paragraph(f"Method: {escape(s.method)}", st["small"]))
     out.append(Spacer(1, 6))
+    return out
+
+
+CATEGORY_TEXT = {"software": "Software", "ai_ml": "AI / ML", "saas": "SaaS", "research": "Research", "hardware": "Hardware",
+                 "social_impact": "Social impact", "consumer": "Consumer product", "other": "Other"}
+KIND_TEXT = {"evidence": "Evidence", "inference": "Inference", "assumption": "Assumption", "missing": "Missing evidence", "action": "Next step"}
+KIND_COLOUR = {"evidence": OLIVE, "inference": SAGE, "assumption": CLAY, "missing": PLUM, "action": OXBLOOD}
+
+
+def _brief_story(report: Report, st: dict, label, cited, table, W: float, sans_b: str) -> list:
+    """The Quick Brief: what matters, in the order a reader decides, with the evidence kind of every line."""
+    from .brief import build_brief  # noqa: PLC0415
+
+    b = report.brief or build_brief(report)
+    out: list = []
+    h = ParagraphStyle("bh", parent=st["h3"], fontSize=11, leading=14, textColor=OXBLOOD, spaceBefore=9, spaceAfter=2)
+
+    def tag(kind: str) -> str:
+        return f'<font name="{sans_b}" size="6.5" color="#{KIND_COLOUR[kind].hexval()[2:]}">{KIND_TEXT[kind].upper()}</font>'
+
+    def item(x, bullet: str = "") -> Paragraph:
+        ids = " ".join(f"[{i}]" for i in x.source_ids if f"[{i}]" not in cited(x.text))
+        cites = f" <font color='#{CLAY.hexval()[2:]}'>{ids}</font>" if ids else ""
+        return Paragraph(f"{bullet}{tag(x.kind)}&nbsp; {cited(x.text)}{cites}", st["body"])
+
+    out += [Paragraph("concept desk. · Quick Brief", st["h3"]),
+            Paragraph(escape(report.idea.title), ParagraphStyle("bt", parent=st["title"], fontSize=20, leading=24)),
+            Paragraph(f"{CATEGORY_TEXT.get(report.idea.category, report.idea.category)} · {report.generated_at:%d %B %Y} · "
+                      f"{'research lens' if b.lens == 'research' else b.lens + ' lens'} · no scores or ratings", st["small"])]
+    if report.is_demo:
+        out.append(Paragraph("DEMO DATA: every product, repository and paper here is fictional.", st["demo"]))
+    if report.mode == "evidence_only":
+        out.append(Paragraph("EVIDENCE ONLY: the AI did not write this report.", st["demo"]))
+    out.append(Spacer(1, 3 * mm))
+
+    out.append(Paragraph("Key finding", h))
+    out += [item(x) for x in b.conclusion]
+    if b.similar:
+        out += [Paragraph("Does something similar exist?", h), item(b.similar)]
+    if b.closest:
+        out.append(Paragraph("Closest existing work", h))
+        out.append(table([["Name", "Type", "How close", "What the source shows", "Src"]] +
+                         [[escape(m.name[:70]), m.type, m.closeness, Paragraph(escape(m.what), st["cell"]), f"[{m.source_id}]"] for m in b.closest],
+                         [42 * mm, 18 * mm, 26 * mm, W - 98 * mm, 12 * mm]))
+    if b.differentiation:
+        out += [Paragraph("Strongest potential differentiation", h), item(b.differentiation)]
+    if b.feasibility:
+        out.append(Paragraph("Feasibility constraints", h))
+        out += [item(x, "· ") for x in b.feasibility]
+    if b.challenge or b.gaps:
+        out.append(Paragraph("Biggest unresolved challenge and evidence gaps", h))
+        if b.challenge:
+            out.append(item(b.challenge))
+        out += [item(x, "· ") for x in b.gaps]
+    if b.next_steps:
+        out.append(Paragraph("Next steps, in priority order", h))
+        out += [item(x, f"{n}. ") for n, x in enumerate(b.next_steps, 1)]
+    out.append(Paragraph("Research coverage", h))
+    out.append(Paragraph(escape(b.coverage), st["small"]))
+    out += [Paragraph(f"· {escape(n)}", st["small"]) for n in b.coverage_notes]
+    out.append(Paragraph("Evidence means a cited source states it; inference is a judgement from the sources; assumption is not yet "
+                         "supported; missing evidence is something the search did not find. The Deep Research PDF has every source, "
+                         "comparison and recommendation.", st["small"]))
+    cited_ids = []
+    for x in [*b.conclusion, b.similar, b.differentiation, b.challenge, *b.feasibility, *b.gaps, *b.next_steps]:
+        if x:
+            cited_ids += x.source_ids + re.findall(r"\b(S\d{1,3})\b", x.text)
+    cited_ids += [m.source_id for m in b.closest]
+    by_id = {s.id: s for s in report.sources}
+    used = [by_id[i] for i in dict.fromkeys(cited_ids) if i in by_id]
+    if used:
+        out.append(Paragraph("Sources cited in this brief", h))
+        out += [Paragraph(f"[{s.id}] {escape(s.title[:110])} <font color='#{CLAY.hexval()[2:]}'>{escape(s.url[:90])}</font>", st["small"]) for s in used]
     return out

@@ -444,6 +444,44 @@ class ResearchQuality(BaseModel):
     batches: list[list[str]]
 
 
+# --------------------------------------------------------------------------- quick brief
+# Made from a saved report by fixed rules when it is read (app/report/brief.py); never stored, never by AI.
+
+BriefKind = Literal["evidence", "inference", "assumption", "missing", "action"]
+BriefLens = Literal["research", "commercial", "hardware", "impact"]
+
+
+class BriefItem(BaseModel):
+    text: str
+    kind: BriefKind
+    source_ids: list[str] = Field(default_factory=list)
+
+
+class BriefMatch(BaseModel):
+    name: str
+    url: str
+    type: Literal["product", "paper", "repository"]
+    closeness: str  # "direct competitor", "partial overlap", "directly related paper", ...
+    what: str
+    source_id: str
+
+
+class Brief(BaseModel):
+    lens: BriefLens
+    conclusion: list[BriefItem]
+    similar: BriefItem | None = None
+    closest: list[BriefMatch] = Field(default_factory=list)
+    differentiation: BriefItem | None = None
+    feasibility: list[BriefItem] = Field(default_factory=list)
+    challenge: BriefItem | None = None
+    gaps: list[BriefItem] = Field(default_factory=list)
+    next_steps: list[BriefItem] = Field(default_factory=list)
+    coverage: str
+    coverage_notes: list[str] = Field(default_factory=list)
+    from_older_fields: bool = False
+
+
+
 class Report(BaseModel):
     quality: ResearchQuality | None = None  # historical coverage is unknown
     version: int = 1
@@ -476,6 +514,7 @@ class Report(BaseModel):
     generation: Generation | None = None
     evaluation: Evaluation | None = None
     sections: list[QualitativeSection] = Field(default_factory=list)  # from METHODOLOGY_Q; older reports have scores instead
+    brief: Brief | None = None  # added when the report is read; not stored
 
 
 # --------------------------------------------------------------------------- API out
