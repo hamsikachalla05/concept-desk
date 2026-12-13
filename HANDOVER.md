@@ -37,6 +37,10 @@ original plan is in `docs/BETA_PLAN.md`, and the audit is in `docs/STABILITY_AUD
 | 13c54bb | Qualitative engine (default `EVALUATION_ENGINE=qualitative`, methodology `2026-12-13.q1`): the synthesis call writes five sections instead of criterion ratings, and the code checks citations, roles and wording (`backend/app/research/sections.py`) |
 | c4c11a5 | Checkpoint file and saved quality-run results |
 | 0070675 | Web report and PDF show the five sections; old score-based reports are marked, and their scores are kept collapsed as historical |
+| 7a61d15 | This handover file |
+| 4c8f776 | HTTPS certificate checks no longer depend on TLS key logging; analysis and upload failures name the stage that failed |
+| 7c2b3a0 | Optional `Report.quality` field (`app/research/quality.py`): candidate sources, sources the model actually classified, request groups that succeeded, missing or repaired sections. One targeted `repair` call (25 s limit) may fill missing section fields without replacing valid ones. New reports drop the overall difficulty rating from feasibility. See `docs/ARCHITECTURE.md` |
+| 5038533 | Model capacity catalogue (`app/llm/budgets.py`: context, completion and per-minute allowances per `provider:model`, overridable with `LLM_CAPABILITIES`). Interpretation first tries one request for all sources; only omitted or failed groups are retried in smaller web, paper or repository batches (`app/research/batching.py`, at most `LLM_MAX_EVIDENCE_BATCHES=8`). `LLM_STRONG_INTERPRETATION` allows a stronger free model as a second attempt |
 
 ## Architectural decisions and reasons
 
@@ -58,7 +62,10 @@ original plan is in `docs/BETA_PLAN.md`, and the audit is in `docs/STABILITY_AUD
 3. **Old reports are never rescored.**
    - `with_notices` adds the "earlier method" notice.
    - The UI and PDF show their scores only in a collapsed "Earlier scores (historical)" section.
-4. **Free tier.** Use one process and one worker (hourly limits and running reports live in memory), with Postgres (Supabase) for
+4. **Interpretation coverage is reported, not invented** (7c2b3a0, 5038533). When a model request fails or a time budget
+   runs out, the affected sources are left unclassified and the report's `quality` field says so; there is no guess. The extra
+   batched and repair requests are model calls too, so they count toward the daily and monthly token budgets like any other.
+5. **Free tier.** Use one process and one worker (hourly limits and running reports live in memory), with Postgres (Supabase) for
    persistence, because Render's disk is ephemeral. Retention stays at 180 days.
 
 ## Remaining tasks, in priority order
@@ -107,12 +114,12 @@ original plan is in `docs/BETA_PLAN.md`, and the audit is in `docs/STABILITY_AUD
 ## Tests: commands and latest results
 
 - **Backend** (from `backend/`): `.venv/Scripts/python -m pytest -q -p no:cacheprovider`.
-  - Latest result: **693 passed** before the UI commit; the PDF changes are covered.
+  - Latest result (at 5038533, 13 Dec 2026): **724 passed**, about 2 min 16 s.
   - The default test engine is `v1` (`tests/conftest.py`). Qualitative tests set it themselves.
 - **Offline replays:**
   - `tests/test_qualitative.py`: five ideas, recorded evidence and answers, sections checked, retrieval unchanged;
   - `tests/test_evaluation_v2_replay.py`: the old engine.
-- **Frontend** (from `frontend/`): `npx vitest run` gives **28 passed**; `npx tsc -b` is clean.
+- **Frontend** (from `frontend/`): `npx vitest run` gives **28 passed**; `npx tsc -b` is clean (at 5038533).
 - **Same-evidence comparison script:** `backend/scripts/quality_replay.py`.
   - `record` builds the fixture.
   - `compare KEYS` runs one live synthesis call each.
