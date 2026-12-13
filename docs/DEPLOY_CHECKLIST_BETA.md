@@ -15,9 +15,9 @@ For more detail, see `docs/DEPLOYMENT.md`. **Do not push or deploy until the own
    python -c "import secrets; print(secrets.token_urlsafe(32))"
    ```
 
-4. Push `main` to GitHub, once the owner approves. Locally, `main` has the sanitised history, so the push must be forced
-   (`git push --force-with-lease origin main`). Delete or force-update any other remote branches too, because the old history
-   holds the original research text. Check on GitHub afterwards that no old branch or tag is left.
+4. Push `main` to GitHub, once the owner approves: `git push origin main`. This is a normal fast-forward push. GitHub has only
+   `main` at 04e5573, which never contained the original research text, and both rewrites left it unchanged. Push only `main`.
+   The other local branches are not needed for deployment.
 
 ## 1. Supabase (database)
 

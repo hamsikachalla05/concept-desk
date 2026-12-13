@@ -147,7 +147,7 @@ The owner's priorities for tonight, in order:
 - **5 and 6: done.** See `docs/DEPLOY_CHECKLIST_BETA.md`. Section 5 lists every limit with file and line references; the
   defaults suit 5–8 friends. Render: prefer the Docker runtime (`backend/Dockerfile`), because it includes Tesseract for OCR.
   `render.yaml` uses the Python runtime, which has none.
-- **Next for the owner:** approve the force-push of the rewritten `main` and branches, rotate keys, then follow the checklist.
+- **Next for the owner:** approve a normal push of `main` (`git push origin main`, a fast-forward from 04e5573; GitHub never had the research text), rotate keys, then follow the checklist.
 
 Current hashes after the second rewrite: main fe9186c; report-readability 07eca45; stability dc040f5; research-fixes b376b0b;
 pdf-upload 78b2e9f; eval-v2, archive/numerical-scoring and tag scoring-v2-final c7fed88; ui-redesign 058c8a6. Hashes elsewhere in
