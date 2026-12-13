@@ -44,4 +44,27 @@ describe('Quick Brief and Deep Research', () => {
     expect(screen.queryByRole('tablist')).toBeNull()
     expect(screen.getByRole('navigation', { name: 'Table of contents' })).toBeInTheDocument()
   })
+
+  it('in Deep Research, shows what already exists before how the idea compares, with no standalone assessment', () => {
+    render(<MemoryRouter><ReportView report={withBrief} view="deep" /></MemoryRouter>)
+    const heads = screen.getAllByRole('heading').map((h) => h.textContent ?? '')
+    const q = Object.fromEntries((withBrief.sections ?? []).map((s) => [s.key, s.title]))
+    const order = ['Key findings', 'Idea and problem overview', 'Competitive landscape', 'Existing products', 'Feature comparison',
+      'Open-source alternatives', 'Relevant academic research', q.existing_work, 'Originality, differentiation', q.originality, q.differentiation,
+      'Technical and practical feasibility', q.feasibility, 'Recommended action plan', 'Research library and sources']
+    const at = order.map((t) => heads.findIndex((h) => h.includes(t)))
+    expect(at).not.toContain(-1)
+    expect(at).toEqual([...at].sort((a, b) => a - b))
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).not.toContain('Assessment')
+  })
+
+  it('loses no citation or assessment item in Deep Research', () => {
+    const { container } = render(<MemoryRouter><ReportView report={withBrief} view="deep" /></MemoryRouter>)
+    const text = (container.textContent ?? '').replace(/\s+/g, ' ')
+    for (const s of withBrief.sections ?? []) {
+      for (const item of [...s.limitations, ...s.recommendations]) expect(text).toContain(item.replace(/\s+/g, ' ').replace(/\s*\(?\bS\d+\b\)?/g, '').slice(0, 30))
+      for (const e of s.evidence) expect(text).toContain(`[${e.source_id}]`)
+    }
+    for (const src of withBrief.sources) expect(container.querySelector(`#src-${src.id}`)).not.toBeNull()
+  })
 })

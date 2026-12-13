@@ -189,7 +189,6 @@ def render_pdf(report: Report, view: str = "deep") -> bytes:
 
     # 3 ---------------------------------------------------------------------------------------------------------
     section(3, "Competitive landscape and existing solutions")
-    qblock("existing_work")
     sub("Existing products")
     if report.competitors:
         story.append(table([["Product", "Type", "What the source says", "Source"]] +
@@ -224,6 +223,7 @@ def render_pdf(report: Report, view: str = "deep") -> bytes:
                 claim(pa.explanation), Spacer(1, 3)]))
     else:
         story.append(Paragraph(f"{label('NOT_FOUND')} No relevant papers were found in the academic sources searched.", st["body"]))
+    qblock("existing_work")  # what exists comes first; how the idea compares with it follows
 
     # 4 ---------------------------------------------------------------------------------------------------------
     section(4, "Originality, differentiation and opportunities")

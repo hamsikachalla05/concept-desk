@@ -121,3 +121,36 @@ def test_demo_serves_its_brief_and_both_pdfs(client):  # noqa: F811
     brief, deep = client.get("/api/demo/report/pdf?view=brief"), client.get("/api/demo/report/pdf")
     assert brief.content[:4] == deep.content[:4] == b"%PDF" and pages(brief.content) <= 2 < pages(deep.content)
     assert "demo-brief" in brief.headers["content-disposition"]
+
+
+def _pdf_text(pdf: bytes) -> str:
+    doc = pdfium.PdfDocument(io.BytesIO(pdf))
+    return " ".join(" ".join(doc[i].get_textpage().get_text_range().split()) for i in range(len(doc)))
+
+
+def test_deep_pdf_shows_what_exists_before_how_the_idea_compares():
+    text = _pdf_text(render_pdf(DEMO, view="deep"))
+    q = {s.key: s.title for s in DEMO.sections}
+    order = ["01 Key findings", "02 Idea and problem overview", "03 Competitive landscape", "Existing products", "Feature comparison",
+             "Open-source projects", "Academic research", q["existing_work"], "04 Originality", q["originality"], q["differentiation"],
+             "05 Technical and practical feasibility", q["feasibility"], "06 Recommended action plan", "07 Research library"]
+    at = [text.find(t) for t in order]
+    assert -1 not in at, [t for t, i in zip(order, at) if i < 0]
+    assert at == sorted(at), [t for t, a, b in zip(order, at, sorted(at)) if a != b]
+    assert "Assessment" not in text.split("01 Key findings")[1].split("02 Idea")[0]  # no standalone assessment section
+
+
+def test_deep_pdf_loses_no_citation_or_assessment_item():
+    text = _pdf_text(render_pdf(DEMO, view="deep"))
+    import re
+    norm = lambda s: re.sub(r"\(?\b(S\d{1,3})\b\)?", r"[\1]", " ".join(s.split()))  # noqa: E731  (citations print as [S1])
+    for s in DEMO.sections:
+        assert norm(s.assessment)[:80] in text, s.key
+        for item in [*s.limitations, *s.recommendations]:
+            assert norm(item)[:60] in text, (s.key, item)
+        for e in s.evidence:
+            assert f"[{e.source_id}]" in text
+    for src in DEMO.sources:
+        assert f"{src.id}" in text
+    for c in [*DEMO.executive_summary, *DEMO.final_assessment, *DEMO.gaps, *DEMO.problem_audience]:
+        assert norm(c.text)[:50] in text, c.text

@@ -99,7 +99,10 @@ original plan is in `docs/BETA_PLAN.md`, and the audit is in `docs/STABILITY_AUD
   5. feasibility;
   6. action plan;
   7. library and sources.
-  The five written sections sit in the groups they belong to, and the "At a glance" card that repeated them is gone. The switch
+  The five written sections sit in the groups they belong to, and there is no standalone Assessment section. The "At a glance" card
+  that repeated them is gone. In part 3, what exists comes first (products, comparison, open source, papers), then the
+  existing-work assessment, then originality and differentiation in part 4; the full PDF uses the same order. Tests check the
+  order and that no citation or assessment item is lost, in both the web view and the PDF. The switch
   between the views is client-side only, and a test checks that it makes no fetch.
 - **PDFs:** `GET /api/analyses/{id}/pdf?view=brief|deep` (deep is the default) and `/api/demo/report/pdf?view=...`.
   - They are cached per report version and view in the existing export cache, under the same limits.
@@ -110,7 +113,7 @@ original plan is in `docs/BETA_PLAN.md`, and the audit is in `docs/STABILITY_AUD
   - `backend/tests/test_quick_brief.py` checks determinism, labels, category lenses, older reports, both PDFs and the cache.
     It also checks that GET and both exports work with the LLM, outgoing HTTP and the pipeline all patched to fail.
   - `frontend/src/brief.test.tsx` checks the default view, the switch without fetching, and that an old report opens Deep.
-- **Results:** backend 785 passed, frontend 31 passed, `tsc -b` clean, build OK. A browser check of both views at 1280 px and
+- **Results:** backend 787 passed, frontend 33 passed, `tsc -b` clean, build OK. A browser check of both views at 1280 px and
   375 px wide found no sideways scrolling. Both demo PDFs exported from a fresh local API.
 
 ## Targeted fixes (deferred; recorded 13 Dec 2026, from a second SkinLayer report)

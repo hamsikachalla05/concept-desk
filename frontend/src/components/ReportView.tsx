@@ -514,7 +514,6 @@ export function ReportView({ report, actions, back, onRerun, view: controlled, o
 
             <Section id="landscape" n={3} title="Competitive landscape and existing solutions">
               <div className="space-y-4">
-                {q.existing_work && <SectionCard s={q.existing_work} />}
                 <Sub id="d-competitors" title="Existing products">
               {report.competitors.length ? (
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -640,6 +639,8 @@ export function ReportView({ report, actions, back, onRerun, view: controlled, o
                 <Empty>No relevant papers were found in the academic sources searched.</Empty>
               )}
                 </Sub>
+                {/* What exists comes first; how the idea compares with it follows. */}
+                {q.existing_work && <SectionCard s={q.existing_work} />}
               </div>
             </Section>
 
