@@ -137,9 +137,15 @@ def _retry_after(resp: httpx.Response, err: dict[str, Any]) -> float | None:
     try:
         return max(0.0, float(resp.headers["retry-after"]))
     except (KeyError, ValueError):
-        pass
+        if "retry-after" in resp.headers:
+            from email.utils import parsedate_to_datetime
+            import time
+            try:
+                return max(0.0, parsedate_to_datetime(resp.headers["retry-after"]).timestamp() - time.time())
+            except (TypeError, ValueError, OverflowError):
+                pass
     for d in err.get("details") or []:  # Gemini: {"@type": ".../RetryInfo", "retryDelay": "37s"}
-        m = re.fullmatch(r"([\d.]+)s", str(d.get("retryDelay", ""))) if isinstance(d, dict) else None
+        m = re.fullmatch(r"(\d+(?:\.\d+)?)s", str(d.get("retryDelay", ""))) if isinstance(d, dict) else None
         if m:
             return float(m.group(1))
     return None
@@ -218,6 +224,9 @@ class LLMProvider:
 
     def model_for(self, task: str) -> str:
         return self.models[TASK_TIER.get(task, "strong")]
+
+    def schema_text(self, model, schema):
+        return json.dumps(inline_schema(schema), separators=(",", ":"))
 
     def supports_images(self, model: str) -> bool:
         """Whether this model accepts pictures. Only such models are ever sent one."""
@@ -347,6 +356,12 @@ class OpenAICompatibleProvider(LLMProvider):
 
     def supports_images(self, model):
         return model in self.vision_models
+
+    def schema_text(self, model, schema):
+        shape = strict_schema(schema)
+        if model in self.json_schema_models:
+            return json.dumps(shape, separators=(",", ":"))
+        return "Return one JSON object that matches this JSON schema exactly:\n" + json.dumps(shape)
 
     def has_tuning(self, model):
         return self.name == "openrouter" and bool(get_settings().openrouter_reasoning_effort.strip())

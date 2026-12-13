@@ -463,7 +463,9 @@ SYNTH_LIE = {
 
 @respx.mock
 async def test_fallback_providers_get_the_same_evidence_checks(use, naps):
-    use(GROQ_API_KEY=KEYS["GROQ_API_KEY"], LLM_REQUEST_TOKEN_LIMITS="")  # no size pre-check: this test is about the answers
+    # Isolate evidence checks from request ceilings and the new rolling minute allowance.
+    use(GROQ_API_KEY=KEYS["GROQ_API_KEY"], LLM_REQUEST_TOKEN_LIMITS="",
+        LLM_CAPABILITIES=json.dumps({f"groq:openai/gpt-oss-{size}b": {"tpm": None} for size in (20, 120)}))
 
     def reply(request):
         name = json.loads(request.content)["response_format"]["json_schema"]["name"]

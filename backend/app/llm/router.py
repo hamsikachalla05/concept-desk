@@ -24,6 +24,7 @@ from ..schemas import Generation, LLMCall
 from .client import LLMClient, LLMError, parse_json_text
 from .prompts import prompt_version
 from .providers import Image, LLMProvider, ProviderError, Usage
+from . import budgets
 
 log = logging.getLogger("concept_desk.llm")
 _clock = time.monotonic  # timing of one attempt; a name of its own so tests can move it
@@ -56,10 +57,17 @@ class ProviderHealth:
     def blocked(self, p: LLMProvider, model: str) -> str | None:
         if p.name in self._disabled:
             return self._disabled[p.name]
-        until, reason = self._until.get(self._scope(p, model), (0.0, ""))
-        return reason if until > time.time() else None
+        for key in (self._scope(p, model), f"{p.name}:{model}"):
+            until, reason = self._until.get(key, (0.0, ""))
+            if until > time.time():
+                return reason
+        return None
+
+    def pause_endpoint(self, p, model, seconds, reason):
+        self._until[f"{p.name}:{model}"] = (time.time() + seconds, reason)
 
     def reset(self) -> None:
+        budgets.window.clear()
         self._until.clear()
         self._disabled.clear()
 
@@ -97,10 +105,14 @@ class FallbackLLM(LLMClient):
         self.task_timeouts = _pairs(s.llm_task_timeouts)
         self.max_output = {k: int(v) for k, v in _pairs(s.llm_max_output_tokens).items()}
         self.expected_output = {k: int(v) for k, v in _pairs(s.llm_expected_output_tokens).items()}
+        self.max_output.setdefault("repair", 4096)
+        self.task_timeouts.setdefault("repair", 25)
+        self.settings = s
         self.max_rate_retries = s.llm_max_rate_limit_retries
         self.max_wait = s.llm_max_retry_wait_seconds
         self.quick_retry = s.llm_quick_retry_seconds
         self.spent = 0.0
+        self._reserve = 0.0
         self.calls: list[LLMCall] = []
         self._started: float | None = None
         self.private = False  # True: no saved answers are read or written (PDF drafts)
@@ -112,22 +124,66 @@ class FallbackLLM(LLMClient):
     def remaining(self) -> float:
         now = time.monotonic()
         left = self.budget - self.spent - (now - self._started if self._started is not None else 0.0)
-        return left if self.deadline is None else min(left, self.deadline - now)
+        return (left if self.deadline is None else min(left, self.deadline - now)) - self._reserve
 
     async def generate(self, system: str, prompt: str, model: type[T], *, task: str = "synthesise", evidence: Any = None,
                        images: list[Image] | None = None) -> T:
         self._started = time.monotonic()
+        if task == "interpret":
+            # Recovery of missing batches cannot use the entire writing budget.
+            self._reserve = min(self.budget / 3, self.task_timeouts.get("synthesise", self.request_timeout))
         try:
             return await self._generate(system, prompt, model, task, evidence, images or None)
         finally:
             self.spent += time.monotonic() - self._started
             self._started = None
+            self._reserve = 0.0
+
+    def _routes(self, task):
+        seen = set()
+        tiers = [task]
+        if task == "interpret" and self.settings.llm_strong_interpretation:
+            tiers.append("synthesise")
+        for tier in tiers:
+            for p in self.providers:
+                name = p.model_for(tier)
+                if not name or (p.name, name) in seen:
+                    continue
+                if p.name == "openrouter" and not name.endswith(":free"):
+                    continue
+                seen.add((p.name, name))
+                yield p, name
+
+    def _plan(self, p, model, task, system, turns, schema, images=None):
+        spec = self.settings.capability(p.name, model)
+        size = budgets.estimate(p, model, spec, system, turns, schema, images)
+        expected = self.expected_output.get(task, 2000)
+        if task == "interpret" and getattr(schema, "batch_reserve", None):
+            expected = min(expected, schema.batch_reserve)
+        maximum = self.max_output.get(task, 0) or spec.completion or expected
+        if spec.completion:
+            maximum = min(maximum, spec.completion)
+        limit = p.request_limit(model)
+        limits = [x for x in (spec.context, limit) if x is not None]
+        if spec.tpm:
+            limits.append(budgets.window.remaining((p.name, model), spec.tpm))
+        room = min(limits) - size if limits else maximum
+        cap = min(maximum, room)
+        reason = None
+        if cap < expected:
+            reason = (f"request too large for available budget (estimated input {size}, "
+                      f"expected output {expected}, available completion {max(0, cap)})")
+        return size, cap, spec.tpm, reason
+
+    def fits_interpretation(self, system, prompt, schema):
+        return any(not health.blocked(p, name) and
+                   not self._plan(p, name, "interpret", system, [prompt], schema)[3]
+                   for p, name in self._routes("interpret"))
 
     async def _generate(self, system: str, prompt: str, schema: type[T], task: str, evidence: Any, images: list[Image] | None = None) -> T:
         reason: str | None = None  # why the previous provider was passed over
         tried: list[str] = []  # why each provider was passed over, for the reader
-        for p in self.providers:
-            name = p.model_for(task)
+        for p, name in self._routes(task):
             key = cache.llm_key(provider=p.name, model=name, prompt_version=prompt_version(), schema=schema, system=system,
                                 prompt=prompt, evidence=evidence)
             t0 = time.monotonic()
@@ -141,10 +197,8 @@ class FallbackLLM(LLMClient):
                 if hit is not None:
                     self._record(p, name, task, "cached", t0, Usage(), reason)
                     return hit
-            limit = p.request_limit(name)
-            need = estimate_tokens(system, prompt, json.dumps(schema.model_json_schema())) + int(self.expected_output.get(task, 2000))
-            if limit is not None and need > limit:  # it would be refused, after spending the time to send it
-                why = f"request too large for this model (about {need} tokens; its limit is {limit})"
+            _, _, _, why = self._plan(p, name, task, system, [prompt], schema, images)
+            if why:
                 self._record(p, name, task, "skipped", t0, Usage(), why)
                 reason = f"{p.name}: {why}"
                 tried.append(reason)
@@ -203,7 +257,12 @@ class FallbackLLM(LLMClient):
             if left <= 0:
                 raise ProviderError("unavailable", "time budget used up", usage=usage)
             timeout = min(self.task_timeouts.get(task, self.request_timeout), left)
-            max_out = self._max_output(p, model, task, system, turns, schema)
+            size, max_out, tpm, reason = self._plan(p, model, task, system, turns, schema, images)
+            if reason:
+                raise ProviderError("rejected", reason, usage=usage)
+            reservation = budgets.window.reserve((p.name, model), tpm, size + max_out) if tpm else None
+            if tpm and not reservation:
+                raise ProviderError("rejected", "minute budget reserved by another request", usage=usage)
             started = _clock()
             try:
                 done = await asyncio.wait_for(
@@ -211,6 +270,7 @@ class FallbackLLM(LLMClient):
                     else p.complete(model, system, turns, schema, timeout, max_output=max_out),
                     timeout)
                 usage.add(done.usage)
+                budgets.window.settle(reservation, done.usage.total_tokens or None)
                 try:
                     value = schema.model_validate(parse_json_text(done.text))
                     if getattr(value, "skipped", False):
@@ -220,6 +280,8 @@ class FallbackLLM(LLMClient):
             except TimeoutError:
                 err = ProviderError("unavailable", "request timed out", timed_out=True)
             except ProviderError as exc:
+                if exc.status is not None:
+                    budgets.window.settle(reservation, exc.usage.total_tokens if exc.usage else 0)
                 usage.add(exc.usage)
                 err = exc
             else:
@@ -244,15 +306,6 @@ class FallbackLLM(LLMClient):
                 turns = [prompt, REPAIR]
             await asyncio.sleep(delay)
 
-    def _max_output(self, p: LLMProvider, model: str, task: str, system: str, turns: list[str], schema: type[BaseModel]) -> int | None:
-        """The task's output cap, lowered so input plus output stays inside a model's per-request limit."""
-        cap = int(self.max_output.get(task, 0)) or None
-        limit = p.request_limit(model)
-        if cap and limit is not None:
-            room = limit - estimate_tokens(system, *turns, json.dumps(schema.model_json_schema()))
-            cap = max(256, min(cap, room))
-        return cap
-
     def _retry_delay(self, p: LLMProvider, model: str, err: ProviderError, rate_retries: int, outages: int, repairs: int,
                      elapsed: float = 0.0) -> float | None:
         """Seconds to wait before trying this provider again, or None to move on. elapsed: how long the failed attempt took."""
@@ -264,13 +317,15 @@ class FallbackLLM(LLMClient):
             delay = err.retry_after if err.retry_after is not None else 2**rate_retries + random.uniform(0, 0.5)
             if rate_retries < self.max_rate_retries and delay <= self.max_wait and delay < self.remaining():
                 return delay
-            health.block(p, model, max(delay, 30.0), str(err))  # let it recover before the next step asks again
+            health.pause_endpoint(p, model, max(delay, 30.0), str(err))
         elif err.kind == "unavailable" and outages < 1 and not err.timed_out:
             # a quick 5xx is often momentary; a slow one, or one with too little time left for another try, is not worth waiting for
             if elapsed <= self.quick_retry and 1.0 + elapsed * 2 < self.remaining():
                 return 1.0
         elif err.kind == "invalid" and repairs < 1:
             return 0.0
+        if err.kind == "unavailable":
+            health.pause_endpoint(p, model, 30.0, str(err))
         return None
 
     def _record(self, p: LLMProvider, model: str, task: str, outcome: str, t0: float, usage: Usage, reason: str | None) -> None:

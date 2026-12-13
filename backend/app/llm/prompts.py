@@ -14,12 +14,12 @@ from pydantic import BaseModel, ConfigDict, Field
 from ..schemas import METHODOLOGY, current_methodology
 
 # Part of every cache key: change it whenever a prompt or output model below changes.
-PROMPT_VERSION = f"2026-12-12.1/{METHODOLOGY}"
+PROMPT_VERSION = f"coverage-2/{METHODOLOGY}"
 
 
 def prompt_version() -> str:
     """The cache-key version for the engine in use, so a v1 answer is never read as a v2 one."""
-    return f"integrity-1/{current_methodology()}"
+    return f"coverage-2/{current_methodology()}"
 
 GROUND_RULES = """You are the research analyst inside Concept Desk, an evidence-first idea research tool.
 Non-negotiable rules:
@@ -202,6 +202,11 @@ class LLMInterpretationV2(LLMInterpretation):
     competitors: list[LLMCompetitorV2] = Field(description="only sources that describe an actual product or service")
     papers: list[LLMPaperNoteV2]
     repositories: list[LLMRepoNoteV2] = Field(default_factory=list, description="one entry for every REPOSITORY")
+    background_web: list[str] = Field(default_factory=list, description="relevant context only, no named product or need")
+
+    @property
+    def skipped(self):
+        return super().skipped and not self.background_web
 
 
 OVERLAP_ASK = ("\n(f) For every competitor, paper and repository you return, rate overlap with the idea on five criteria, each 0-4 or null "

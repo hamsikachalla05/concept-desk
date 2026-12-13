@@ -18,6 +18,25 @@ rating. Saved reports retain their original rating.
 
 ## Overview
 
+The router tries configured fast models for interpretation, then distinct configured
+strong models when enabled. OpenRouter routes must end in `:free`. Gemini and Groq
+accounts must have billing disabled by the operator. The server cannot inspect billing.
+The model catalogue in `app/llm/budgets.py` has separate context, completion and
+rolling per-minute allowances. `LLM_CAPABILITIES` overrides individual fields by
+`provider:model`; verify account quotas before changing them. The optional legacy
+`LLM_REQUEST_TOKEN_LIMITS` adds a per-request ceiling. Estimates use schema
+format, prompt size, per-model character ratios and an image allowance, not an exact
+tokenizer. Minute reservations are process-local. Other workers and outside traffic
+can still trigger upstream limits.
+
+The first interpretation uses one multi-source request when feasible. Only omissions
+or failed groups get smaller web, paper or repository schemas, up to
+`LLM_MAX_EVIDENCE_BATCHES` additional groups. They share the submission, contribution IDs
+and source index. Each group can classify only its own IDs. The combined decisions
+flow through the same global checks and comparison logic. Interpretation reserves
+up to one synthesis timeout within the existing run budget. Expired budgets and
+failed groups reduce reported coverage instead of inventing decisions.
+
 ```
 Browser (React SPA)                         FastAPI service                               External sources
 ──────────────────                          ───────────────                               ────────────────

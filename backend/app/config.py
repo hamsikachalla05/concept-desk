@@ -11,6 +11,7 @@ from typing import Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from .llm.budgets import Capability, defaults
 
 
 class Settings(BaseSettings):
@@ -43,8 +44,18 @@ class Settings(BaseSettings):
                                        description="most output tokens a model may write per task, thinking included where the provider counts it")
     llm_expected_output_tokens: str = Field("understand=900,interpret=2500,synthesise=5000,pdf_draft=1500",
                                             description="typical answer size, used to tell whether a request fits a model's limit before sending it")
-    # Free-tier per-request limits (Groq counts input plus requested output against tokens per minute).
-    llm_request_token_limits: str = Field("groq:openai/gpt-oss-120b=8000,groq:openai/gpt-oss-20b=8000",
+    llm_capabilities: dict[str, Capability] = Field(default_factory=dict)
+    llm_strong_interpretation: bool = True
+    llm_max_evidence_batches: int = Field(8, ge=1, le=24)
+
+    def capability(self, provider: str, model: str) -> Capability:
+        key = f"{provider}:{model}"
+        base = defaults().get(key, Capability())
+        override = self.llm_capabilities.get(key)
+        return base.model_copy(update=override.model_dump(exclude_unset=True)) if override else base
+
+    # Optional legacy per-request ceiling is independent of rolling TPM.
+    llm_request_token_limits: str = Field("",
                                           description="provider:model=tokens; requests estimated above this are not sent to that model")
     gemini_thinking_level: str = Field("low", description="Gemini thinking level for structured answers; empty sends none")
     openrouter_reasoning_effort: str = Field("low", description="OpenRouter reasoning effort; empty sends none")

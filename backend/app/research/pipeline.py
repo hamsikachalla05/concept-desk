@@ -28,7 +28,7 @@ import httpx
 
 from ..config import get_settings
 from .. import cache
-from . import quality
+from . import batching, quality
 from ..http import UpstreamError, log_safely, make_client
 from ..llm.client import LLMClient, LLMError, get_llm
 from ..llm.prompts import (
@@ -583,21 +583,35 @@ class ResearchPipeline:
         paper_notes: dict[str, tuple[str, str]] = {}
         if self.llm.enabled and (web or papers or repos):
             try:
-                out = await self.llm.generate(
-                    GROUND_RULES,
-                    self._v2_prompt(interpretation_prompt(
-                        self._submission(idea), profile.key_features,
-                        [{"id": s.id, "title": s.title[:100], "domain": domain_of(s.url), "text": best_passage(s.excerpt, self.terms, 600)} for s in web],
-                        [{"id": s.id, "title": s.title, "year": s.metadata.get("year"),
-                          "abstract": best_passage(s.excerpt, self.terms, 600 if self.v2 else 450),
-                          **({"names_idea_parts": s.metadata["components"]} if self.v2 and s.metadata.get("components") else {})} for s in papers],
-                        [{"id": s.id, "name": s.title, "about": (s.excerpt or "")[:160], "topics": (s.metadata.get("topics") or [])[:5]} for s in repos],
-                    ), profile),
-                    LLMInterpretationV2 if self.v2 else LLMInterpretation, task="interpret", evidence=self._evidence([*web, *papers, *repos]),
-                )
-                verdicts = quality.verdicts(out)
+                adaptive = self.qual
+                primary_web = list(web)
+                if adaptive:
+                    # Include the long tail in the same job, keeping the original ranking first.
+                    for kind, rows in (("web", web), ("paper", papers), ("github", repos)):
+                        selected = {s.id for s in rows}
+                        rows.extend(s for s in self.registry.of_type(kind) if s.id not in selected)
                 sent = [*web, *papers, *repos]
-                self.batches.append([s.id for s in sent])
+                groups = {
+                    "web": [(s, {"id": s.id, "title": s.title[:100], "domain": domain_of(s.url),
+                                 "text": best_passage(s.excerpt, self.terms, 600)}) for s in web],
+                    "paper": [(s, {"id": s.id, "title": s.title, "year": s.metadata.get("year"),
+                                   "abstract": best_passage(s.excerpt, self.terms, 600 if self.v2 else 450),
+                                   **({"names_idea_parts": s.metadata["components"]}
+                                      if self.v2 and s.metadata.get("components") else {})}) for s in papers],
+                    "github": [(s, {"id": s.id, "name": s.title, "about": (s.excerpt or "")[:160],
+                                    "topics": (s.metadata.get("topics") or [])[:5]}) for s in repos],
+                }
+                if adaptive:
+                    out = await batching.interpret(self.llm, self._submission(idea), profile.key_features, groups,
+                                                   lambda p: self._v2_prompt(p, profile), self._evidence, self.batches)
+                else:
+                    prompt = interpretation_prompt(self._submission(idea), profile.key_features,
+                                                   *([row for _, row in group] for group in groups.values()))
+                    out = await self.llm.generate(
+                        GROUND_RULES, self._v2_prompt(prompt, profile),
+                        LLMInterpretationV2 if self.v2 else LLMInterpretation, task="interpret", evidence=self._evidence(sent))
+                    self.batches.append([s.id for s in sent])
+                verdicts = quality.verdicts(out)
                 self.interpreted.update(s.id for s in sent if s.id in verdicts[s.type])
                 competitors = self._competitors_from_llm(out, profile)
                 self.judged = bool(self.interpreted)
@@ -614,7 +628,7 @@ class ResearchPipeline:
                         self.registry.flag("error", f"Model referred to a paper id that was not retrieved: {n.source_id}")
                 if out.repositories:  # none at all means the model skipped the question
                     self.repo_notes = {n.source_id: (n.role, n.functions) for n in out.repositories}
-                self._drop_unrelated(out, web)
+                self._drop_unrelated(out, [s for s in web if s in primary_web or s.id in self.interpreted])
                 self.raw_needs = out.needs[:4]
                 return competitors, paper_notes
             except LLMError as exc:
