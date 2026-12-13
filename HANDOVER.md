@@ -117,41 +117,102 @@ original plan is in `docs/BETA_PLAN.md`, and the audit is in `docs/STABILITY_AUD
 - **Results:** backend 787 passed, frontend 33 passed, `tsc -b` clean, build OK. A browser check of both views at 1280 px and
   375 px wide found no sideways scrolling. Both demo PDFs exported from a fresh local API.
 
-## TONIGHT'S STATUS (13 Dec 2026, about 19:30 IST) — read this first
+## CODEX HANDOVER (13 Dec 2026, about 19:25 IST) — read this first
 
-The owner's priorities for tonight, in order:
-1. Scrub only GCACE and PEAKWATCH (the GLOF proposal).
-2. The 8 Quick Brief polish points.
-3. Deep Research as the default view.
-4. Merge into `main` locally and run all tests and the build.
-5. Confirm the investigation limits and quota safeguards from the code.
-6. Write `docs/DEPLOY_CHECKLIST_BETA.md` (Supabase, Render, Vercel).
+### Repository state
+- Branch `main`. HEAD is the commit that adds this section; its parent is a1f8676. `report-readability` points at the same
+  commit as `main`.
+- The working tree is clean. No rebase, merge or filter-repo is running.
+- Remote `origin` is https://github.com/hamsikachalla05/concept-desk.git.
+- **Nothing has been pushed or deployed.** Pushing and deploying need the owner's approval.
+- Other local branches, rewritten and never pushed: stability dc040f5, research-fixes b376b0b, pdf-upload 78b2e9f, eval-v2,
+  archive/numerical-scoring and tag scoring-v2-final c7fed88, ui-redesign 058c8a6. They are not needed for the beta.
+- Local servers (started by Claude, local only): API at http://127.0.0.1:8000 (uvicorn on main) and website at http://localhost:5173
+  (vite). They can be stopped, or left running.
 
-**Nothing is pushed or deployed. Do not push or deploy without the owner's approval.**
+### GitHub push question (verified read-only, 13 Dec 2026 13:53 UTC)
+- `git ls-remote origin` shows only `refs/heads/main` (and HEAD) at **04e5573**. There are no other branches and no tags.
+- 04e5573 has the same hash before and after both history rewrites. It is an ancestor of the local `main`
+  (`git merge-base --is-ancestor 04e5573 main` succeeds).
+- In 04e5573's tree, a search for the original project names and method phrases (GRACE, ALPS, HerNext, the GCACE method
+  terms, Sentinel-1, GLOF, glacial) finds only an unrelated author name, "Grace Hopper", in a test, and lock-file hashes. GitHub
+  never had the research text.
+- **So the only push the beta needs is a normal fast-forward: `git push origin main`.** It needs no force. An earlier message
+  of Claude's said a force-push was needed; that was wrong and has been corrected.
+- Purging is not needed, because nothing sensitive was ever pushed. (In general, if sensitive commits had been pushed,
+  force-pushing would not be enough: the old commits stay reachable by hash until the repository is deleted and recreated, or
+  GitHub Support removes cached views.)
+- To check again, read-only:
+  ```
+  git ls-remote origin
+  git merge-base --is-ancestor 04e5573 main
+  git grep -i -c -E "ALPS|HerNext|Sentinel-1|GLOF" 04e5573
+  ```
 
-- **1: done for both projects.** History was rewritten twice with git-filter-repo: first GCACE, then PEAKWATCH. The PEAKWATCH
-  pipeline is now Sentinel-2 MSI, shadow masking, depth-volume, bootstrap uncertainty and inundation mapping, in the `peak`
-  fixture entries, tests and docs. Its title and project name were already pseudonymised.
-  - Backups (all refs): `..\concept-desk-history-backup-20261213-before-method-scrub.bundle` and
-    `..\concept-desk-history-backup-20261213-before-glof-scrub.bundle`.
-  - Maps and commit maps are in `private/originals-20261213/` (gitignored).
-  - 04e5573 (GitHub origin/main) is unchanged, and `main` fast-forwards from it.
-  - The origin remote is restored.
-  - No other idea was changed.
-  - One old fixture blob still has the GLOF *problem* wording ("cloud-free optical imagery"). That is topic vocabulary, not
-    method, so it was left as it is.
-- **2: done.** 4c5ce7f
-- **3: done.** 8879758
-- Branch `report-readability` (07eca45): backend 793 passed, frontend 34 passed, `tsc -b` clean, build OK.
-- **4: done.** `main` was fast-forwarded to `report-readability`. On main: backend 793 passed, frontend 34 passed, `tsc -b` clean, build OK.
-- **5 and 6: done.** See `docs/DEPLOY_CHECKLIST_BETA.md`. Section 5 lists every limit with file and line references; the
-  defaults suit 5–8 friends. Render: prefer the Docker runtime (`backend/Dockerfile`), because it includes Tesseract for OCR.
-  `render.yaml` uses the Python runtime, which has none.
-- **Next for the owner:** approve a normal push of `main` (`git push origin main`, a fast-forward from 04e5573; GitHub never had the research text), rotate keys, then follow the checklist.
+### Completed tonight (all on main, all tests pass)
+1. **Scrub of the two sensitive research proposals: done.**
+   - GRACE is now GCACE: its method components were replaced by other public methods in every commit. See "Method scrub"
+     below.
+   - ALPS-SENTINEL is now PEAKWATCH: its pipeline was replaced by a synthetic one (Sentinel-2 MSI, shadow masking,
+     depth-volume, bootstrap uncertainty, inundation mapping). Only the `peak` fixture entries, the tests and the docs changed.
+   - The original project names were removed from history.
+   - No other idea was changed (HerNext/Velnora, SkinLayer, food waste and the rest).
+   - The history scan is clean. One old fixture blob still has the GLOF *problem* wording ("cloud-free optical imagery"). That
+     is topic vocabulary and was left on purpose.
+   - Backups (all refs, verified):
+     - `C:\Users\hamsi\Projects\concept-desk-history-backup-20261213-before-method-scrub.bundle`
+     - `C:\Users\hamsi\Projects\concept-desk-history-backup-20261213-before-glof-scrub.bundle`
+     - earlier bundles sit next to them.
+   - Maps (`method_map.py`, `peak_map.py`) and commit maps are in `private/originals-20261213/` (gitignored). The owner's
+     original research files and private backups were not touched.
+2. **Quick Brief polish: all 8 points done** (see the section below). Nothing remains.
+3. **Deep Research opens by default** for new and existing reports, with Quick Brief as the second tab
+   (`frontend/src/components/ReportView.tsx`, `useState<ReportViewMode>('deep')`). A frontend test checks this.
+4. **Merged into main** (fast-forward). On main: backend `pytest` 793 passed, frontend `vitest` 34 passed, `tsc -b` clean,
+   `npm run build` OK. Nothing remains to merge, test or build.
+5. **Limits and quota safeguards:** all present and counted in the database. See section 5 of
+   `docs/DEPLOY_CHECKLIST_BETA.md` for file and line references and values.
+   - Per browser: 3 reports a day, 6 an hour, and 1 at a time.
+   - Everyone together: 20 reports a day.
+   - Server: 2 reports at once.
+   - Tokens: 250k a day and 5M a month, including retries and fallbacks; after that, reports are evidence-only.
+   - Free models only.
+   - PDF limits: 3 per browser and 20 for everyone per day, plus 100k draft tokens a day.
+   - **What is missing:** there are no user accounts, so "per user" means per browser cookie. Clearing cookies gives a new
+     allowance; the global cap still holds. This is acceptable for 5–8 invited friends.
+6. **Deployment checklist:** `docs/DEPLOY_CHECKLIST_BETA.md`. It covers key rotation, Supabase migrations 0001–0004, the
+   DATABASE_URL format, Render (Docker runtime recommended, because of Tesseract), all environment variable names, Vercel and
+   `vercel.json`, smoke tests, inviting friends and rollback.
 
-Current hashes after the second rewrite: main fe9186c; report-readability 07eca45; stability dc040f5; research-fixes b376b0b;
-pdf-upload 78b2e9f; eval-v2, archive/numerical-scoring and tag scoring-v2-final c7fed88; ui-redesign 058c8a6. Hashes elsewhere in
-this file and in docs/ were updated to match.
+### Environment variable names (Render; values only in the dashboard)
+- Required: `APP_ENV=production`, `DATABASE_URL`, `CORS_ORIGINS`, `BEHIND_VERCEL_FORWARD=true`, `TRUSTED_PROXY_HOPS=0`,
+  `ADMIN_TOKEN` (24 characters or more), `DATA_RETENTION_DAYS=180`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `GROQ_API_KEY`,
+  `OPENROUTER_API_KEY`, `TAVILY_API_KEY`, `CONCEPT_DESK_GITHUB_TOKEN`, `SEMANTIC_SCHOLAR_ENABLED=false`.
+- Optional: `OPENALEX_API_KEY`, `OPENALEX_MAILTO`, `TESSERACT_CMD`, `LIMIT_*`, `MAX_CONCURRENT_REPORTS`.
+- The full list of what the code reads is in `backend/.env.example` and `backend/app/config.py`.
+- `render.yaml` lacks `ADMIN_TOKEN` and uses the Python runtime, which has no OCR. Add `ADMIN_TOKEN` in the dashboard, or switch
+  to Docker.
+
+### Known bugs, blockers and deferred items
+- **Blocker:** none for the beta. The owner must approve the push, rotate the keys and create the Supabase, Render and Vercel
+  projects.
+- **Deferred:** the five SkinLayer targeted fixes (see "Targeted fixes (deferred…)" below). That report came from an API
+  process older than the Phase D code.
+- Live speed was not re-measured after Phase D and the readability work. No live calls were made tonight.
+- Free-tier capacity:
+  - Render 512 MB: keep `MAX_CONCURRENT_REPORTS=2`; the service sleeps when idle.
+  - Supabase free: 500 MB database; reports are kept 180 days.
+- **Keys:** rotate every key that was ever in a local `.env` before deploying, and use accounts without billing.
+
+### Exact next steps, in priority order
+1. The owner approves the push. Then run `git push origin main` (a fast-forward, no force).
+2. Rotate the keys and turn billing off (checklist §0).
+3. Supabase: create the project and run migrations 0001→0004 (§1).
+4. Render: Docker runtime, root `backend`, the environment variables above, health check at `/api/health` (§2).
+5. Vercel: root `frontend`, check that the Render URL in `frontend/vercel.json` matches, deploy, then set `CORS_ORIGINS` on
+   Render (§3).
+6. Smoke tests, with one real report only (§4).
+7. Invite the friends (§6).
 
 ## Quick Brief polish (owner's review of the research-proposal brief, 13 Dec 2026)
 
