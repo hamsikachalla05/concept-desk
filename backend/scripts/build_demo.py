@@ -13,6 +13,7 @@ import asyncio
 import json
 from pathlib import Path
 
+from app.config import get_settings
 from app.research.adapters.base import RawResult
 from app.research.fakes import FakeAdapter, FakeLLM
 from app.research.pipeline import ResearchPipeline
@@ -248,6 +249,66 @@ def v2_answers(ids: dict[str, str]) -> dict:
             "LLMSynthesisV2": {**base["LLMSynthesis"], "assessment": assessment}}
 
 
+def q_answers(ids: dict[str, str]) -> dict:
+    """The qualitative report (methodology q1) for the demo: five written sections about the same fictional sources."""
+    base = v2_answers(ids)
+    lens, notes, sprout, shed = (ids[k] for k in ("leaflens", "greenhousenotes", "sproutcheck", "pottingshed"))
+    classifier, paper = ids["leaf-disease-classifier"], ids["demo.0001"]
+    gap = "Most plant apps lack a follow-up after the first diagnosis of a sick houseplant"
+    need = "First-time houseplant owners struggle to tell overwatering from pests using photos alone"
+
+    def ev(sid, role, shows, quote=""):
+        return {"source_id": sid, "role": role, "shows": shows, "quote": quote}
+    sections = {
+        "originality": {
+            "assessment": f"Photo diagnosis of houseplant problems already exists ({lens}), and so do plant care journals ({notes}). "
+                          f"What this idea adds is the link between them: a care plan after the diagnosis and a journal that follows "
+                          f"whether the treatment worked. The sources searched describe that follow-up as missing ({shed}), but a small "
+                          "search cannot show that no app does it.",
+            "proposed": "A photo diagnosis followed by a step-by-step care plan, with a recovery journal that tracks whether the plant improves.",
+            "demonstrated": "Nothing demonstrated yet.",
+            "evidence": [ev(lens, "direct competitor", "Diagnoses houseplant disease from a leaf photo and suggests treatments."),
+                         ev(notes, "partial overlap", "A care journal with reminders and photo timelines, without diagnosis."),
+                         ev(shed, "background", "Describes the missing follow-up after a first diagnosis.", gap)],
+            "limitations": ["Only the descriptions of the apps were read, not the apps themselves, so a follow-up feature could exist without being described.",
+                            "Absence from the sources searched is insufficient evidence, not proof that no app follows treatment."],
+            "recommendations": ["Install LeafLens and Greenhouse Notes and note exactly what happens after a diagnosis.",
+                                "State the contribution as the follow-up loop, not as diagnosis, which already exists."]},
+        "existing_work": {
+            "assessment": f"The closest existing work is LeafLens ({lens}), which does the same core job: diagnose a houseplant from a photo. "
+                          f"Greenhouse Notes ({notes}) overlaps on the journal only. An open-source leaf classifier ({classifier}) and a study "
+                          f"of photo diagnosis ({paper}) are research and tools the idea could reuse rather than competitors.",
+            "evidence": [ev(lens, "direct competitor", "Same job for the same audience: diagnosis from a leaf photo."),
+                         ev(notes, "partial overlap", "Shares the journal and reminders, not the diagnosis."),
+                         ev(classifier, "transferable research", "An open leaf-disease classifier the MVP could start from."),
+                         ev(paper, "transferable research", "Studies how well owners and models diagnose from photos.", need)],
+            "limitations": ["Shared words such as 'diagnosis' or 'journal' were not taken as proof that two products do the same thing."],
+            "recommendations": ["Compare LeafLens's treatment advice with your planned care plan on five real cases."]},
+        "differentiation": {
+            "assessment": f"The difference from LeafLens ({lens}) is the record of what happened after treatment, which could help an owner "
+                          "choose the next step. It is a real difference only if owners keep the journal; a journal nobody opens adds nothing.",
+            "evidence": [ev(lens, "direct competitor", "Diagnoses once and suggests treatments, with no follow-up described."),
+                         ev(shed, "background", "Names the missing follow-up as a problem.", gap)],
+            "limitations": ["No evidence yet that owners would keep a recovery journal."],
+            "recommendations": ["Test with ten owners whether they log a second photo a week after treatment."]},
+        "feasibility": {
+            "assessment": f"The MVP is a photo upload, a classifier call and a journal. An open classifier ({classifier}) gives a starting point, "
+                          f"but home photos vary in light and angle, which the study ({paper}) reports lowers accuracy.",
+            "evidence": [ev(classifier, "transferable research", "An open model to start from instead of training one."),
+                         ev(paper, "transferable research", "Reports that photo quality affects diagnosis.")],
+            "limitations": ["The classifier's accuracy on home photos was not measured here."],
+            "recommendations": ["Measure the classifier on 50 phone photos before building the care plan."]},
+        "potential": {
+            "assessment": f"First-time owners struggle to tell problems apart from photos ({paper}), so there is a real need. Owners already use "
+                          f"plant apps ({lens}, {sprout}), so the barrier is switching, not discovering the category.",
+            "evidence": [ev(paper, "transferable research", "Owners struggle to tell overwatering from pests.", need),
+                         ev(sprout, "partial overlap", "Another plant app owners already use.")],
+            "limitations": ["No source shows how many owners would pay, or how much."],
+            "recommendations": ["Ask twenty owners what they do today when a plant looks sick, and what they would pay to save it."]},
+    }
+    return {**base, "LLMSynthesisQ": {**base["LLMSynthesis"], "sections": sections}}
+
+
 def pipeline(llm) -> ResearchPipeline:
     adapters = [
         FakeAdapter("tavily", "web", WEB, label="Web search (Tavily)"),
@@ -264,7 +325,8 @@ async def main() -> None:
     await first.run(IDEA)
     keys = [s.url.split("//")[1].split(".example")[0].split("/")[-1] for s in first.registry.all()]
     ids = dict(zip(keys, (s.id for s in first.registry.all()), strict=True))
-    report = await pipeline(FakeLLM(v2_answers(ids))).run(IDEA)
+    get_settings().evaluation_engine = "qualitative"  # the demo shows the current report format
+    report = await pipeline(FakeLLM(q_answers(ids))).run(IDEA)
     report.is_demo = True
     report.mode = "demo"
     for s in report.sources:

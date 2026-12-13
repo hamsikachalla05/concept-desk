@@ -400,8 +400,11 @@ def test_the_example_shows_todays_rules():
               ("shared/demo-report.json", "backend/app/assets/demo-report.json", "frontend/src/data/demo-report.json")]
     assert len(set(copies)) == 1
     demo = json.loads(copies[0])
-    from app.schemas import METHODOLOGY_V2
-    assert demo["methodology"] == METHODOLOGY_V2, "run: python -m scripts.build_demo"
+    from app.schemas import METHODOLOGY_Q
+    assert demo["methodology"] == METHODOLOGY_Q, "run: python -m scripts.build_demo"
+    assert demo["scores"] == [], "the example shows the written assessment, not scores"
+    assert [q["key"] for q in demo["sections"]] == ["originality", "existing_work", "differentiation", "feasibility", "potential"]
+    assert all(q["written_by"] == "model" and q["evidence"] and q["limitations"] and q["recommendations"] for q in demo["sections"])
     assert demo["is_demo"] and demo["limitations"]["notes"][0].startswith("DEMO DATA")
     assert {g["label"] for g in demo["gaps"]} >= {"VERIFIED", "INFERRED", "UNVERIFIED"}
     assert {c["kind"] for c in demo["competitors"]} == {"direct", "indirect", "alternative"}
