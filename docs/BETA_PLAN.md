@@ -8,8 +8,8 @@ features, no scoring work, no new research or evaluation phase.
 | Branch | Holds | State |
 |---|---|---|
 | `main` | Redesigned site and pipeline before V2 | 7 commits ahead of `origin/main` (not pushed) |
-| `eval-v2` | V2 evaluation (scored), plus `pdf-upload` and `research-fixes` merged in | 11 commits ahead of `main`. Head 5606880. Tests: 662 backend, 24 frontend. |
-| `archive/numerical-scoring` and tag `scoring-v2-final` | The scoring implementation, its experiments and docs, frozen at 5606880 | Kept for reference; nothing deleted |
+| `eval-v2` | V2 evaluation (scored), plus `pdf-upload` and `research-fixes` merged in | 11 commits ahead of `main`. Head 3fa4b38. Tests: 662 backend, 24 frontend. |
+| `archive/numerical-scoring` and tag `scoring-v2-final` | The scoring implementation, its experiments and docs, frozen at 3fa4b38 | Kept for reference; nothing deleted |
 | `stability` | This audit (`docs/STABILITY_AUDIT.md`), the deck fixtures, this plan | Local |
 
 **Integration:** I would do all beta work on `stability` (it already contains `eval-v2`), then fast-forward or merge
@@ -71,7 +71,7 @@ already contained, so there is nothing else to reconcile. Pushing and deploying 
      match its source's URL.
 2. **The `_floor` rule** (`evaluation.py:167`) raises methodology and capability overlap whenever a source *names*
    components. Mentioning a technology is not shared method. Remove it.
-3. **Shared components are not equivalent methods.** Keep the three-level consistency check from 5606880 as the rule
+3. **Shared components are not equivalent methods.** Keep the three-level consistency check from 3fa4b38 as the rule
    for the *wording* of overlap ("shares one supporting technique" is not "does the same thing").
 4. **Source roles** (competitor / partial / transferable / background) are assigned in the interpret call. They are
    checked against the source's own text, and any claim must quote or cite that text.

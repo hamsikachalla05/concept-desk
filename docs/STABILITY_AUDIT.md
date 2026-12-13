@@ -1,6 +1,6 @@
 # Stability and performance audit (phase 1: measure, no fixes)
 
-Date: 13 Dec 2026. Branch `stability`, cut from `eval-v2` at 5606880. `eval-v2` already includes `pdf-upload` and
+Date: 13 Dec 2026. Branch `stability`, cut from `eval-v2` at 3fa4b38. `eval-v2` already includes `pdf-upload` and
 `research-fixes`.
 
 Nothing in the application was changed for this audit. The only new code is the offline fixture generator

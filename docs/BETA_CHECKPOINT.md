@@ -6,14 +6,14 @@ Branch `stability` (local only; nothing pushed, merged or deployed). Update this
 
 | Step | Commit |
 |---|---|
-| Stability audit and beta plan | dbba5cd |
-| Research fixes: source ids never reused; products cite their own page; a mention is not shared method | 60ce5ad |
-| Stability F1–F5, F8: request timeouts incl. stalled bodies, polling abort, per-button busy, keep-alive dev proxy, cached and bounded PDF export, stemming cache | 8f624d7 |
-| Capacity (MAX_CONCURRENT_REPORTS), monthly token budget, free models only, aggregate stats at /api/admin/stats | 7341147 |
-| Slide decks read as slides (titles, diagrams, charts, tables; agenda, team, branding left out) | 932049e |
-| Qualitative sections replace scores in the synthesis call (engine `qualitative`, methodology 2026-12-13.q1), with citation, role and wording checks; fixed-evidence fixture and tests | 13c54bb |
+| Stability audit and beta plan | c54be0a |
+| Research fixes: source ids never reused; products cite their own page; a mention is not shared method | 58e4440 |
+| Stability F1–F5, F8: request timeouts incl. stalled bodies, polling abort, per-button busy, keep-alive dev proxy, cached and bounded PDF export, stemming cache | 95f66b5 |
+| Capacity (MAX_CONCURRENT_REPORTS), monthly token budget, free models only, aggregate stats at /api/admin/stats | 7b05852 |
+| Slide decks read as slides (titles, diagrams, charts, tables; agenda, team, branding left out) | 5ffed78 |
+| Qualitative sections replace scores in the synthesis call (engine `qualitative`, methodology 2026-12-13.q1), with citation, role and wording checks; fixed-evidence fixture and tests | c4e8cf1 |
 
-Archive of the scoring work: branch `archive/numerical-scoring`, tag `scoring-v2-final` (5606880).
+Archive of the scoring work: branch `archive/numerical-scoring`, tag `scoring-v2-final` (3fa4b38).
 
 ## Decision recorded: three calls kept, scoring removed
 
@@ -24,7 +24,7 @@ call no longer produces criterion ratings and writes the five qualitative sectio
 
 ## Saved results (do not re-run)
 
-- `docs/quality/runs_20261213.json.gz`:
+- `private/originals-20261213/quality/runs_20261213.json.gz` (private, not in git):
   - `before_live`: the five live "before" reports (13 Dec 2026, old v2 engine, caches bypassed);
   - `before_live_runs`: their timings, tokens and calls;
   - `fixed`: same-evidence replays: `<key>_before` (recorded old synthesis), `<key>_after` (new synthesis),
@@ -43,7 +43,7 @@ Measured so far:
 
 ## In progress
 
-Done in 0070675. Next: live "after" runs (see HANDOVER.md, task 1).
+Done in 056298a. Next: live "after" runs (see HANDOVER.md, task 1).
 `Analysis.tsx` score components → sections; then `app/report/pdf.py`.
 
 ## Pending
@@ -57,12 +57,12 @@ Done in 0070675. Next: live "after" runs (see HANDOVER.md, task 1).
 ## Checkpoint 13 Dec 2026, about 16:45
 
 - Done:
-  - demo with sections (4de9f14);
-  - needs-from-papers fix (0da6e90);
-  - interpretation output limit (ca75bad);
-  - memory benchmark (a1880a0): 128 MB server + 94 MB worker;
+  - demo with sections (74d3118);
+  - needs-from-papers fix (b95e283);
+  - interpretation output limit (abd15c4);
+  - memory benchmark (c10ae48): 128 MB server + 94 MB worker;
   - browser end-to-end test (passed);
-  - live after runs: results in `docs/quality/LIVE_COMPARISON_20261213.md`, data in `docs/quality/runs_after_20261213.json.gz`.
+  - live after runs: results in `docs/quality/LIVE_COMPARISON_20261213.md`, data in `private/originals-20261213/quality/runs_after_20261213.json.gz` (private, not in git).
 - Tests: backend 725 passed, frontend 28 passed, types clean.
 - Open:
   - latency re-measurement under normal provider conditions (all after runs were over 60 s while Gemini returned 503s);
