@@ -129,6 +129,9 @@ original plan is in `docs/BETA_PLAN.md`, and the audit is in `docs/STABILITY_AUD
   every POST from the browser (Origin `https://concept-desk.vercel.app`) is refused with 403 (reproduced directly on Render).
   Fix is configuration only: set Render `CORS_ORIGINS` to exactly `https://concept-desk.vercel.app` (no trailing slash; add
   any custom domain comma-separated) and redeploy. A foreign origin must still get 403.
+- Fixed 13 Dec 2026: the owner added `CORS_ORIGINS` on Render. Live check afterwards: POST /api/session from the site's
+  origin 200, from a foreign origin 403; one live report ("Plant watering reminder", 44 sources) finished, opened on the
+  Quick Brief at the top of the page, and its Brief PDF and My Desk list answered 200.
 - Cleanup: delete the now unused `BETA_PASSWORD` env var on Render and on Vercel.
 - Owner's change, 13 Dec 2026 (frontend only): **Quick Brief is now the default view** for every report (supersedes the
   earlier Deep-first decision below), and the page scrolls to the top when a report opens, when a running report finishes,
