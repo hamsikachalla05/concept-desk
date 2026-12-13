@@ -18,41 +18,41 @@ original plan is in `docs/BETA_PLAN.md`, and the audit is in `docs/STABILITY_AUD
 
 ## Branch and state
 
-- `main` (local): `stability` merged into it on 13 Dec 2026 (merge commit 5d320d5) after the history sanitisation. On the merged
+- `main` (local): `stability` merged into it on 13 Dec 2026 (merge commit cd645f1) after the history sanitisation. On the merged
   `main`: backend 776 passed, frontend 28 passed, `tsc -b` clean, `npm run build` OK, and a browser check (landing page, example
   report, demo PDF export, new-idea form, My Desk, mobile width) with no console errors and no live API calls.
 - Nothing pushed: GitHub `main` is still 04e5573. A push of local `main` is a fast-forward of 04e5573 (the rewrite kept that commit).
 - Branch `stability` is kept and equals `main` minus the merge commit.
-- Branch `report-readability` (local, from `main` at 5f52c2d): Quick Brief and Deep Research. Not merged, not pushed.
+- Branch `report-readability` (local, from `main` at 31807a8): Quick Brief and Deep Research. Not merged, not pushed.
 - Uncommitted changes: none in the project, apart from what is listed under "Known loose ends".
 - The numerical scoring work is archived, not deleted:
   - branch `archive/numerical-scoring`;
-  - tag `scoring-v2-final`, at 3fa4b38.
+  - tag `scoring-v2-final`, at 90ac346.
   - The code that computed the old scores is still in the tree, because older saved reports have scores and the `v1`/`v2` engines remain selectable for tests.
 
 ## Completed (commit hashes)
 
 | Commit | What |
 |---|---|
-| c54be0a | Stability audit (measured root causes) and beta plan |
-| 58e4440 | Research fixes: source ids are never reused after a drop; a product must cite its own page; a component mentioned in a source no longer raises its method overlap |
-| 95f66b5 | Stability: <ul><li>time limits on every request, including stalled bodies (reads retried once, writes never);</li><li>polling stops when the page changes;</li><li>each report button has its own busy state;</li><li>a keep-alive agent on the Vite proxy (fixes the 3–29% stalls);</li><li>PDF export is cached (16 MB, forgotten on delete) and renders one at a time, answering 503 with Retry-After when busy;</li><li>stemming is cached;</li><li>remote-database commits run off the event loop.</li></ul> |
-| 7b05852 | Capacity and budgets: <ul><li>`MAX_CONCURRENT_REPORTS=2`, answering a friendly 503 with Retry-After 60 before any allowance is used;</li><li>`LIMIT_LLM_TOKENS_PER_MONTH`, which counts every attempt, failed calls and fallbacks included;</li><li>`LLM_FREE_MODELS_ONLY`, which refuses OpenRouter model ids without `:free`;</li><li>aggregate statistics in the usage table;</li><li>`GET /api/admin/stats`, which exists only when `ADMIN_TOKEN` (24+ characters) is set, compares it in constant time, answers 404 otherwise, and refuses requests that carry Origin or Sec-Fetch-Site.</li></ul> |
-| 5ffed78 | Slide decks are read as slides: <ul><li>detected by landscape pages and short, title-led slides;</li><li>fields are taken from slide titles;</li><li>diagrams, charts and tables are named as such;</li><li>agenda, closing slides, title-slide team lines and branding are left out;</li><li>other slides go into the notes;</li><li>the AI draft is told it is reading a deck.</li></ul> |
-| c4e8cf1 | Qualitative engine (default `EVALUATION_ENGINE=qualitative`, methodology `2026-12-13.q1`): the synthesis call writes five sections instead of criterion ratings, and the code checks citations, roles and wording (`backend/app/research/sections.py`) |
-| 2f9831a | Checkpoint file and saved quality-run results |
-| 056298a | Web report and PDF show the five sections; old score-based reports are marked, and their scores are kept collapsed as historical |
-| ea2d318 | This handover file |
-| cb39559 | HTTPS certificate checks no longer depend on TLS key logging; analysis and upload failures name the stage that failed |
-| c915553 | Optional `Report.quality` field (`app/research/quality.py`): candidate sources, sources the model actually classified, request groups that succeeded, missing or repaired sections. One targeted `repair` call (25 s limit) may fill missing section fields without replacing valid ones. New reports drop the overall difficulty rating from feasibility. See `docs/ARCHITECTURE.md` |
-| 323e948 | Model capacity catalogue (`app/llm/budgets.py`: context, completion and per-minute allowances per `provider:model`, overridable with `LLM_CAPABILITIES`). Interpretation first tries one request for all sources; only omitted or failed groups are retried in smaller web, paper or repository batches (`app/research/batching.py`, at most `LLM_MAX_EVIDENCE_BATCHES=8`). `LLM_STRONG_INTERPRETATION` allows a stronger free model as a second attempt |
-| 3f84e8d | Handover updated |
-| 74d3118, b95e283 | The demo report (Petal Clinic, fictional) shows the five sections; the old scored demo stays as a frontend test fixture. Fix: the batched interpretation dropped stated needs quoted from papers |
-| abd15c4 | Interpretation output limit 4,096 → 8,192 tokens: large evidence sets were cut off and then retried on every fallback model (GCACE 141 s) |
-| c10ae48 | `scripts/bench_memory.py` |
-| 7411b24 | Live before/after comparison (`docs/quality/LIVE_COMPARISON_20261213.md`) |
-| b990282 | Phase C (Codex): product identities, source-specific evidence; see `docs/PHASE_C.md` |
-| 7dcb9d3 | Phase D: <ul><li>calibrated claim checks;</li><li>unconfirmed product leads;</li><li>distinct section jobs;</li><li>actionable recommendations;</li><li>a transparency note;</li><li>Semantic Scholar opt-in, off by default, key required.</li></ul>See `docs/PHASE_D.md` |
+| 7a058c3 | Stability audit (measured root causes) and beta plan |
+| 12954bd | Research fixes: source ids are never reused after a drop; a product must cite its own page; a component mentioned in a source no longer raises its method overlap |
+| 69b9ddc | Stability: <ul><li>time limits on every request, including stalled bodies (reads retried once, writes never);</li><li>polling stops when the page changes;</li><li>each report button has its own busy state;</li><li>a keep-alive agent on the Vite proxy (fixes the 3–29% stalls);</li><li>PDF export is cached (16 MB, forgotten on delete) and renders one at a time, answering 503 with Retry-After when busy;</li><li>stemming is cached;</li><li>remote-database commits run off the event loop.</li></ul> |
+| 7a82ac8 | Capacity and budgets: <ul><li>`MAX_CONCURRENT_REPORTS=2`, answering a friendly 503 with Retry-After 60 before any allowance is used;</li><li>`LIMIT_LLM_TOKENS_PER_MONTH`, which counts every attempt, failed calls and fallbacks included;</li><li>`LLM_FREE_MODELS_ONLY`, which refuses OpenRouter model ids without `:free`;</li><li>aggregate statistics in the usage table;</li><li>`GET /api/admin/stats`, which exists only when `ADMIN_TOKEN` (24+ characters) is set, compares it in constant time, answers 404 otherwise, and refuses requests that carry Origin or Sec-Fetch-Site.</li></ul> |
+| e24375a | Slide decks are read as slides: <ul><li>detected by landscape pages and short, title-led slides;</li><li>fields are taken from slide titles;</li><li>diagrams, charts and tables are named as such;</li><li>agenda, closing slides, title-slide team lines and branding are left out;</li><li>other slides go into the notes;</li><li>the AI draft is told it is reading a deck.</li></ul> |
+| 324bbd4 | Qualitative engine (default `EVALUATION_ENGINE=qualitative`, methodology `2026-12-13.q1`): the synthesis call writes five sections instead of criterion ratings, and the code checks citations, roles and wording (`backend/app/research/sections.py`) |
+| edb5fd4 | Checkpoint file and saved quality-run results |
+| 2409727 | Web report and PDF show the five sections; old score-based reports are marked, and their scores are kept collapsed as historical |
+| 8660363 | This handover file |
+| b9a7217 | HTTPS certificate checks no longer depend on TLS key logging; analysis and upload failures name the stage that failed |
+| e74d103 | Optional `Report.quality` field (`app/research/quality.py`): candidate sources, sources the model actually classified, request groups that succeeded, missing or repaired sections. One targeted `repair` call (25 s limit) may fill missing section fields without replacing valid ones. New reports drop the overall difficulty rating from feasibility. See `docs/ARCHITECTURE.md` |
+| d8f51dc | Model capacity catalogue (`app/llm/budgets.py`: context, completion and per-minute allowances per `provider:model`, overridable with `LLM_CAPABILITIES`). Interpretation first tries one request for all sources; only omitted or failed groups are retried in smaller web, paper or repository batches (`app/research/batching.py`, at most `LLM_MAX_EVIDENCE_BATCHES=8`). `LLM_STRONG_INTERPRETATION` allows a stronger free model as a second attempt |
+| ebaae70 | Handover updated |
+| bb616c5, 52604ed | The demo report (Petal Clinic, fictional) shows the five sections; the old scored demo stays as a frontend test fixture. Fix: the batched interpretation dropped stated needs quoted from papers |
+| 11bfd04 | Interpretation output limit 4,096 → 8,192 tokens: large evidence sets were cut off and then retried on every fallback model (GCACE 141 s) |
+| afc139e | `scripts/bench_memory.py` |
+| afb4d4b | Live before/after comparison (`docs/quality/LIVE_COMPARISON_20261213.md`) |
+| 6d7593d | Phase C (Codex): product identities, source-specific evidence; see `docs/PHASE_C.md` |
+| d8f197c | Phase D: <ul><li>calibrated claim checks;</li><li>unconfirmed product leads;</li><li>distinct section jobs;</li><li>actionable recommendations;</li><li>a transparency note;</li><li>Semantic Scholar opt-in, off by default, key required.</li></ul>See `docs/PHASE_D.md` |
 
 ## Architectural decisions and reasons
 
@@ -74,7 +74,7 @@ original plan is in `docs/BETA_PLAN.md`, and the audit is in `docs/STABILITY_AUD
 3. **Old reports are never rescored.**
    - `with_notices` adds the "earlier method" notice.
    - The UI and PDF show their scores only in a collapsed "Earlier scores (historical)" section.
-4. **Interpretation coverage is reported, not invented** (c915553, 323e948). When a model request fails or a time budget
+4. **Interpretation coverage is reported, not invented** (e74d103, d8f51dc). When a model request fails or a time budget
    runs out, the affected sources are left unclassified and the report's `quality` field says so; there is no guess. The extra
    batched and repair requests are model calls too, so they count toward the daily and monthly token budgets like any other.
 5. **Free tier.** Use one process and one worker (hourly limits and running reports live in memory), with Postgres (Supabase) for
@@ -176,43 +176,78 @@ The owner approved rewriting the local history before merging `stability` into `
 
 | Old | New | Commit |
 |---|---|---|
-| 0070675 | 056298a | Web report and PDF show the written assessment; old scores are histori |
-| 0da6e90 | b95e283 | Keep stated needs quoted from papers when interpretation is batched |
-| 13c54bb | c4e8cf1 | Qualitative sections replace scores in the synthesis call |
-| 1e65394 | 86b2808 | Evaluation V2: novelty in two families (research; commercial and socia |
-| 21d4512 | a673b6c | Novelty rubric review: findings and a category-specific proposal (no e |
-| 3169429 | 5893cff | Evaluation V2: novelty calibration |
-| 31b910f | 0e6c9c5 | Evaluation Engine V2: design document and rubrics with anchored rating |
-| 33c9ba7 | ae82717 | Scores follow the evidence when retrieval or model labels vary |
-| 4c8f776 | cb39559 | Keep HTTPS verification independent of TLS key logging and report stag |
-| 4de9f14 | 74d3118 | Demo report shows the written assessment instead of scores |
-| 5038533 | 323e948 | Route evidence by model capacity and recover missing interpretations w |
-| 5606880 | 3fa4b38 | Evaluation V2: comparison consistency check; no retry after a slow 503 |
-| 5fa51b0 | 9929b98 | Phase D report: deploy-readiness checklist; handover updated |
-| 60ce5ad | 58e4440 | Research fixes: never reuse a source id; products must cite their own  |
-| 686bd56 | 4fa6ce8 | Merge ui-redesign: website redesign after the Stitch prototype |
-| 702b1bb | 699c984 | PDF review: select the best pictures at once; old reports say their sc |
-| 72a2ce9 | 47dad56 | Potential counts a stated need once, with criteria by kind of idea |
-| 7341147 | 7b05852 | Beta capacity: bounded research, monthly budget, free models only, agg |
-| 7a61d15 | ea2d318 | Handover file for continuing the beta work |
-| 7c2b3a0 | c915553 | Expose interpretation coverage and repair incomplete qualitative secti |
-| 81517cf | 3effdce | Research reports: keep to the evidence and the submitter's plan |
-| 8c63747 | 663d6c3 | Evaluation V2: compact scoring answers, contribution hierarchy, provid |
-| 8f624d7 | 95f66b5 | Stability: no request can hang a page; cached, bounded PDF export |
-| 8ff3f7a | 7411b24 | Live before/after comparison, benchmark and end-to-end results; handov |
-| 932049e | 5ffed78 | Read slide decks as slides |
-| 9e75b45 | 1ede44f | PDF upload: keep a research proposal's title, abstract, methods and ca |
-| a1880a0 | c10ae48 | Memory benchmark: measure the server, not the test-file builder |
-| b4fac3c | b990282 | Phase C: resolve product identities and ground research in source-spec |
-| bf7f4d2 | 3f84e8d | Handover: record the three newer commits and the latest test results |
-| c246bf2 | b6a3807 | Evaluation Engine V2: rubric-based, evidence-grounded scoring behind E |
-| c4c11a5 | 2f9831a | Checkpoint: record commit of the qualitative engine |
-| ca75bad | abd15c4 | Give interpretation room to answer for every source |
-| cb68d72 | 71d2478 | Merge research-fixes: evidence-faithful reports and scoring |
-| dbba5cd | c54be0a | Stability audit (measurements, root causes, proposed fixes) and beta p |
-| e29790d | 7dcb9d3 | Phase D: calibrate claim checks, keep product leads, sharpen recommend |
-| f778470 | f893eff | PDF upload: read PDFs page by page, local OCR, consent-gated AI draft |
-| fd22dc5 | 0d8343c | Evaluation V2: fixes from two live runs |
+| 0070675 | 2409727 | Web report and PDF show the written assessment; old scores are histori |
+| 0da6e90 | 52604ed | Keep stated needs quoted from papers when interpretation is batched |
+| 13c54bb | 324bbd4 | Qualitative sections replace scores in the synthesis call |
+| 1e65394 | 9911c3b | Evaluation V2: novelty in two families (research; commercial and socia |
+| 21d4512 | 77ae277 | Novelty rubric review: findings and a category-specific proposal (no e |
+| 3169429 | 5ad9417 | Evaluation V2: novelty calibration |
+| 31b910f | 3b3d69e | Evaluation Engine V2: design document and rubrics with anchored rating |
+| 33c9ba7 | 5760a5a | Scores follow the evidence when retrieval or model labels vary |
+| 4c8f776 | b9a7217 | Keep HTTPS verification independent of TLS key logging and report stag |
+| 4de9f14 | bb616c5 | Demo report shows the written assessment instead of scores |
+| 5038533 | d8f51dc | Route evidence by model capacity and recover missing interpretations w |
+| 5606880 | 90ac346 | Evaluation V2: comparison consistency check; no retry after a slow 503 |
+| 5fa51b0 | 36cbb56 | Phase D report: deploy-readiness checklist; handover updated |
+| 60ce5ad | 12954bd | Research fixes: never reuse a source id; products must cite their own  |
+| 686bd56 | 0e213ee | Merge ui-redesign: website redesign after the Stitch prototype |
+| 702b1bb | f4a816e | PDF review: select the best pictures at once; old reports say their sc |
+| 72a2ce9 | 5002a12 | Potential counts a stated need once, with criteria by kind of idea |
+| 7341147 | 7a82ac8 | Beta capacity: bounded research, monthly budget, free models only, agg |
+| 7a61d15 | 8660363 | Handover file for continuing the beta work |
+| 7c2b3a0 | e74d103 | Expose interpretation coverage and repair incomplete qualitative secti |
+| 81517cf | 5309938 | Research reports: keep to the evidence and the submitter's plan |
+| 8c63747 | f137a6d | Evaluation V2: compact scoring answers, contribution hierarchy, provid |
+| 8f624d7 | 69b9ddc | Stability: no request can hang a page; cached, bounded PDF export |
+| 8ff3f7a | afb4d4b | Live before/after comparison, benchmark and end-to-end results; handov |
+| 932049e | e24375a | Read slide decks as slides |
+| 9e75b45 | f7aaac5 | PDF upload: keep a research proposal's title, abstract, methods and ca |
+| a1880a0 | afc139e | Memory benchmark: measure the server, not the test-file builder |
+| b4fac3c | 6d7593d | Phase C: resolve product identities and ground research in source-spec |
+| bf7f4d2 | ebaae70 | Handover: record the three newer commits and the latest test results |
+| c246bf2 | 0c6d238 | Evaluation Engine V2: rubric-based, evidence-grounded scoring behind E |
+| c4c11a5 | edb5fd4 | Checkpoint: record commit of the qualitative engine |
+| ca75bad | 11bfd04 | Give interpretation room to answer for every source |
+| cb68d72 | bb85ddd | Merge research-fixes: evidence-faithful reports and scoring |
+| dbba5cd | 7a058c3 | Stability audit (measurements, root causes, proposed fixes) and beta p |
+| e29790d | d8f197c | Phase D: calibrate claim checks, keep product leads, sharpen recommend |
+| f778470 | ac1d442 | PDF upload: read PDFs page by page, local OCR, consent-gated AI draft |
+| fd22dc5 | eaf73e3 | Evaluation V2: fixes from two live runs |
+
+## Method scrub (13 Dec 2026, second history rewrite)
+
+The owner asked that fixtures, tests and docs reveal no unpublished research method or distinctive technical contribution, while
+general topic vocabulary and public sources may stay. The research proposal (GCACE) described its specific combination of methods in
+the idea text, in the model's restatements of it and in tests. Each component was replaced everywhere, in every commit, by a
+different public method, so the recorded replays still line up:
+
+In the repository it is now built from Bland-Altman analysis, doubly robust estimation, confidence-sequence Page-Hinkley
+detectors, change-point estimation, HAZOP, rotating reference judges, probe sets and a benchmark with labelled change points. Its
+title is now "GCACE — Grounded, Calibrated, Audited Control for LLM Evaluation". The mapping from the original wording is kept only
+in `private/originals-20261213/method_map.py` (gitignored), so this document does not restate the original method.
+
+- The same mapping was applied to the stored search results, so retrieval, relevance and integrity checks behave as before. The
+  only application-code changes are two docstrings, plus `hazop` added next to `fmea` in the method-name patterns of
+  `backend/app/research/components.py`; FMEA is still recognised.
+- PEAKWATCH (a standard MSI, DEM and inundation mapping pipeline), Velnora and the food-waste idea (product ideas) were audited. They
+  describe no unpublished method beyond general topic vocabulary, so they were left as they were.
+- **Backup first:** `C:\Users\hamsi\Projects\concept-desk-history-backup-20261213-before-method-scrub.bundle` (verified,
+  all 11 refs). The full commit map is in `private/originals-20261213/commit-map-method-scrub.txt`.
+- **Checks:** no commit, gz fixture or commit message in any branch or tag still contains the original method phrases. Old
+  objects are gone. 04e5573 is unchanged, and `main` is still a fast-forward of it. All commit references in the docs were
+  updated (table below; the older table above already shows current hashes).
+- **Tests after the rewrite:** backend 787 passed, frontend 34 passed, `tsc -b` clean, build OK.
+
+| Ref | Before | After |
+|---|---|---|
+| main | 5f52c2d | 31807a8 |
+| stability | 5ea8545 | ee9cff2 |
+| report-readability | 5a0ab56 | 4fe7317 |
+| eval-v2, archive/numerical-scoring, tag scoring-v2-final | 3fa4b38 | 90ac346 |
+| pdf-upload | 1ede44f | f7aaac5 |
+| research-fixes | 47dad56 | 5002a12 |
+| ui-redesign | 058c8a6 | 058c8a6 (unchanged) |
+| GitHub origin/main | 04e5573 | 04e5573 (unchanged) |
 
 ## Live quality comparison: acceptance criteria (after runs done 13 Dec 2026; results in `docs/quality/LIVE_COMPARISON_20261213.md`)
 
@@ -245,12 +280,12 @@ The owner approved rewriting the local history before merging `stability` into `
 ## Tests: commands and latest results
 
 - **Backend** (from `backend/`): `.venv/Scripts/python -m pytest -q -p no:cacheprovider`.
-  - Latest result (at 7dcb9d3, 13 Dec 2026): **776 passed**, about 1 min 45 s.
+  - Latest result (at d8f197c, 13 Dec 2026): **776 passed**, about 1 min 45 s.
   - The default test engine is `v1` (`tests/conftest.py`). Qualitative tests set it themselves.
 - **Offline replays:**
   - `tests/test_qualitative.py`: five ideas, recorded evidence and answers, sections checked, retrieval unchanged;
   - `tests/test_evaluation_v2_replay.py`: the old engine.
-- **Frontend** (from `frontend/`): `npx vitest run` gives **28 passed**; `npx tsc -b` is clean, and `npm run build` succeeds (at 7dcb9d3).
+- **Frontend** (from `frontend/`): `npx vitest run` gives **28 passed**; `npx tsc -b` is clean, and `npm run build` succeeds (at d8f197c).
 - **Memory** (from `backend/`): `python -m scripts.bench_memory [report|reports|upload|export]`. It runs offline.
   - 13 Dec, measured on Windows, with two reports, a 30-page scanned upload with OCR, and an export all at once:
     - server process peak **128 MB** (103 MB just after import);

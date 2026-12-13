@@ -11,7 +11,7 @@ evidence recorded for them, GCACE (a statistical research proposal with a real m
 question) and Velnora (an outcome-focused mentoring platform built from familiar parts) both
 land at roughly 40-50. The causes are structural, not a matter of tuning:
 
-1. One novelty taxonomy with one ceiling. Since commit 5893cff, "combination" is capped at 2 on
+1. One novelty taxonomy with one ceiling. Since commit 5ad9417, "combination" is capped at 2 on
    every criterion. A bundle of app features and a synthesis of statistical methods that needs new
    theory are both "combinations", so both stop at the same ceiling.
 2. One model label moves the score by about 20 points. GCACE scores 43 if the model calls it a
@@ -41,7 +41,7 @@ section 6.
     the stored evidence (live fixtures and recorded reports).
   - Eight unseen ideas chosen to probe failure modes. For these I state the closest existing work I
     assumed, from my general knowledge, not from retrieved sources.
-- **Current rubric:** the rubric as on eval-v2 (5893cff).
+- **Current rubric:** the rubric as on eval-v2 (5ad9417).
   - Weights: core 35, method 25, integration 20, application 10, capability 10.
   - Novelty-type ceilings: incremental, combination and unclear 2; adaptation 1, but 2 for
     application; a combination's capability 1.
@@ -173,7 +173,7 @@ Ratings are given as criterion=rating.
 - New: a 30-day first-customer journey in regional languages for homemakers, and a ₹100 fee split
   into ₹50 cashback and ₹50 to the mentor.
 - **Current rubric:** core=2, method=1, integration=2, application=1, capability=1, so **39**.
-  The model's own live answer, replayed, gave **48**; before 5893cff it was 61.
+  The model's own live answer, replayed, gave **48**; before 5ad9417 it was 61.
 - **Proposed, commercial/social family:**
   - advance=1: like existing mentoring and learning platforms, with an outcome focus.
   - product=1.
@@ -316,7 +316,7 @@ Ratings are given as criterion=rating.
 | F6 | Claims and evidence mixed in one number (jargon 48 provisional, GCACE's claimed guarantees). | **Yes.** Established vs claimed scores; established needs a baseline above 1. |
 | F7 | No assessment of theoretical contribution or of whether the question is open. | **Yes**, for research. |
 | F8 | Datasets and benchmarks earn no credit (crop dataset, ShiftSuite). | **Yes.** Part of the method or resource axis. |
-| F9 | My own commit 5893cff caused F1: it fixed "absence counts as originality" but introduced the shared ceiling. | Superseded. The type ceilings would be replaced by per-axis anchors and the baseline rule. |
+| F9 | My own commit 5ad9417 caused F1: it fixed "absence counts as originality" but introduced the shared ceiling. | Superseded. The type ceilings would be replaced by per-axis anchors and the baseline rule. |
 
 ## 6. New risks and remaining failures
 
@@ -372,5 +372,5 @@ Ratings are given as criterion=rating.
 4. **Research maturity:** shown as a label and used by potential and differentiation
    (recommended), or a separate dimension.
 5. **Audience axis:** counted only when another axis is at least 1, or as proposed.
-6. **The novelty-type ceilings added in 5893cff:** keep them while this is reviewed, or revert
+6. **The novelty-type ceilings added in 5ad9417:** keep them while this is reviewed, or revert
    them now. They cause F1; the baseline and thin-retrieval rules from the same commit should stay.

@@ -1,8 +1,8 @@
 # Live before/after comparison, 13 December 2026
 
 - **Before:** the v2 score engine, at about 13:30. Saved locally (private, not in git) in `private/originals-20261213/quality/runs_20261213.json.gz` as `before_live` and `before_live_runs`.
-- **After:** the qualitative engine at commit b95e283, at about 15:55.
-  - GCACE and food waste were re-run after abd15c4 (the interpretation output limit) at about 16:20.
+- **After:** the qualitative engine at commit 52604ed, at about 15:55.
+  - GCACE and food waste were re-run after 11bfd04 (the interpretation output limit) at about 16:20.
   - Saved locally (private, not in git) in `private/originals-20261213/quality/runs_after_20261213.json.gz`.
 - **Both sets:** one live run per idea, caches bypassed, all searches live.
 - **Token cost of the after runs:** 229,048 tokens; the five first runs took 177,940 and the two re-runs 51,108.
@@ -30,7 +30,7 @@ output limit, which cost 185 s / 67k tokens and 165 s / 48k tokens.
 
 Same-evidence check: replaying the recorded "before" searches and answers through the current code gives the same retrieval,
 papers (and direct papers), products and closest work for all five ideas (`tests/test_qualitative.py`, plus a manual replay at
-abd15c4).
+11bfd04).
 
 ## Reading the results
 
@@ -52,7 +52,7 @@ abd15c4).
   "direct" before and is rated problem 1, contribution 0 now. This is the stricter labelling the agreement study asked for. It is
   not lost coverage: the papers are still listed.
 - **Latency: a regression, flagged.** Every after run was over 60 s. The causes are measured:
-  1. The interpretation answer ran past its output limit on large evidence sets. This is fixed in abd15c4: food waste
+  1. The interpretation answer ran past its output limit on large evidence sets. This is fixed in 11bfd04: food waste
      interpretation took 85 s → 35 s and 48k → 26k tokens.
   2. Gemini was unreliable during the after runs (HTTP 503s, slow answers).
      - Synthesis on gemini-3.5-flash failed in 4 of 7 runs, 3 of them after waiting about 60 s. Each time it then succeeded on the

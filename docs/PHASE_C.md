@@ -2,7 +2,7 @@
 
 ## Archived evidence
 
-Baseline 7411b24 and Phase C used the five recorded submissions in test_qualitative.
+Baseline afb4d4b and Phase C used the five recorded submissions in test_qualitative.
 Replay freezes query order so recorded source IDs keep their original meanings.
 The planner has separate tests. No API tokens were used for replay. Recorded HTTP
 429 responses are fixture data. These timings exclude retrieval and inference.
