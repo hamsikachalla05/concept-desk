@@ -114,6 +114,18 @@ STANDINS = {
 }
 
 
+# The kind of novelty for each novelty criterion, judged by hand from the recorded sources
+# (core_contribution, methodological, integration, application, capability).
+NOVELTY_KIND = {
+    "concept": ("combination", "incremental", "combination", "adaptation", "combination"),
+    "foodwaste": ("incremental", "incremental", "combination", "adaptation", "incremental"),
+    "peak": ("combination", "incremental", "combination", "adaptation", "incremental"),
+    "velnora": ("combination", "incremental", "combination", "adaptation", "combination"),
+    "gcace": ("combination", "incremental", "new_mechanism", "adaptation", "incremental"),
+}
+NOVELTY_KEYS = ("core_contribution", "methodological", "integration", "application", "capability")
+
+
 def _overlap(t):
     p, c, m, cap, o, _ = t
     return {"problem": p, "contribution": c, "methodology": m, "capability": cap, "outcomes": o}
@@ -146,6 +158,7 @@ def v2_model(key: str, recorded: dict) -> dict:
                 item["overlap"], item["covers"] = None, []
     model["LLMSynthesisV2"] = {**model["LLMSynthesis"], "assessment": {
         dim: [{"id": k, "rating": r if st != I else None, "src": ids_, "quote": "", "why": "Stand-in rating written by hand from the recorded sources.",
-               "against": [], "benefit": b, "full": f} for k, r, st, ids_, f, b in rows]
+               "against": [], "benefit": b, "full": f,
+               "novelty": NOVELTY_KIND[key][NOVELTY_KEYS.index(k)] if dim == "novelty" else "n/a"} for k, r, st, ids_, f, b in rows]
         for dim, rows in assessment.items()}}
     return model

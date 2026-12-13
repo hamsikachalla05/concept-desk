@@ -40,9 +40,9 @@ def ctx(sources=None, comparisons=None, kind="software", category="software", we
                       category=category, searches_worked={"web": web, "papers": papers}, **kw)
 
 
-def crit(key, rating, status="supported", ids=("S1",), quote="", benefit="n/a", contra=(), full=None):
+def crit(key, rating, status="supported", ids=("S1",), quote="", benefit="n/a", contra=(), full=None, novelty="new_mechanism"):
     return {"criterion": key, "rating": rating, "rating_full": full, "status": status, "reasoning": "r", "source_ids": list(ids),
-            "quote": quote, "contradicting_source_ids": list(contra), "benefit": benefit}
+            "quote": quote, "contradicting_source_ids": list(contra), "benefit": benefit, "novelty": novelty}
 
 
 def dim(*criteria, action="", limits=()):
@@ -119,7 +119,7 @@ def test_invalid_ratings_are_insufficient_not_clamped():
 
 
 def test_missing_criteria_are_not_zero():
-    c = ctx(comparisons=[comparison("S1")])
+    c = ctx(comparisons=[comparison("S1"), comparison("S2")])
     res = ev.assess(rb.NOVELTY, dim(crit("core_contribution", 4)), c)
     rated = [r for r in res if r.rating is not None]
     assert len(rated) == 1 and ev.weighted((r.weight, r.rating) for r in res)[0] == 100
@@ -264,7 +264,8 @@ def test_high_similarity_and_high_potential_are_independent():
 
 
 def test_high_novelty_and_low_feasibility():
-    comps = [comparison("S1", contribution=0, problem=2, method=0, capability=1, outcomes=1)]
+    comps = [comparison("S1", contribution=0, problem=2, method=0, capability=1, outcomes=1),
+             comparison("S2", contribution=0, problem=2, method=1, capability=1, outcomes=1)]
     a = {"novelty": dim(*[crit(c.key, 4) for c in rb.NOVELTY.criteria]),
          "feasibility": dim(*[crit(c.key, 0, status="submission_only", ids=(), full=0) for c in rb.FEASIBILITY.criteria])}
     scores, _ = ev.evaluate(a, ctx(comparisons=comps))
@@ -291,7 +292,7 @@ def test_research_without_commercial_demand_uses_the_research_rubric():
 
 def test_missing_or_failed_searches_never_become_novelty():
     a = {"novelty": dim(*[crit(c.key, 4) for c in rb.NOVELTY.criteria])}
-    comps = [comparison("S1", contribution=1)]
+    comps = [comparison("S1", contribution=1), comparison("S2", contribution=1)]
     failed = score(ev.evaluate(a, ctx(comparisons=comps, web=0.4))[0], "novelty")
     assert failed.state == "withheld" and failed.value is None
     partial = score(ev.evaluate(a, ctx(comparisons=comps, web=0.6))[0], "novelty")

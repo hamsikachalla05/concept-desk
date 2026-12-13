@@ -499,3 +499,31 @@ These change no weights, cut-offs or anchors. The new confidence cap and the met
 some numbers: GCACE's similarity from 52 to 69 in the live replay, because S44's own text names
 two of GCACE's key components. Before/after tables are printed by
 `pytest tests/test_evaluation_v2_live_replay.py -s` and `pytest tests/test_evaluation_v2_replay.py -s`.
+
+## 12. Novelty calibration (13 Dec 2026)
+
+**Diagnosis.** The second live Velnora run scored novelty 61: core contribution 3 ("combining 30-day
+customer acquisition with a cashback split is not in sources"), methodological 2, integration 3 (from
+the submission alone), application 1, capability 2. Several anchors rewarded absence rather than
+difference: core 3 was "the central claim or combination does not appear", core 4 "no retrieved source
+addresses it", integration 3 "design choices not described in the sources", application 3 "no use of the
+approach in the sources". Any unseen bundle of familiar features met them, and integration could reach 3
+on the submission alone. Weights were not the cause. The same pattern appears in the recorded stand-in
+answers (PEAK, GCACE and Velnora rated core originality 3 for combinations).
+
+**Changes.**
+- Anchors at 3 and 4 now need a new mechanism, method or capability named against cited closest sources.
+  Combinations of established features, incremental improvements and audience adaptations are described
+  at 1-2. The core question and the prompt say an exact combination not found is not evidence.
+- Each novelty criterion carries a novelty type from the model (new_mechanism, incremental, combination,
+  adaptation, unclear; missing = unclear), with a per-criterion ceiling in Python: 2 for incremental,
+  combination and unclear (1 for a combination's capability), 1 for adaptation (2 for application).
+- A rating of 3 or 4 needs supported evidence citing a compared solution, and at least two on-topic
+  compared solutions (same problem area or closer); otherwise it is capped at 2.
+- Fewer than two on-topic compared solutions, or none addressing any core contribution, makes novelty
+  provisional with confidence capped at low. Failed searches still withhold it.
+- These are rules, not contradictions: they do not mark evidence as conflicting.
+
+Tests: `tests/test_novelty_calibration.py` (commonplace mixes, adaptations, incremental changes, a new
+mechanism with a baseline, unnamed kinds, submission-only and uncited high ratings, thin and off-topic
+retrieval, monotonicity when sources are removed).

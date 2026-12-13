@@ -1,4 +1,4 @@
-"""The two live V2 runs of 12 Dec 2026 (GCACE, Velnora), replayed offline through today's engine.
+"""The three live V2 runs of 12 Dec 2026 (GCACE, Velnora before and after the optimisation), replayed offline through today's engine.
 
 The fixture holds what those runs retrieved and the models' actual answers (comparison call and
 assessment), saved from the local answer cache. The assessment was given in the earlier, longer
@@ -72,6 +72,15 @@ def test_velnora_margin_still_sets_economic_sustainability_to_zero():
     assert sus.rating == 0
 
 
+def test_velnora_novelty_from_an_unseen_combination_is_no_longer_rated_high():
+    """The second live Velnora answer rated core originality 3 because 'combining 30-day customer acquisition
+    with a cashback split is not in sources', and integration 3 from the submission alone."""
+    scores, _ = replay("velnora_b")
+    nov = next(s for s in scores if s.key == "novelty")
+    assert nov.value < before("velnora_b")["novelty"].value
+    assert all(r.rating is None or r.rating <= 2 for r in nov.criteria_detail)
+
+
 def test_print_before_after(capsys):
     def print(*a):  # the Windows console may not take every character in a source title
         import builtins
@@ -89,5 +98,10 @@ def test_print_before_after(capsys):
                 changed = [f"{r.key} {ob.get(r.key)}->{r.rating}" for r in s.criteria_detail if ob.get(r.key) != r.rating]
                 if changed:
                     print("     criteria changed:", ", ".join(changed))
+                if s.key == "novelty":
+                    for r in s.criteria_detail:
+                        print(f"     {r.key:18} {ob.get(r.key)}->{r.rating} {r.novelty_type or '':13} {r.status:15} {[e.source_id for e in r.evidence]} "
+                              + " | ".join(r.adjustments))
+                    print("     limitations:", " | ".join(s.limitations[:3]))
             for c in record.comparisons[:3]:
                 print(f"  compared {c.source_id} whole={c.whole_overlap} overlap={c.overlap} covers={c.covers} notes={c.notes}")

@@ -3,7 +3,7 @@
   "methodology": "2026-12-12.v2",
   "is_demo": true,
   "mode": "demo",
-  "generated_at": "2026-12-12T11:27:00.148477Z",
+  "generated_at": "2026-12-13T05:51:34.254451Z",
   "llm_used": true,
   "idea": {
     "title": "Petal Clinic",
@@ -624,7 +624,7 @@
           "basis": "comparison",
           "rating": 2,
           "status": "supported",
-          "anchor": "The core contribution exists in retrieved sources, but in a different setting or with a clearly narrower scope.",
+          "anchor": "An incremental improvement of known approaches, or a combination of established features whose parts all exist in the sources; the combination may be unseen, but nothing new works differently.",
           "reasoning": "Diagnosis exists (LeafLens) and journals exist (Greenhouse Notes); joining them is the new part.",
           "evidence": [
             {
@@ -642,7 +642,8 @@
           ],
           "adjustments": [],
           "benefit": "n/a",
-          "contradicted_by": []
+          "contradicted_by": [],
+          "novelty_type": "combination"
         },
         {
           "key": "methodological",
@@ -652,7 +653,7 @@
           "basis": "comparison",
           "rating": 1,
           "status": "supported",
-          "anchor": "An established method with a routine adaptation.",
+          "anchor": "An established method with a routine adaptation (new data, audience or setting).",
           "reasoning": "Leaf photo classification is an established method.",
           "evidence": [
             {
@@ -670,7 +671,8 @@
           ],
           "adjustments": [],
           "benefit": "n/a",
-          "contradicted_by": []
+          "contradicted_by": [],
+          "novelty_type": "incremental"
         },
         {
           "key": "integration",
@@ -680,7 +682,7 @@
           "basis": "comparison",
           "rating": 2,
           "status": "supported",
-          "anchor": "Components connected through standard interfaces, as retrieved solutions already do.",
+          "anchor": "Components connected in the ordinary way (one feeds the next), as retrieved solutions do; an unseen bundle of familiar features belongs here.",
           "reasoning": "Diagnosis linked to a tracked recovery is not offered by either product.",
           "evidence": [
             {
@@ -698,7 +700,8 @@
           ],
           "adjustments": [],
           "benefit": "n/a",
-          "contradicted_by": []
+          "contradicted_by": [],
+          "novelty_type": "combination"
         },
         {
           "key": "application",
@@ -720,7 +723,8 @@
           ],
           "adjustments": [],
           "benefit": "n/a",
-          "contradicted_by": []
+          "contradicted_by": [],
+          "novelty_type": "adaptation"
         },
         {
           "key": "capability",
@@ -742,7 +746,8 @@
           ],
           "adjustments": [],
           "benefit": "n/a",
-          "contradicted_by": []
+          "contradicted_by": [],
+          "novelty_type": "incremental"
         }
       ],
       "confidence_parts": {
@@ -821,7 +826,8 @@
           ],
           "adjustments": [],
           "benefit": null,
-          "contradicted_by": []
+          "contradicted_by": [],
+          "novelty_type": null
         },
         {
           "key": "contribution",
@@ -843,7 +849,8 @@
           ],
           "adjustments": [],
           "benefit": null,
-          "contradicted_by": []
+          "contradicted_by": [],
+          "novelty_type": null
         },
         {
           "key": "methodology",
@@ -865,7 +872,8 @@
           ],
           "adjustments": [],
           "benefit": null,
-          "contradicted_by": []
+          "contradicted_by": [],
+          "novelty_type": null
         },
         {
           "key": "capability",
@@ -887,7 +895,8 @@
           ],
           "adjustments": [],
           "benefit": null,
-          "contradicted_by": []
+          "contradicted_by": [],
+          "novelty_type": null
         },
         {
           "key": "outcomes",
@@ -909,7 +918,8 @@
           ],
           "adjustments": [],
           "benefit": null,
-          "contradicted_by": []
+          "contradicted_by": [],
+          "novelty_type": null
         }
       ],
       "confidence_parts": {
@@ -978,7 +988,8 @@
           "evidence": [],
           "adjustments": [],
           "benefit": "proposed",
-          "contradicted_by": []
+          "contradicted_by": [],
+          "novelty_type": null
         },
         {
           "key": "improvement",
@@ -1002,7 +1013,8 @@
             "Capped at 2: the benefit is proposed, not demonstrated."
           ],
           "benefit": "proposed",
-          "contradicted_by": []
+          "contradicted_by": [],
+          "novelty_type": null
         },
         {
           "key": "limitations",
@@ -1024,7 +1036,8 @@
           ],
           "adjustments": [],
           "benefit": "n/a",
-          "contradicted_by": []
+          "contradicted_by": [],
+          "novelty_type": null
         },
         {
           "key": "distinctiveness",
@@ -1052,7 +1065,8 @@
           ],
           "adjustments": [],
           "benefit": "n/a",
-          "contradicted_by": []
+          "contradicted_by": [],
+          "novelty_type": null
         }
       ],
       "confidence_parts": {
@@ -1127,7 +1141,8 @@
           ],
           "adjustments": [],
           "benefit": "n/a",
-          "contradicted_by": []
+          "contradicted_by": [],
+          "novelty_type": null
         },
         {
           "key": "data_resources",
@@ -1149,7 +1164,8 @@
           ],
           "adjustments": [],
           "benefit": "n/a",
-          "contradicted_by": []
+          "contradicted_by": [],
+          "novelty_type": null
         },
         {
           "key": "complexity",
@@ -1164,7 +1180,8 @@
           "evidence": [],
           "adjustments": [],
           "benefit": "n/a",
-          "contradicted_by": []
+          "contradicted_by": [],
+          "novelty_type": null
         },
         {
           "key": "cost_time",
@@ -1179,7 +1196,8 @@
           "evidence": [],
           "adjustments": [],
           "benefit": "n/a",
-          "contradicted_by": []
+          "contradicted_by": [],
+          "novelty_type": null
         },
         {
           "key": "dependencies",
@@ -1194,7 +1212,8 @@
           "evidence": [],
           "adjustments": [],
           "benefit": "n/a",
-          "contradicted_by": []
+          "contradicted_by": [],
+          "novelty_type": null
         },
         {
           "key": "validation",
@@ -1209,7 +1228,8 @@
           "evidence": [],
           "adjustments": [],
           "benefit": "n/a",
-          "contradicted_by": []
+          "contradicted_by": [],
+          "novelty_type": null
         }
       ],
       "confidence_parts": {
@@ -1251,7 +1271,8 @@
               ],
               "adjustments": [],
               "benefit": "n/a",
-              "contradicted_by": []
+              "contradicted_by": [],
+              "novelty_type": null
             },
             {
               "key": "data_resources",
@@ -1273,7 +1294,8 @@
               ],
               "adjustments": [],
               "benefit": "n/a",
-              "contradicted_by": []
+              "contradicted_by": [],
+              "novelty_type": null
             },
             {
               "key": "complexity",
@@ -1288,7 +1310,8 @@
               "evidence": [],
               "adjustments": [],
               "benefit": "n/a",
-              "contradicted_by": []
+              "contradicted_by": [],
+              "novelty_type": null
             },
             {
               "key": "cost_time",
@@ -1303,7 +1326,8 @@
               "evidence": [],
               "adjustments": [],
               "benefit": "n/a",
-              "contradicted_by": []
+              "contradicted_by": [],
+              "novelty_type": null
             },
             {
               "key": "dependencies",
@@ -1318,7 +1342,8 @@
               "evidence": [],
               "adjustments": [],
               "benefit": "n/a",
-              "contradicted_by": []
+              "contradicted_by": [],
+              "novelty_type": null
             },
             {
               "key": "validation",
@@ -1333,7 +1358,8 @@
               "evidence": [],
               "adjustments": [],
               "benefit": "n/a",
-              "contradicted_by": []
+              "contradicted_by": [],
+              "novelty_type": null
             }
           ]
         }
@@ -1390,7 +1416,8 @@
           "evidence": [],
           "adjustments": [],
           "benefit": "n/a",
-          "contradicted_by": []
+          "contradicted_by": [],
+          "novelty_type": null
         },
         {
           "key": "user_need",
@@ -1412,7 +1439,8 @@
           ],
           "adjustments": [],
           "benefit": "n/a",
-          "contradicted_by": []
+          "contradicted_by": [],
+          "novelty_type": null
         },
         {
           "key": "workflow",
@@ -1427,7 +1455,8 @@
           "evidence": [],
           "adjustments": [],
           "benefit": "n/a",
-          "contradicted_by": []
+          "contradicted_by": [],
+          "novelty_type": null
         },
         {
           "key": "adoption",
@@ -1455,7 +1484,8 @@
           ],
           "adjustments": [],
           "benefit": "n/a",
-          "contradicted_by": []
+          "contradicted_by": [],
+          "novelty_type": null
         },
         {
           "key": "extensibility",
@@ -1470,7 +1500,8 @@
           "evidence": [],
           "adjustments": [],
           "benefit": "n/a",
-          "contradicted_by": []
+          "contradicted_by": [],
+          "novelty_type": null
         }
       ],
       "confidence_parts": {
@@ -1494,7 +1525,7 @@
       "provider": "tavily",
       "title": "LeafLens - Houseplant disease diagnosis from a photo",
       "url": "https://leaflens.example/",
-      "retrieved_at": "2026-12-12T11:27:00.098340Z",
+      "retrieved_at": "2026-12-13T05:51:34.213475Z",
       "query": "Petal Clinic",
       "metadata": {
         "providers": [
@@ -1516,7 +1547,7 @@
       "provider": "tavily",
       "title": "Greenhouse Notes | Plant care journal and reminders",
       "url": "https://greenhousenotes.example/",
-      "retrieved_at": "2026-12-12T11:27:00.098586Z",
+      "retrieved_at": "2026-12-13T05:51:34.213628Z",
       "query": "Petal Clinic",
       "metadata": {
         "providers": [
@@ -1538,7 +1569,7 @@
       "provider": "tavily",
       "title": "SproutCheck: identify plants from a photo",
       "url": "https://sproutcheck.example/",
-      "retrieved_at": "2026-12-12T11:27:00.098711Z",
+      "retrieved_at": "2026-12-13T05:51:34.213720Z",
       "query": "Petal Clinic",
       "metadata": {
         "providers": [
@@ -1559,7 +1590,7 @@
       "provider": "tavily",
       "title": "The Potting Shed Helpline - ask a horticulturist",
       "url": "https://pottingshed.example/helpline",
-      "retrieved_at": "2026-12-12T11:27:00.098853Z",
+      "retrieved_at": "2026-12-13T05:51:34.213912Z",
       "query": "Petal Clinic",
       "metadata": {
         "providers": [
@@ -1581,7 +1612,7 @@
       "provider": "tavily",
       "title": "10 best plant care apps (2026 review)",
       "url": "https://blog.example.com/best-plant-apps",
-      "retrieved_at": "2026-12-12T11:27:00.098942Z",
+      "retrieved_at": "2026-12-13T05:51:34.214035Z",
       "query": "Petal Clinic",
       "metadata": {
         "providers": [
@@ -1604,7 +1635,7 @@
       "provider": "github",
       "title": "demo-garden/leaf-disease-classifier",
       "url": "https://example.com/demo/repos/leaf-disease-classifier",
-      "retrieved_at": "2026-12-12T11:27:00.100966Z",
+      "retrieved_at": "2026-12-13T05:51:34.216511Z",
       "query": "plant disease classification",
       "metadata": {
         "full_name": "demo-garden/leaf-disease-classifier",
@@ -1643,7 +1674,7 @@
       "provider": "github",
       "title": "demo-garden/plant-care-journal",
       "url": "https://example.com/demo/repos/plant-care-journal",
-      "retrieved_at": "2026-12-12T11:27:00.101275Z",
+      "retrieved_at": "2026-12-13T05:51:34.216911Z",
       "query": "plant disease classification",
       "metadata": {
         "full_name": "demo-garden/plant-care-journal",
@@ -1681,7 +1712,7 @@
       "provider": "github",
       "title": "fern-lab/plant-symptom-dataset",
       "url": "https://example.com/demo/repos/plant-symptom-dataset",
-      "retrieved_at": "2026-12-12T11:27:00.101585Z",
+      "retrieved_at": "2026-12-13T05:51:34.217238Z",
       "query": "plant disease classification",
       "metadata": {
         "full_name": "fern-lab/plant-symptom-dataset",
@@ -1719,7 +1750,7 @@
       "provider": "openalex",
       "title": "Diagnosing houseplant leaf disease from smartphone photos",
       "url": "https://doi.org/10.5555/demo.0001",
-      "retrieved_at": "2026-12-12T11:27:00.103620Z",
+      "retrieved_at": "2026-12-13T05:51:34.219137Z",
       "query": "houseplant leaf disease photo diagnosis",
       "metadata": {
         "doi": "10.5555/demo.0001",
@@ -1752,7 +1783,7 @@
       "provider": "openalex",
       "title": "Care journals and novice gardener persistence",
       "url": "https://doi.org/10.5555/demo.0002",
-      "retrieved_at": "2026-12-12T11:27:00.103863Z",
+      "retrieved_at": "2026-12-13T05:51:34.219332Z",
       "query": "houseplant leaf disease photo diagnosis",
       "metadata": {
         "doi": "10.5555/demo.0002",
@@ -1777,7 +1808,7 @@
     }
   ],
   "limitations": {
-    "retrieved_at": "2026-12-12T11:27:00.087480Z",
+    "retrieved_at": "2026-12-13T05:51:34.206178Z",
     "providers": [
       {
         "provider": "tavily",

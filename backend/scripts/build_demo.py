@@ -209,17 +209,17 @@ def v2_answers(ids: dict[str, str]) -> dict:
         interp[group] = [{**x, "overlap": ov[x["source_id"]][0], "covers": ov[x["source_id"]][1]} if x["source_id"] in ov
                          else {**x, "overlap": None, "covers": []} for x in interp[group]]
 
-    def c(key, rating, status, ids_, why, quote="", full=None, benefit="n/a"):
+    def c(key, rating, status, ids_, why, quote="", full=None, benefit="n/a", novelty="n/a"):
         return {"id": key, "rating": rating, "src": ids_ if status == "supported" else [], "quote": quote, "why": why,
-                "against": [], "benefit": benefit, "full": full}
+                "against": [], "benefit": benefit, "full": full, "novelty": novelty}
     assessment = {
         "novelty": [
-            c("core_contribution", 2, "supported", [lens, notes], "Diagnosis exists (LeafLens) and journals exist (Greenhouse Notes); joining them is the new part."),
-            c("methodological", 1, "supported", [paper, classifier], "Leaf photo classification is an established method."),
-            c("integration", 2, "supported", [lens, notes], "Diagnosis linked to a tracked recovery is not offered by either product."),
-            c("application", 1, "supported", [lens], "Houseplant owners are already served."),
+            c("core_contribution", 2, "supported", [lens, notes], "Diagnosis exists (LeafLens) and journals exist (Greenhouse Notes); joining them is the new part.", novelty="combination"),
+            c("methodological", 1, "supported", [paper, classifier], "Leaf photo classification is an established method.", novelty="incremental"),
+            c("integration", 2, "supported", [lens, notes], "Diagnosis linked to a tracked recovery is not offered by either product.", novelty="combination"),
+            c("application", 1, "supported", [lens], "Houseplant owners are already served.", novelty="adaptation"),
             c("capability", 2, "supported", [shed], "Follow-up after a diagnosis is missing in most apps.",
-              quote="Most plant apps lack a follow-up after the first diagnosis of a sick houseplant")],
+              quote="Most plant apps lack a follow-up after the first diagnosis of a sick houseplant", novelty="incremental")],
         "differentiation": [
             c("advantages", 3, "submission_only", [], "A record of what worked would help owners choose the next step.", benefit="proposed"),
             c("improvement", 3, "supported", [lens], "Better than LeafLens only if the journal changes what owners do.", benefit="proposed"),

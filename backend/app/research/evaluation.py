@@ -43,6 +43,13 @@ CONFIDENCE_WEIGHTS = {"contribution_coverage": 0.30, "source_quality": 0.20, "di
                       "independence": 0.10, "inspection_depth": 0.10, "consistency": 0.10}
 LEVELS = ["low", "medium", "high"]
 STATUS = ("supported", "submission_only", "insufficient")
+NOVELTY_TYPE_TEXT = {
+    "incremental": "an incremental improvement of a known approach",
+    "combination": "a combination of established parts; an unseen combination is not by itself originality",
+    "adaptation": "an existing model brought to a new audience, market or place",
+    "unclear": "the kind of novelty was not identified, so a high rating is not supported",
+    "new_mechanism": "",
+}
 
 
 def _lower(level: str, to: str) -> str:
@@ -75,6 +82,18 @@ class Context:
     @property
     def essential_ids(self) -> list[str]:
         return [c.id for c in self.contributions if c.essential] or [c.id for c in self.contributions[:1]]
+
+    @property
+    def on_topic(self) -> list[SolutionComparison]:
+        """Compared solutions that address at least the same problem area: the baseline novelty is judged against."""
+        return [c for c in self.comparisons if (c.overlap.get("problem") or 0) >= 2 and c.whole_overlap is not None]
+
+    @property
+    def cores_unaddressed(self) -> bool:
+        """No compared solution addresses any core contribution or one of its parts."""
+        cores = set(self.essential_ids)
+        hit = {c.split(".")[0] for x in self.comparisons for c in x.covers}
+        return bool(cores) and not (cores & hit)
 
     def contribution_coverage(self, covered: set[str]) -> float:
         """Share of the core contributions the sources address. A core contribution counts fully when a source
@@ -320,6 +339,25 @@ def assess(rubric: rb.Rubric, dim: Any, ctx: Context, *, attr: str = "rating") -
             r.adjustments.append(f"Set to 0: {ctx.viability_problem}")
         if before - rating >= 2:
             r.contradicted_by = r.contradicted_by or ["(evidence elsewhere in this report)"]
+        # novelty: originality (rules, not contradictions: needs positive evidence, never only absence)
+        if rubric is rb.NOVELTY:
+            ntype = _get(item, "novelty", None)
+            ntype = ntype if ntype in rb.NOVELTY_TYPES else "unclear"
+            r.novelty_type = ntype
+            caps = rb.NOVELTY_TYPE_CAP[c.key]
+            if rating > caps[ntype]:
+                rating = caps[ntype]
+                r.adjustments.append(f"Capped at {rating}: {NOVELTY_TYPE_TEXT[ntype]}.")
+            if rating >= 3:
+                compared_ids = {x.source_id for x in ctx.comparisons}
+                if status != "supported" or not any(e.source_id in compared_ids for e in ev):
+                    rating = 2
+                    r.adjustments.append("Capped at 2: a rating of 3 or 4 needs cited compared sources that show what exists today; "
+                                         "this rests on the submission.")
+                elif len(ctx.on_topic) < 2:
+                    rating = 2
+                    r.adjustments.append("Capped at 2: fewer than two on-topic solutions were compared, so what already exists is not "
+                                         "known well enough to call this original.")
         r.rating, r.status = rating, status
         r.anchor = c.anchors[rating]
         results.append(r)
@@ -345,6 +383,11 @@ def state_of(rubric: rb.Rubric, results: list[CriterionResult], coverage: float,
     weak = [r.name for r in results if r.essential and r.basis in ("evidence", "evidence_only") and r.status == "submission_only"]
     if weak:
         reasons.append(f"'{', '.join(weak)}' rests on your submission alone")
+    if rubric.key == "novelty":
+        if len(ctx.on_topic) < 2:
+            reasons.append(f"only {len(ctx.on_topic)} on-topic solution(s) were compared; not finding matches is not originality")
+        elif ctx.cores_unaddressed:
+            reasons.append("no compared solution addresses a core contribution, so the closest work may have been missed")
     if rubric.key in ("novelty", "similarity", "differentiation") and 0.5 <= ctx.relevant_searches < 0.75:
         reasons.append(f"{round(ctx.relevant_searches * 100)}% of the relevant searches worked")
     if rubric.key == "novelty":
@@ -394,6 +437,8 @@ def confidence_of(rubric_key: str, used: list[Source], results: list[CriterionRe
             cap(down, f"{round(ctx.relevant_searches * 100)}% of the relevant searches worked")
     if any(r.contradicted_by for r in results if r.rating is not None):
         cap("low", "evidence points different ways on at least one criterion")
+    if rubric_key == "novelty" and (len(ctx.on_topic) < 2 or ctx.cores_unaddressed):
+        cap("low", "thin retrieval: too little on-topic prior work was found to judge originality")
     if state == "provisional":
         cap("medium", "the score is provisional")
     if state == "withheld":

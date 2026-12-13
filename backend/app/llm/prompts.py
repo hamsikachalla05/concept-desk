@@ -311,6 +311,10 @@ class LLMCriterion(BaseModel):
     against: list[str] = Field(description="ids of sources that point the other way; usually empty")
     benefit: Literal["proposed", "demonstrated", "n/a"] = Field(description="advantages and gains: proposed (planned) or demonstrated (shown by results); else n/a")
     full: int | None = Field(description="feasibility only: the rating for the full vision (rating is the minimal first version); else null")
+    novelty: Literal["new_mechanism", "incremental", "combination", "adaptation", "unclear", "n/a"] = Field(
+        description="novelty criteria only: what kind of novelty this is - new_mechanism (works in a way the closest sources do not), "
+                    "incremental (an improvement of a known approach), combination (established parts put together), adaptation "
+                    "(an existing model for a new audience, market or place), unclear; other dimensions: n/a")
 
 
 class LLMAssessment(BaseModel):
@@ -330,7 +334,9 @@ class LLMSynthesisV2(LLMSynthesis):
 
 ASSESSMENT_ASK = (
     "\nFinally fill assessment, one compact entry per criterion in RUBRICS, from the digest only. rating null when the evidence does "
-    "not allow a rating: better than guessing. Failed or empty searches are never originality. Use comparisons for novelty and "
+    "not allow a rating: better than guessing. Failed or empty searches are never originality, and an exact combination missing "
+    "from the sources is not originality either: rate novelty by what works differently from the closest cited sources, and set "
+    "novelty to the kind of novelty (new_mechanism only when you can name the mechanism and cite the baseline). Use comparisons for novelty and "
     "differentiation. src: only ids in the digest. The submitter's plans are proposed benefits. Feasibility: rating = minimal first "
     "version, full = the full vision. Never use one dimension's rating inside another. Keep why short: no restating the anchors or "
     "the sources.")

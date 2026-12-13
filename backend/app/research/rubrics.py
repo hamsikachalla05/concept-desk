@@ -59,48 +59,71 @@ class Rubric:
 
 NOVELTY = Rubric("novelty", "Novelty", (
     Criterion("core_contribution", "Core contribution originality", 0.35, "comparison",
-              "How original is the idea's core contribution compared with the retrieved sources?", (
+              "What does the core contribution add beyond the closest retrieved work? An exact combination not found in the "
+              "sources is not by itself evidence of originality.", (
                   "A retrieved source already delivers the same core contribution for the same problem.",
-                  "Retrieved sources deliver the core contribution with only minor variations (parameters, interface, packaging).",
-                  "The core contribution exists in retrieved sources, but in a different setting or with a clearly narrower scope.",
-                  "Only parts of the core contribution appear in retrieved sources; the central claim or combination does not.",
-                  "No retrieved source addresses the core contribution, although the searches worked and returned on-topic sources.",
+                  "The core contribution is an existing model applied to a new audience, market or place, or with minor variations "
+                  "(parameters, interface, pricing, packaging).",
+                  "An incremental improvement of known approaches, or a combination of established features whose parts all exist "
+                  "in the sources; the combination may be unseen, but nothing new works differently.",
+                  "A new mechanism, method or capability: the closest cited sources show what exists, and the idea works in a "
+                  "specific way they do not (named in the reasoning).",
+                  "A new mechanism or problem formulation with no close precedent: the cited closest sources are clearly more "
+                  "limited, and the searches worked and returned on-topic sources.",
               ), essential=True),
     Criterion("methodological", "Methodological originality", 0.25, "comparison",
-              "How original is the method or approach compared with the retrieved sources?", (
+              "How does the method differ from the methods in the closest retrieved sources?", (
                   "The same method is established practice for this problem in the retrieved sources.",
-                  "An established method with a routine adaptation.",
-                  "A known method transferred from a neighbouring field, with precedent in the sources.",
-                  "A substantive modification, or a combination of methods no retrieved source uses together.",
-                  "A method not represented in the retrieved sources in any form.",
+                  "An established method with a routine adaptation (new data, audience or setting).",
+                  "Known methods transferred from a neighbouring field or used together as they are; precedent exists in the sources.",
+                  "A substantive change to how a known method works, named against the cited closest methods.",
+                  "A method not represented in the retrieved sources in any form, with the cited sources showing the closest ones.",
               )),
     Criterion("integration", "Non-trivial integration", 0.20, "comparison",
-              "Does the idea combine its components in a way that needs real design work and gives more than the parts?", (
+              "Does combining the components need real design work for a stated technical or organisational reason, and give "
+              "more than the parts? Putting known features in one product is not enough.", (
                   "No integration: the components are used separately, as they are.",
-                  "Components bundled side by side with no interaction between them.",
-                  "Components connected through standard interfaces, as retrieved solutions already do.",
-                  "Components adapted to work together; the design choices are not described in the retrieved sources.",
-                  "The integration gives a capability no component has alone, and the sources treat the components only separately.",
+                  "Components bundled side by side in one product or service with no interaction between them.",
+                  "Components connected in the ordinary way (one feeds the next), as retrieved solutions do; an unseen bundle of "
+                  "familiar features belongs here.",
+                  "The components must be adapted to each other for a named reason (a constraint, a conflict, a dependency), and "
+                  "the result does something the parts alone cannot.",
+                  "The integration creates a new capability through a specific interaction the cited sources do not have.",
               )),
     Criterion("application", "Application originality", 0.10, "comparison",
               "How new is the application domain or audience for this kind of solution?", (
                   "The same domain and audience are already served by retrieved solutions.",
                   "A closely related domain or audience is served.",
-                  "A domain where the approach appears only rarely in the sources.",
-                  "A domain where the retrieved sources show no use of the approach.",
+                  "An existing model brought to a new audience or region, where the sources show it is rarely used.",
+                  "A domain where the retrieved sources show no use of the approach, and applying it needs real changes.",
                   "An application the retrieved sources explicitly describe as open.",
               )),
     Criterion("capability", "Capability originality", 0.10, "comparison",
-              "Does the idea offer a capability the retrieved solutions do not?", (
+              "Does the idea offer a capability the retrieved solutions do not, beyond a different feature mix?", (
                   "Every capability is offered by retrieved solutions.",
-                  "One minor capability is not seen in retrieved solutions.",
+                  "Existing capabilities in a different mix, or one minor capability not seen.",
                   "An incremental capability beyond retrieved solutions.",
-                  "A capability that retrieved sources show is missing or limited today.",
-                  "A capability retrieved sources describe as not currently possible.",
+                  "A capability that cited sources show is missing or limited today.",
+                  "A capability cited sources describe as not currently possible.",
               )),
 ), higher_is="more original than the solutions found",
     notes=("Failed or missing searches never raise novelty: without on-topic sources the comparison criteria are insufficient evidence.",
+           "An exact combination not found in the sources is not evidence of originality.",
+           "Ratings of 3 or 4 need a new mechanism, method or capability and cited sources showing the baseline it goes beyond.",
            "A rating is capped when a compared solution already overlaps the core contribution (see similarity)."))
+
+# Novelty types the model names for each novelty criterion, and the highest rating each allows there.
+# Ratings of 3 and 4 need a new mechanism, method or capability; the other types match the anchors at 1-2:
+# an existing model for a new audience is application originality (up to 2) but little else; a mix of
+# existing capabilities is anchor 1 of capability originality.
+NOVELTY_TYPES = ("new_mechanism", "incremental", "combination", "adaptation", "unclear")
+NOVELTY_TYPE_CAP = {
+    "core_contribution": {"new_mechanism": 4, "incremental": 2, "combination": 2, "adaptation": 1, "unclear": 2},
+    "methodological": {"new_mechanism": 4, "incremental": 2, "combination": 2, "adaptation": 1, "unclear": 2},
+    "integration": {"new_mechanism": 4, "incremental": 2, "combination": 2, "adaptation": 1, "unclear": 2},
+    "application": {"new_mechanism": 4, "incremental": 2, "combination": 2, "adaptation": 2, "unclear": 2},
+    "capability": {"new_mechanism": 4, "incremental": 2, "combination": 1, "adaptation": 1, "unclear": 2},
+}
 
 SIMILARITY = Rubric("similarity", "Similarity", (
     Criterion("problem", "Core problem overlap", 0.15, "comparison", "Does the solution address the same problem?", (

@@ -231,6 +231,7 @@ class CriterionResult(BaseModel):
     adjustments: list[str] = Field(default_factory=list)  # caps and corrections Python applied, and why
     benefit: Literal["proposed", "demonstrated", "n/a"] | None = None
     contradicted_by: list[str] = Field(default_factory=list)
+    novelty_type: str | None = None  # novelty criteria: new_mechanism, incremental, combination, adaptation or unclear
 
 
 class ScoreVariant(BaseModel):
