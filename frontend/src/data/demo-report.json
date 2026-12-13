@@ -45,7 +45,7 @@
   "methodology": "2026-12-13.q1",
   "is_demo": true,
   "mode": "demo",
-  "generated_at": "2026-12-13T10:46:36.531870Z",
+  "generated_at": "2026-12-13T10:51:59.785306Z",
   "llm_used": true,
   "idea": {
     "title": "Petal Clinic",
@@ -492,6 +492,14 @@
   ],
   "gaps": [
     {
+      "text": "Documented need: \"First-time houseplant owners struggle to tell overwatering from pests using photos alone\"",
+      "label": "VERIFIED",
+      "source_ids": [
+        "S9"
+      ],
+      "note": "From an independent source. What this suggests (interpretation): Asking about watering habits as well as taking a photo could make the diagnosis more useful."
+    },
+    {
       "text": "Potential opportunity: a company's own page says \"Most plant apps lack a follow-up after the first diagnosis of a sick houseplant\"",
       "label": "INFERRED",
       "source_ids": [
@@ -624,7 +632,7 @@
       "provider": "tavily",
       "title": "LeafLens - Houseplant disease diagnosis from a photo",
       "url": "https://leaflens.example/",
-      "retrieved_at": "2026-12-13T10:46:36.490131Z",
+      "retrieved_at": "2026-12-13T10:51:59.748126Z",
       "query": "Petal Clinic",
       "metadata": {
         "providers": [
@@ -646,7 +654,7 @@
       "provider": "tavily",
       "title": "Greenhouse Notes | Plant care journal and reminders",
       "url": "https://greenhousenotes.example/",
-      "retrieved_at": "2026-12-13T10:46:36.490227Z",
+      "retrieved_at": "2026-12-13T10:51:59.748229Z",
       "query": "Petal Clinic",
       "metadata": {
         "providers": [
@@ -668,7 +676,7 @@
       "provider": "tavily",
       "title": "SproutCheck: identify plants from a photo",
       "url": "https://sproutcheck.example/",
-      "retrieved_at": "2026-12-13T10:46:36.490286Z",
+      "retrieved_at": "2026-12-13T10:51:59.748293Z",
       "query": "Petal Clinic",
       "metadata": {
         "providers": [
@@ -689,7 +697,7 @@
       "provider": "tavily",
       "title": "The Potting Shed Helpline - ask a horticulturist",
       "url": "https://pottingshed.example/helpline",
-      "retrieved_at": "2026-12-13T10:46:36.490360Z",
+      "retrieved_at": "2026-12-13T10:51:59.748374Z",
       "query": "Petal Clinic",
       "metadata": {
         "providers": [
@@ -711,7 +719,7 @@
       "provider": "tavily",
       "title": "10 best plant care apps (2026 review)",
       "url": "https://blog.example.com/best-plant-apps",
-      "retrieved_at": "2026-12-13T10:46:36.490406Z",
+      "retrieved_at": "2026-12-13T10:51:59.748425Z",
       "query": "Petal Clinic",
       "metadata": {
         "providers": [
@@ -734,7 +742,7 @@
       "provider": "github",
       "title": "demo-garden/leaf-disease-classifier",
       "url": "https://example.com/demo/repos/leaf-disease-classifier",
-      "retrieved_at": "2026-12-13T10:46:36.491681Z",
+      "retrieved_at": "2026-12-13T10:51:59.749406Z",
       "query": "plant disease classification",
       "metadata": {
         "full_name": "demo-garden/leaf-disease-classifier",
@@ -773,7 +781,7 @@
       "provider": "github",
       "title": "demo-garden/plant-care-journal",
       "url": "https://example.com/demo/repos/plant-care-journal",
-      "retrieved_at": "2026-12-13T10:46:36.492091Z",
+      "retrieved_at": "2026-12-13T10:51:59.749618Z",
       "query": "plant disease classification",
       "metadata": {
         "full_name": "demo-garden/plant-care-journal",
@@ -811,7 +819,7 @@
       "provider": "github",
       "title": "fern-lab/plant-symptom-dataset",
       "url": "https://example.com/demo/repos/plant-symptom-dataset",
-      "retrieved_at": "2026-12-13T10:46:36.492271Z",
+      "retrieved_at": "2026-12-13T10:51:59.749836Z",
       "query": "plant disease classification",
       "metadata": {
         "full_name": "fern-lab/plant-symptom-dataset",
@@ -849,7 +857,7 @@
       "provider": "openalex",
       "title": "Diagnosing houseplant leaf disease from smartphone photos",
       "url": "https://doi.org/10.5555/demo.0001",
-      "retrieved_at": "2026-12-13T10:46:36.494563Z",
+      "retrieved_at": "2026-12-13T10:51:59.751122Z",
       "query": "houseplant leaf disease photo diagnosis",
       "metadata": {
         "doi": "10.5555/demo.0001",
@@ -882,7 +890,7 @@
       "provider": "openalex",
       "title": "Care journals and novice gardener persistence",
       "url": "https://doi.org/10.5555/demo.0002",
-      "retrieved_at": "2026-12-13T10:46:36.494787Z",
+      "retrieved_at": "2026-12-13T10:51:59.751243Z",
       "query": "houseplant leaf disease photo diagnosis",
       "metadata": {
         "doi": "10.5555/demo.0002",
@@ -907,7 +915,7 @@
     }
   ],
   "limitations": {
-    "retrieved_at": "2026-12-13T10:46:36.484339Z",
+    "retrieved_at": "2026-12-13T10:51:59.742256Z",
     "providers": [
       {
         "provider": "tavily",

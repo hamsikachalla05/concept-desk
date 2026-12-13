@@ -45,12 +45,16 @@ INSTRUCTIONS = {
 def merge(result, response, group):
     """Reject foreign IDs and wrong-type decisions. Keep distinct products on one page."""
     by_type = {kind: {s.id for s in group if s.type == kind} for kind in SCHEMAS}
+    in_group = {s.id for s in group}
     for kind, keys in FIELDS.items():
         for key in keys:
             dest = getattr(result, key)
             for item in getattr(response, key, []):
                 sid = item if isinstance(item, str) else item.source_id
-                if sid in by_type[kind] and item not in dest:
+                # A stated need can be quoted from any retrieved source, a paper's abstract included; the need checks
+                # later decide whether it is independent evidence. Every other decision must match its source's type.
+                allowed = in_group if key == "needs" else by_type[kind]
+                if sid in allowed and item not in dest:
                     dest.append(item)
     positive = {c.source_id for c in [*result.competitors, *result.needs]}
     result.background_web = [i for i in result.background_web if i not in positive]

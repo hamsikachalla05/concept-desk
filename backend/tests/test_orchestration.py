@@ -126,3 +126,17 @@ def test_only_current_batch_ids_are_eligible():
     assert batching.merge(out, answer, [first]) == {first.id}
     assert not out.papers and not out.repositories
     assert verdicts(out)["web"] == {first.id}
+
+
+def test_a_need_quoted_from_a_paper_is_kept_when_batched():
+    """The single-request path kept needs from any source; the batched merge must too (the demo's documented need is a paper)."""
+    from types import SimpleNamespace
+    from app.llm.prompts import LLMInterpretationV2, LLMNeed
+    from app.research.batching import merge
+    group = [SimpleNamespace(id="S1", type="web"), SimpleNamespace(id="S2", type="paper")]
+    result = LLMInterpretationV2(competitors=[], papers=[], repositories=[], needs=[], irrelevant_web=[])
+    response = LLMInterpretationV2(competitors=[], papers=[], repositories=[], irrelevant_web=[],
+                                   needs=[LLMNeed(source_id="S2", quote="owners struggle", meaning="m"),
+                                          LLMNeed(source_id="S9", quote="not in this group", meaning="m")])
+    merge(result, response, group)
+    assert [n.source_id for n in result.needs] == ["S2"]
