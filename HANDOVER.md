@@ -45,6 +45,9 @@ original plan is in `docs/BETA_PLAN.md`, and the audit is in `docs/STABILITY_AUD
 | 4de9f14, 0da6e90 | The demo report (Petal Clinic, fictional) shows the five sections; the old scored demo stays as a frontend test fixture. Fix: the batched interpretation dropped stated needs quoted from papers |
 | ca75bad | Interpretation output limit 4,096 → 8,192 tokens: large evidence sets were cut off and then retried on every fallback model (GCACE 141 s) |
 | a1880a0 | `scripts/bench_memory.py` |
+| 8ff3f7a | Live before/after comparison (`docs/quality/LIVE_COMPARISON_20261213.md`) |
+| b4fac3c | Phase C (Codex): product identities, source-specific evidence; see `docs/PHASE_C.md` |
+| e29790d | Phase D: <ul><li>calibrated claim checks;</li><li>unconfirmed product leads;</li><li>distinct section jobs;</li><li>actionable recommendations;</li><li>a transparency note;</li><li>Semantic Scholar opt-in, off by default, key required.</li></ul>See `docs/PHASE_D.md` |
 
 ## Architectural decisions and reasons
 
@@ -74,25 +77,18 @@ original plan is in `docs/BETA_PLAN.md`, and the audit is in `docs/STABILITY_AUD
 
 ## Remaining tasks, in priority order
 
-1. **Re-measure latency under normal provider conditions.** This is the only open quality item, and it is the owner's call when.
-   - The 13 Dec after runs took 66–130 s, against the 30–60 s target. Gemini was returning HTTP 503s and slow answers during them.
-     See `docs/quality/LIVE_COMPARISON_20261213.md`.
-   - Run, from `backend/`: `python scripts/quality_live_run.py <NEW_OUTDIR> concept gcace peak velnora foodwaste`. It costs about 110k tokens.
-   - Check the 60 s synthesis timeout. When Gemini fails slowly it costs up to 60 s before the OpenRouter fallback, which answered in 17–26 s.
-     The setting is `LLM_TASK_TIMEOUTS` `synthesise=60`. Lowering it is a trade-off: a slow but successful Gemini answer took 42 s.
-     Ask the owner before changing it.
-2. **Watch item: coverage varies between live runs.** The understand call words the searches differently each run.
-   - In the after runs, Concept Desk had 1 paper against 6 before, and Velnora 4 against 8.
-   - On the same evidence, the current code gives identical retrieval, so this is not attributed to the change.
-   - If the re-measurement shows the same drop, look at the academic queries (`profile.search_queries`).
-3. **Production steps for the owner** (see "Free-tier deployment" below), then the final go/no-go.
+The full deploy-readiness checklist is at the end of `docs/PHASE_D.md`.
+1. **Owner decisions:**
+   - merge `stability` into `main`, then re-run all tests and the browser end-to-end test on the merge;
+   - whether test submissions committed in earlier local commits (`docs/quality/runs_*.json.gz`, `backend/tests/fixtures/*.json.gz`;
+     GCACE may be unpublished) must be removed or sanitised before any push.
+2. **Live speed re-measurement on a normal provider day:** about 110k tokens, only with the owner's go-ahead. The last runs took
+   66–130 s against the 30–60 s target.
+3. **Production steps for the owner:** key rotation, accounts without billing, Supabase migrations 0001–0004, the Render and Vercel
+   settings, and a memory and OCR check on Render.
 
-Done since the plan:
-- the live after runs (see the comparison doc);
-- the demo report with sections (4de9f14);
-- the 512 MB benchmark (a1880a0; results below);
-- the browser end-to-end test (results below);
-- the full regression run.
+Private benchmark reports and PDFs live in `private/` (gitignored), for example `private/benchmarks/phase_d_20261213/`. Never commit
+them.
 
 ## Live quality comparison: acceptance criteria (after runs done 13 Dec 2026; results in `docs/quality/LIVE_COMPARISON_20261213.md`)
 
@@ -125,12 +121,12 @@ Done since the plan:
 ## Tests: commands and latest results
 
 - **Backend** (from `backend/`): `.venv/Scripts/python -m pytest -q -p no:cacheprovider`.
-  - Latest result (at ca75bad, 13 Dec 2026): **725 passed**, about 2 min 16 s.
+  - Latest result (at e29790d, 13 Dec 2026): **776 passed**, about 1 min 45 s.
   - The default test engine is `v1` (`tests/conftest.py`). Qualitative tests set it themselves.
 - **Offline replays:**
   - `tests/test_qualitative.py`: five ideas, recorded evidence and answers, sections checked, retrieval unchanged;
   - `tests/test_evaluation_v2_replay.py`: the old engine.
-- **Frontend** (from `frontend/`): `npx vitest run` gives **28 passed**; `npx tsc -b` is clean (at ca75bad).
+- **Frontend** (from `frontend/`): `npx vitest run` gives **28 passed**; `npx tsc -b` is clean, and `npm run build` succeeds (at e29790d).
 - **Memory** (from `backend/`): `python -m scripts.bench_memory [report|reports|upload|export]`. It runs offline.
   - 13 Dec, measured on Windows, with two reports, a 30-page scanned upload with OCR, and an export all at once:
     - server process peak **128 MB** (103 MB just after import);

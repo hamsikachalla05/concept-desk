@@ -147,6 +147,24 @@ Notes on the table:
     with sanitised versions.
 - No intermediate evidence persistence, no new providers, no scores and no UI redesign, as required.
 
+## Deploy readiness (13 Dec 2026, checked offline)
+
+Not ready to deploy yet. Items marked **owner** need Hamsika's accounts or approval. Items marked **us** are the next engineering steps.
+
+| Item | Status | Detail |
+|---|---|---|
+| API key rotation | Open: owner | Rotate every provider key before launch. Keys stay in host secrets and never go in git. |
+| Gemini and Groq without billing | Open: owner | Use accounts with billing disabled so a used-up quota is an error, never a charge. OpenRouter is limited to `:free` models by code (`LLM_FREE_MODELS_ONLY=true`). |
+| Supabase migrations | Open: owner | Apply `0001`–`0004` (`supabase/migrations/`). No migration has been added since 0004. Checked against the models: every table and column is covered, because sections, quality and statistics live in the report JSON and the usage table. |
+| Render backend | Open: owner | <ul><li>Create the service.</li><li>Set `CORS_ORIGINS` to the Vercel domain, `ADMIN_TOKEN` (24+ characters), the keys and `DATABASE_URL`.</li><li>Keep `SEMANTIC_SCHOLAR_ENABLED=false`, the default in `render.yaml`.</li><li>Check memory and OCR on Render itself. Measured locally on Windows: 128 MB server + 94 MB OCR worker with two reports, one upload and one export at once. Not measured on Render.</li><li>Accept or work around the cold start after idle.</li></ul> |
+| Vercel frontend | Open: owner | `frontend/vercel.json` points `/api` at `https://concept-desk-api.onrender.com`. Confirm that this matches the real Render URL, or change it. |
+| Branch integration | Open: owner decision, then us | `stability` is 31 commits ahead of `main` and has not been merged. After approval: merge, then re-run the backend and frontend suites, the build and the browser end-to-end test on the merged branch. |
+| Live speed | Open: us, needs the owner's go-ahead for quota | Last live runs took 66–130 s, against the 30–60 s target, during Gemini errors and quota exhaustion. Not yet re-measured on a normal provider day (about 110k tokens for five ideas). |
+| Slide-deck PDFs | Done: commit 932049e on `stability` | Presentation PDFs are detected (landscape pages, short title-led slides) and read slide by slide in order. Diagrams, charts and tables are named as such. Agenda, closing or thank-you slides, title-slide team lines and branding are left out of the idea fields. The AI draft is told it is reading a deck. Covered by 6 tests in `tests/test_slide_decks.py`, including a scanned deck. Not yet on `main`. |
+| Daily capacity | Known limit: owner to review | <ul><li>Estimate: about 10–14 reports a day at `LIMIT_LLM_TOKENS_PER_DAY=250000`, using 18–26k tokens per report.</li><li>The 5M monthly budget allows about 7–9 a day on average.</li><li>Real provider free quotas may be lower: Gemini's daily quota ran out during testing today.</li></ul> |
+| Storage | Known limit: owner to watch | Estimate: about 400 MB with 180-day retention, against Supabase's free 500 MB (reports are 107–145 KB of JSON each). Shorten the retention or upgrade if usage approaches the limit. |
+| Private data in git history | Open: owner decision | Full test submissions and reports are in earlier local commits (see Remaining limitations). Decide before any push. |
+
 ## Commit status
 
 Phase D is committed as one commit on the local `stability` branch. Nothing was pushed, merged or deployed.
