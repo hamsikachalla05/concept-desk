@@ -117,33 +117,37 @@ original plan is in `docs/BETA_PLAN.md`, and the audit is in `docs/STABILITY_AUD
 - **Results:** backend 787 passed, frontend 33 passed, `tsc -b` clean, build OK. A browser check of both views at 1280 px and
   375 px wide found no sideways scrolling. Both demo PDFs exported from a fresh local API.
 
-## TONIGHT'S STATUS (13 Dec 2026, about 19:15 IST) — read this first
+## TONIGHT'S STATUS (13 Dec 2026, about 19:30 IST) — read this first
 
-The owner's priorities for tonight, in order: (1) scrub only the two sensitive research proposals, GCACE and PEAKWATCH (the GLOF
-proposal), from the repo and its history; (2) the 8 Quick Brief polish points; (3) Deep Research as the default view; (4) merge into
-`main` locally, run all tests and the build; (5) confirm the investigation limits and quota safeguards from the code;
-(6) write `docs/DEPLOY_CHECKLIST_BETA.md` for Supabase, Render and Vercel. **Nothing is pushed or deployed. Do not push or deploy
-without the owner's approval.**
+The owner's priorities for tonight, in order:
+1. Scrub only GCACE and PEAKWATCH (the GLOF proposal).
+2. The 8 Quick Brief polish points.
+3. Deep Research as the default view.
+4. Merge into `main` locally and run all tests and the build.
+5. Confirm the investigation limits and quota safeguards from the code.
+6. Write `docs/DEPLOY_CHECKLIST_BETA.md` (Supabase, Render, Vercel).
 
-Branch: `report-readability`, which is `main` plus these commits:
-- 235f1d8 Quick Brief and Deep Research views, two PDF exports
-- 7289a3d Deep Research: what exists comes before how the idea compares
-- 4fe7317 Deep Research is the default view; Quick Brief is the second tab (priority 3, done)
-- 5673073 docs: commit references after the GCACE scrub
-- 0b23fda Quick Brief polish, all 8 points (priority 2, done; backend 793 and frontend 34 tests pass)
+**Nothing is pushed or deployed. Do not push or deploy without the owner's approval.**
 
-Priority 1:
-- **GCACE: done.** All history was rewritten with git-filter-repo (see "Method scrub" below). The backup bundle is
-  `..\concept-desk-history-backup-20261213-before-method-scrub.bundle`. 04e5573 (GitHub origin/main) is unchanged.
-- **PEAKWATCH: in progress.** The map is `scratchpad\peak_map.py`, also copied to
-  `private/originals-20261213/peak_map.py`. It replaces the GLOF pipeline with synthetic public methods: Sentinel-2 MSI,
-  shadow masking, depth-volume, bootstrap and inundation mapping. It changes only the `peak` entry in the fixtures, test
-  text and docs. It has been applied to the working tree and is not yet committed. 1 test fails: `test_phase_d.py::test_claim_calibration[peak]`.
-  Its mutated "number" row now equals the source text.
-- Next: fix that test; take a fresh bundle backup; rewrite history with the same map (callbacks like `fi_cb2.py`, using
-  `peak_map.map_blob`); restore the origin remote and `refs/remotes/origin/main` at 04e5573; scan history; run the suites;
-  update the hash tables; commit.
-- Then priorities 4, 5 and 6.
+- **1: done for both projects.** History was rewritten twice with git-filter-repo: first GCACE, then PEAKWATCH. The PEAKWATCH
+  pipeline is now Sentinel-2 MSI, shadow masking, depth-volume, bootstrap uncertainty and inundation mapping, in the `peak`
+  fixture entries, tests and docs. Its title and project name were already pseudonymised.
+  - Backups (all refs): `..\concept-desk-history-backup-20261213-before-method-scrub.bundle` and
+    `..\concept-desk-history-backup-20261213-before-glof-scrub.bundle`.
+  - Maps and commit maps are in `private/originals-20261213/` (gitignored).
+  - 04e5573 (GitHub origin/main) is unchanged, and `main` fast-forwards from it.
+  - The origin remote is restored.
+  - No other idea was changed.
+  - One old fixture blob still has the GLOF *problem* wording ("cloud-free optical imagery"). That is topic vocabulary, not
+    method, so it was left as it is.
+- **2: done.** 4c5ce7f
+- **3: done.** 8879758
+- Branch `report-readability` (07eca45): backend 793 passed, frontend 34 passed, `tsc -b` clean, build OK.
+- **Next:** 4 (`git checkout main && git merge --ff-only report-readability`, then the suites), 5, 6.
+
+Current hashes after the second rewrite: main fe9186c; report-readability 07eca45; stability dc040f5; research-fixes b376b0b;
+pdf-upload 78b2e9f; eval-v2, archive/numerical-scoring and tag scoring-v2-final c7fed88; ui-redesign 058c8a6. Hashes elsewhere in
+this file and in docs/ were updated to match.
 
 ## Quick Brief polish (owner's review of the research-proposal brief, 13 Dec 2026)
 
@@ -284,12 +288,12 @@ in `private/originals-20261213/method_map.py` (gitignored), so this document doe
 
 | Ref | Before | After |
 |---|---|---|
-| main | 5f52c2d | 31807a8 |
-| stability | 5ea8545 | ee9cff2 |
-| report-readability | 5a0ab56 | 4fe7317 |
-| eval-v2, archive/numerical-scoring, tag scoring-v2-final | 3fa4b38 | 90ac346 |
-| pdf-upload | 1ede44f | f7aaac5 |
-| research-fixes | 47dad56 | 5002a12 |
+| main | fe9186c | 31807a8 |
+| stability | dc040f5 | ee9cff2 |
+| report-readability | 8879758 | 4fe7317 |
+| eval-v2, archive/numerical-scoring, tag scoring-v2-final | c7fed88 | 90ac346 |
+| pdf-upload | 78b2e9f | f7aaac5 |
+| research-fixes | b376b0b | 5002a12 |
 | ui-redesign | 058c8a6 | 058c8a6 (unchanged) |
 | GitHub origin/main | 04e5573 | 04e5573 (unchanged) |
 
