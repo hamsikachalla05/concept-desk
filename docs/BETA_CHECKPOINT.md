@@ -43,7 +43,7 @@ Measured so far:
 
 ## In progress
 
-Web report and PDF: replace the score UI with the five sections; mark old reports as score-based. Next step: frontend
+Done in 0070675. Next: live "after" runs (see HANDOVER.md, task 1).
 `Analysis.tsx` score components → sections; then `app/report/pdf.py`.
 
 ## Pending

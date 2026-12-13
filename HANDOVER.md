@@ -1,0 +1,146 @@
+# Concept Desk: handover for the beta work
+
+This file lets a coding agent pick up the beta work without repeating anything already done. Keep it up to date and
+commit it at each major checkpoint. The detailed log of steps and measurements is in `docs/BETA_CHECKPOINT.md`. The
+original plan is in `docs/BETA_PLAN.md`, and the audit is in `docs/STABILITY_AUDIT.md`.
+
+## Standing rules (from the owner)
+
+- Do not merge, push or deploy without the owner's explicit approval. Report results and limitations first.
+- Never read, print or commit API keys, `.env` values or other secrets.
+- No Claude or AI attribution in commits.
+- Avoid unnecessary live API calls. Do not repeat audits or live runs that are already saved (see below), and say when a live run is made.
+- No new dependencies without approval. Never switch automatically to paid models or services.
+- Scope is frozen: no scoring work, no new features, no methodology experiments.
+- Research quality comes first. A thorough 60-second report is better than a superficial 30-second one.
+- Commit each finished step locally, and keep `docs/BETA_CHECKPOINT.md` and this file current.
+- Do not modify the original resume-analyzer repository.
+
+## Branch and state
+
+- Branch: `stability`, local only and never pushed. Its base is `eval-v2`; `main` is the default branch.
+- Uncommitted changes: none in the project, apart from what is listed under "Known loose ends".
+- The numerical scoring work is archived, not deleted:
+  - branch `archive/numerical-scoring`;
+  - tag `scoring-v2-final`, at 5606880.
+  - The code that computed the old scores is still in the tree, because older saved reports have scores and the `v1`/`v2` engines remain selectable for tests.
+
+## Completed (commit hashes)
+
+| Commit | What |
+|---|---|
+| dbba5cd | Stability audit (measured root causes) and beta plan |
+| 60ce5ad | Research fixes: source ids are never reused after a drop; a product must cite its own page; a component mentioned in a source no longer raises its method overlap |
+| 8f624d7 | Stability: <ul><li>time limits on every request, including stalled bodies (reads retried once, writes never);</li><li>polling stops when the page changes;</li><li>each report button has its own busy state;</li><li>a keep-alive agent on the Vite proxy (fixes the 3–29% stalls);</li><li>PDF export is cached (16 MB, forgotten on delete) and renders one at a time, answering 503 with Retry-After when busy;</li><li>stemming is cached;</li><li>remote-database commits run off the event loop.</li></ul> |
+| 7341147 | Capacity and budgets: <ul><li>`MAX_CONCURRENT_REPORTS=2`, answering a friendly 503 with Retry-After 60 before any allowance is used;</li><li>`LIMIT_LLM_TOKENS_PER_MONTH`, which counts every attempt, failed calls and fallbacks included;</li><li>`LLM_FREE_MODELS_ONLY`, which refuses OpenRouter model ids without `:free`;</li><li>aggregate statistics in the usage table;</li><li>`GET /api/admin/stats`, which exists only when `ADMIN_TOKEN` (24+ characters) is set, compares it in constant time, answers 404 otherwise, and refuses requests that carry Origin or Sec-Fetch-Site.</li></ul> |
+| 932049e | Slide decks are read as slides: <ul><li>detected by landscape pages and short, title-led slides;</li><li>fields are taken from slide titles;</li><li>diagrams, charts and tables are named as such;</li><li>agenda, closing slides, title-slide team lines and branding are left out;</li><li>other slides go into the notes;</li><li>the AI draft is told it is reading a deck.</li></ul> |
+| 13c54bb | Qualitative engine (default `EVALUATION_ENGINE=qualitative`, methodology `2026-12-13.q1`): the synthesis call writes five sections instead of criterion ratings, and the code checks citations, roles and wording (`backend/app/research/sections.py`) |
+| c4c11a5 | Checkpoint file and saved quality-run results |
+| 0070675 | Web report and PDF show the five sections; old score-based reports are marked, and their scores are kept collapsed as historical |
+
+## Architectural decisions and reasons
+
+1. **Three model calls are kept: understand → interpret → synthesise.** The plan proposed folding the writing into the
+   interpret call. That would make the model write before the code checks competitor quotes, source identity and URLs, and page
+   content, and those checks run between interpret and synthesise. Following the owner's rule ("keep a third call rather than lose
+   quality"), only the scoring was removed from the third call, and the five sections replace it. Same-evidence measurements:
+   the synthesis call fell from 9.1–9.6k to 6.5–7.5k tokens, and it took 14–29 s, against 15–22 s before.
+2. **No ratings anywhere in new reports.**
+   - `Report.scores` is `[]` for methodology q1.
+   - `Report.sections` holds the five `QualitativeSection`s: assessment, cited evidence with a role (direct competitor, partial overlap,
+     transferable research, background), limitations, recommendations, and proposed versus demonstrated contribution for originality.
+   - Roles are checked against the per-source comparison from the interpret call. Sharing a domain, words or one technique never makes
+     a direct competitor.
+   - Overclaims (novel, first, publishable), grade wording, "X lacks Y" statements and absence claims contradicted by a source are removed
+     and logged as validation notes.
+   - Failed searches are stated as insufficient evidence, never as confirmed absence.
+   - Without a model, the sections are written from the retrieved data alone and say so.
+3. **Old reports are never rescored.**
+   - `with_notices` adds the "earlier method" notice.
+   - The UI and PDF show their scores only in a collapsed "Earlier scores (historical)" section.
+4. **Free tier.** Use one process and one worker (hourly limits and running reports live in memory), with Postgres (Supabase) for
+   persistence, because Render's disk is ephemeral. Retention stays at 180 days.
+
+## Remaining tasks, in priority order
+
+1. **Live "after" runs.** Run one live run for each of the five ideas, then build the side-by-side table against the saved "before" runs.
+   This is an explicit exception to the no-live-calls rule. Report the token cost.
+   - Command, from `backend/`: `python scripts/quality_live_run.py <OUTDIR> concept gcace peak velnora foodwaste`.
+   - Before running, set `OUTDIR` to a new folder; the script makes a fresh SQLite database there, so no cache is reused.
+   - Metrics: `python scripts/quality_metrics.py before.json after.json`.
+2. **Demo report.** `frontend/src/data/demo-report.json` still has scores and no sections. The UI shows it as "predates the written
+   assessment". Rebuild it with sections (`backend/scripts/build_demo.py`, offline fakes) so the public example shows the new format.
+3. **512 MB benchmark.** Measure peak RSS with two reports running, one PDF ingestion (the OCR worker) and one export at the same time.
+   psutil is not installed; use `app.uploads.extract.peak_memory_mb` and the worker's reported peak. Then estimate reports per day and
+   storage per report. Keep 180-day retention unless the numbers show a real constraint.
+4. **Regression and end-to-end tests.**
+   - Run the full backend and frontend suites and the type check.
+   - Run a browser end-to-end test with the headless-Chrome CDP harness from the audit: the scripts are in the session scratchpad and
+     not guaranteed to survive, and their method is described in `docs/STABILITY_AUDIT.md`. If they are gone, rewrite a minimal one.
+   - Check that navigation stays responsive during a run, that busy (503) messages appear, and that old reports open.
+5. **Final report to the owner.** Keep measured figures and estimates apart, and list any quality regressions and the production blockers below.
+
+## Pending live quality comparison: acceptance criteria
+
+- **Ideas:** Concept Desk (`concept`), GCACE (`gcace`), PEAKWATCH (`peak`), Velnora (`velnora`), food waste (`foodwaste`).
+- **"Before" runs (done, do not repeat):**
+  - five live runs on 13 Dec 2026 with the old v2 engine, caches bypassed;
+  - 40–61 s and 17.6–20.8k tokens each, all on Gemini.
+  - Stored in `docs/quality/runs_20261213.json.gz`:
+    - `before_live`: the reports;
+    - `before_live_runs`: timings, tokens and calls;
+    - `fixed`: same-evidence replays.
+  - Searches and model answers are in `backend/tests/fixtures/live_before_20261213.json.gz`.
+- **Compare, per idea:**
+  - relevant source coverage: sources, products, papers (direct and background), repositories;
+  - closest existing work;
+  - citation accuracy: every cited id exists, quotes are found in the source, roles agree with the comparison;
+  - factual consistency: no contradicted absence claims and no overclaims;
+  - analytical depth: words, distinct sources cited, limitations, recommendations;
+  - latency and tokens.
+- **No regression is allowed.** Any drop in coverage, closest-match quality, citation accuracy or depth must be flagged and fixed (or a
+  call restored) before the beta is called ready. Run-to-run variation can be judged against `fixed.velnora_before2` and
+  `fixed.peak_before2`, which are the old prompt re-run on the same evidence.
+- **Velnora length check:** on fixed evidence, the new synthesis text was 803 words, against 881 and 917 in two old-prompt runs.
+  Strategy and risk counts are back to the old level after a prompt fix. Confirm in the live run that it is not shorter beyond that range.
+
+## Tests: commands and latest results
+
+- **Backend** (from `backend/`): `.venv/Scripts/python -m pytest -q -p no:cacheprovider`.
+  - Latest result: **693 passed** before the UI commit; the PDF changes are covered.
+  - The default test engine is `v1` (`tests/conftest.py`). Qualitative tests set it themselves.
+- **Offline replays:**
+  - `tests/test_qualitative.py`: five ideas, recorded evidence and answers, sections checked, retrieval unchanged;
+  - `tests/test_evaluation_v2_replay.py`: the old engine.
+- **Frontend** (from `frontend/`): `npx vitest run` gives **28 passed**; `npx tsc -b` is clean.
+- **Same-evidence comparison script:** `backend/scripts/quality_replay.py`.
+  - `record` builds the fixture.
+  - `compare KEYS` runs one live synthesis call each.
+  - `variance KEYS` re-runs the old prompt.
+  - It writes its outputs next to the script's folder; adjust the path if needed.
+- **Known failures:** none.
+- **Skipped test:** the scanned-deck test needs Tesseract. It runs only where Tesseract is installed; it is installed on this machine.
+
+## Free-tier deployment requirements and blockers (none done; each needs the owner)
+
+- **Render free tier (512 MB):**
+  - start with `uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1 --no-proxy-headers`;
+  - set `MAX_CONCURRENT_REPORTS=2`, `PDF_MAX_WORKERS=1` and `PDF_RENDER_SLOTS=1`;
+  - the memory benchmark is still pending;
+  - cold starts of about 30–60 s after idle need a "waking up" message or an accepted delay.
+- **OCR memory:** the Tesseract worker peaked at about 115 MB per PDF in local runs. Confirm that it fits next to two running reports within 512 MB,
+  and confirm Tesseract is available on Render; without it, scanned pages are flagged rather than read.
+- **Vercel:** `vercel.json` must point `/api` at the real Render URL.
+- **Supabase:** apply migration 0004. Set `DATABASE_URL` to Postgres, because SQLite would lose limits and stats on each restart.
+- **CORS_ORIGINS:** set it to the Vercel domain only. Set `TRUSTED_PROXY_HOPS` as in `docs/DEPLOYMENT.md`.
+- **Key rotation:** rotate every provider key before launch. Use Gemini and Groq keys from accounts **without billing enabled** and
+  OpenRouter `:free` models only, so that a used-up quota is an error, never a charge.
+- **Budgets:** review `LIMIT_LLM_TOKENS_PER_DAY` (250k), `LIMIT_PDF_TOKENS_PER_DAY` (100k) and `LIMIT_LLM_TOKENS_PER_MONTH` (5M) against
+  the providers' free quotas. A report uses about 15–19k tokens.
+- **Analytics:** set `ADMIN_TOKEN` (24+ random characters). Without it, `/api/admin/stats` does not exist. Read it with curl only.
+
+## Known loose ends
+
+- The demo report still has scores (task 2 above).
+- `docs/BETA_PLAN.md` still describes two calls. The decision above supersedes it.
+- Local servers the owner may have running: the API on 8000 and Vite dev on 5173. The Vite dev server reloads its config by itself.

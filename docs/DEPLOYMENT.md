@@ -55,7 +55,7 @@ Limits per network depend on knowing the visitor's real address, and that depend
 
 - **`MAX_CONCURRENT_REPORTS=2`**: reports researched at once on this server. A third visitor gets "Concept Desk is researching
   other ideas right now… your saved reports are still available" (503, Retry-After 60), and none of their daily allowance is used.
-  PDF reading already runs one worker process at a time (`PDF_WORKERS`); PDF exports render one at a time (`PDF_RENDER_SLOTS=1`)
+  PDF reading already runs one worker process at a time (`PDF_MAX_WORKERS`); PDF exports render one at a time (`PDF_RENDER_SLOTS=1`)
   and are cached (`PDF_CACHE_MB=16`), so a repeat download costs nothing.
 - **Budgets.** `LIMIT_LLM_TOKENS_PER_DAY` (reports), `LIMIT_PDF_TOKENS_PER_DAY` (AI drafts of PDFs) and
   `LIMIT_LLM_TOKENS_PER_MONTH` (everything). All count the tokens the providers report for every attempt, including failed
