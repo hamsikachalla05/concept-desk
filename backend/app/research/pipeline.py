@@ -37,6 +37,7 @@ from ..llm.prompts import (
     LLMInterpretation,
     LLMInterpretationV2,
     LLMSynthesis,
+    LLMSynthesisQ,
     LLMSynthesisV2,
     interpretation_prompt,
     synthesis_prompt,
@@ -55,8 +56,10 @@ from ..schemas import (
     IdeaIn,
     IdeaProfile,
     Limitations,
+    Evaluation,
     Novelty,
     Paper,
+    QualitativeSection,
     ProviderStatus,
     Score,
     Repo,
@@ -85,6 +88,7 @@ from .pages import read_pages
 from . import evaluation as ev
 from . import rubrics as rb
 from .scoring import compute_scores
+from . import sections as sec
 from .text import (
     REPO_GENERIC_STEMS, best_passage, content_terms, core_terms, domain_of, feature_mentioned, has_phrase, matched_terms, own_site,
     phrase_supported, product_key, registrable_domain, relevance, stem, stem_set, topic_phrases, urls_in,
@@ -179,7 +183,9 @@ class ResearchPipeline:
         self.repo_notes: dict[str, tuple[str, list[str]]] | None = None  # what the model made of each repository
         self.dropped_web = 0
         self.judged = False  # did a language model compare the sources with the idea?
-        self.v2 = get_settings().evaluation_engine == "v2"
+        self.v2 = get_settings().evaluation_engine in ("v2", "qualitative")
+        self.qual = get_settings().evaluation_engine == "qualitative"  # written sections instead of scores
+        self.raw_sections: Any = None
         self.overlaps: list[tuple[str, str, str, Any, list[str]]] = []  # v2: (source id, name, type, overlap, covers)
         self.assessment: Any = None  # v2: the synthesis call's criterion ratings
         self.assessment_missing: str | None = "the assessment step did not run"
@@ -277,7 +283,7 @@ class ResearchPipeline:
         await self.progress("interpret", "done", f"{len(competitors)} products, {len(repos)} repositories, {len(papers)} papers")
 
         # 5 assess ------------------------------------------------------------------------
-        await self.progress("assess", "running", "Assessing feasibility and scoring")
+        await self.progress("assess", "running", "Comparing the idea with what was found" if self.qual else "Assessing feasibility and scoring")
         rules = feas.detect(idea)
         for st in providers:
             if st.provider == "github":
@@ -289,7 +295,9 @@ class ResearchPipeline:
                                   components=self.components, viability=self._viability())
 
         evaluation = None
-        if self.v2:
+        if self.qual:
+            scores, evaluation = [], self._record(idea, profile, providers)
+        elif self.v2:
             scores, evaluation = self._evaluate_v2(idea, profile, providers)
         else:
             scores = score()
@@ -301,7 +309,12 @@ class ResearchPipeline:
         await self.progress("synthesise", "done", "Report drafted")
 
         self._business_factors(parts["feasibility"])
-        if self.v2:
+        if self.qual:
+            evaluation = self._record(idea, profile, providers)
+            parts["sections"] = self._sections(idea, profile, competitors, papers, evaluation, providers, parts)
+            if parts.get("_llm_ok") or self.business:
+                parts["feasibility"].complexity = self._complexity(feas.technical(parts["feasibility"].factors))
+        elif self.v2:
             scores, evaluation = self._evaluate_v2(idea, profile, providers)
             if parts.get("_llm_ok") or self.business:
                 parts["feasibility"].complexity = self._complexity(feas.technical(parts["feasibility"].factors))
@@ -1014,12 +1027,19 @@ class ResearchPipeline:
             digest["guarantees_stated_by_submitter"] = ig.guarantee_facts(ig.stated_guarantees(idea, self.components))
         if self.v2:
             digest.update(self._v2_digest(idea, profile, digest))
+        if self.qual:
+            digest.pop("RUBRICS", None)
+            digest["potential_lens"] = sec.potential_lens(idea.category, self.kind)
+            ask, model = sec.sections_ask_for(digest["potential_lens"]), LLMSynthesisQ
+        else:
+            ask, model = (ASSESSMENT_ASK, LLMSynthesisV2) if self.v2 else ("", LLMSynthesis)
+        self.digest_ids = self._digest_ids(digest)
         try:
-            out = await self.llm.generate(GROUND_RULES, synthesis_prompt(digest, self._guide(idea)) + (ASSESSMENT_ASK if self.v2 else ""),
-                                          LLMSynthesisV2 if self.v2 else LLMSynthesis,
+            out = await self.llm.generate(GROUND_RULES, synthesis_prompt(digest, self._guide(idea)) + ask, model,
                                           task="synthesise", evidence=self._evidence(self.registry.all()))
+            self.raw_sections = getattr(out, "sections", None)
             self.assessment = getattr(out, "assessment", None)
-            if self.v2 and self.assessment is None:
+            if self.v2 and not self.qual and self.assessment is None:
                 self.assessment_missing = "the language model returned no criterion ratings"
         except LLMError as exc:
             self.assessment_missing = f"the assessment step failed ({exc})"
@@ -1040,6 +1060,48 @@ class ResearchPipeline:
             self.notes.append("The language model's synthesis could not be used; evidence-only templates were used.")
             self.notices.append("the language model's answer could not be used")
             return base
+
+    @staticmethod
+    def _digest_ids(digest: dict) -> set[str]:
+        """Every source id the synthesis call was shown."""
+        return set(re.findall(r"\bS\d{1,3}\b", json.dumps(digest, default=str)))
+
+    def _record(self, idea: IdeaIn, profile: IdeaProfile, providers: list[ProviderStatus]) -> Evaluation:
+        """The comparison record without scores: what each source shares with the idea, and the closest match."""
+        sources = {x.id: x for x in self.registry.all()}
+        comparisons = ev.compare(self.overlaps, profile.contributions, sources)
+        best = ev.closest(comparisons)
+        family, why = self._novelty_family(idea, profile)
+        rubric_name, _ = rb.potential_rubric(idea.category, self.kind)
+        return Evaluation(rubric=rubric_name, novelty_family=family, novelty_family_reason=why, contributions=profile.contributions,
+                          comparisons=comparisons, distributed=ev.distributed(profile.contributions, comparisons),
+                          closest_match=best.source_id if best else None, searches_worked=self._searches_worked(providers))
+
+    def _sections(self, idea: IdeaIn, profile: IdeaProfile, competitors: list[Competitor], papers: list[Paper], record: Evaluation,
+                  providers: list[ProviderStatus], parts: dict) -> list[QualitativeSection]:
+        sources = {x.id: x for x in self.registry.all()}
+        product_ids = {i for c in competitors for i in c.source_ids}
+        failed = [f"{st.provider}: {st.query[:60]}" for st in self.searches if st.status != "ok"]
+        ck = sec.Checks(
+            sources=sources, allowed=(getattr(self, "digest_ids", None) or set(sources)) & set(sources), comparisons=record.comparisons,
+            competitor_kind={c.source_ids[0]: c.kind for c in competitors},
+            paper_relationship={p.source_id: p.relationship for p in papers},
+            quote_found=lambda q, sid: bool(q) and self.registry.quote_found(q, sid),
+            contradicted=lambda t: contradicted_by(t, self.registry, self._witnesses(product_ids)) if is_absence(t) else None,
+            searches_worked=record.searches_worked, failed_searches=failed,
+            lens=sec.potential_lens(idea.category, self.kind), kind=self.kind)
+        out = sec.from_model(self.raw_sections, ck) if (self.raw_sections is not None and parts.get("_llm_ok")) else []
+        if len(out) < 5:
+            why = ("the language model did not write these sections" if parts.get("_llm_ok")
+                   else "; ".join(dict.fromkeys(self.notices)) or "no language model was available")
+            have = {q.key for q in out}
+            fallback = sec.from_evidence(ck, proposed=" ".join((idea.solution or idea.description or "").split())[:300],
+                                         competitors=competitors, papers=papers, factors=parts["feasibility"].factors, why=why)
+            out = [q for q in out] + [q for q in fallback if q.key not in have]
+            out.sort(key=lambda q: sec.ORDER.index(q.key))
+        for msg in ck.removed:
+            self.registry.flag("warning", msg)
+        return out
 
     def _v2_digest(self, idea: IdeaIn, profile: IdeaProfile, digest: dict) -> dict:
         sources = {x.id: x for x in self.registry.all()}
@@ -1178,7 +1240,7 @@ class ResearchPipeline:
         if direct_papers:
             exec_summary.append(Claim(text=f"Academic work addresses the same problem, such as \"{direct_papers[0].title}\" ({direct_papers[0].year or 'year unknown'}).",
                                       label="VERIFIED", source_ids=[direct_papers[0].source_id]))
-        scored = [s for s in (smap["similarity"], smap["differentiation"], smap["feasibility"]) if s.value is not None]
+        scored = [s for s in (smap.get("similarity"), smap.get("differentiation"), smap.get("feasibility")) if s and s.value is not None]
         if scored:
             exec_summary.append(Claim(
                 text="On the transparent scores: " + "; ".join(f"{s.name.lower()} is {s.band}" for s in scored) + ".",
@@ -1276,12 +1338,13 @@ class ResearchPipeline:
         risks.append(Risk(risk="Search coverage is limited, so relevant products or research may have been missed.", severity="moderate",
                           mitigation="Search app stores, communities and patents manually before committing.", label="INFERRED"))
 
-        sim, dif = smap["similarity"], smap["differentiation"]
-        final = [
-            Claim(text=(f"Similarity to what was found is {sim.band} and differentiation potential is {dif.band}."
-                        if sim.value is not None and dif.value is not None else
+        sim, dif = smap.get("similarity"), smap.get("differentiation")
+        rated = bool(sim and dif and sim.value is not None and dif.value is not None)
+        final = [] if not scores else [
+            Claim(text=(f"Similarity to what was found is {sim.band} and differentiation potential is {dif.band}."  # type: ignore[union-attr]
+                        if rated else
                         "Similarity and differentiation could not be fully assessed because key searches did not run or failed; see Search coverage."),
-                  label="INFERRED" if sim.value is not None and dif.value is not None else "UNVERIFIED"),
+                  label="INFERRED" if rated else "UNVERIFIED"),
             Claim(text=("The idea looks technically achievable as a focused MVP; " if complexity != "high" else "The idea carries significant technical complexity; ")
                        + "the main uncertainty is whether users want it enough, which this research cannot establish.", label="INFERRED"),
         ]

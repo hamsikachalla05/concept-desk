@@ -14,14 +14,15 @@ from pydantic import BaseModel, Field, field_validator
 # made another way are then marked as outdated, and saved model answers are not reused.
 METHODOLOGY_V1 = "2026-12-12.2"
 METHODOLOGY_V2 = "2026-12-13.v2"  # novelty in two families, proposed and evidence-supported
-METHODOLOGY = METHODOLOGY_V2  # the default engine's; see current_methodology()
+METHODOLOGY_Q = "2026-12-13.q1"  # qualitative sections instead of numerical scores
+METHODOLOGY = METHODOLOGY_Q  # the default engine's; see current_methodology()
 
 
 def current_methodology() -> str:
     """The method new reports are made with, which depends on the EVALUATION_ENGINE setting."""
     from .config import get_settings
 
-    return METHODOLOGY_V2 if get_settings().evaluation_engine == "v2" else METHODOLOGY_V1
+    return {"qualitative": METHODOLOGY_Q, "v2": METHODOLOGY_V2}.get(get_settings().evaluation_engine, METHODOLOGY_V1)
 
 EvidenceLabel = Literal["VERIFIED", "INFERRED", "UNVERIFIED", "NOT_FOUND"]
 Confidence = Literal["high", "medium", "low"]
@@ -398,6 +399,33 @@ class Evaluation(BaseModel):
     notes: list[str] = Field(default_factory=list)
 
 
+SectionKey = Literal["originality", "existing_work", "differentiation", "feasibility", "potential"]
+SourceRole = Literal["direct competitor", "partial overlap", "transferable research", "background"]
+
+
+class SectionEvidence(BaseModel):
+    source_id: str
+    role: SourceRole
+    shows: str
+    quote: str = ""
+    quote_checked: bool = False  # the quote was found in the source's own text
+    role_note: str | None = None  # why the role differs from the one the model gave
+
+
+class QualitativeSection(BaseModel):
+    """One dimension of the analysis, in words: reasoning, cited evidence, limits and next steps. No rating."""
+
+    key: SectionKey
+    title: str
+    assessment: str
+    proposed: str | None = None  # originality: what the submission plans or claims
+    demonstrated: str | None = None  # originality: what it has shown already
+    evidence: list[SectionEvidence] = Field(default_factory=list)
+    limitations: list[str] = Field(default_factory=list)
+    recommendations: list[str] = Field(default_factory=list)
+    written_by: Literal["model", "evidence"] = "model"  # evidence: no language model answered; written from the retrieved data
+
+
 class Report(BaseModel):
     version: int = 1
     methodology: str | None = None  # None: made before this was recorded
@@ -428,6 +456,7 @@ class Report(BaseModel):
     validation: list[ValidationFlag] = Field(default_factory=list)
     generation: Generation | None = None
     evaluation: Evaluation | None = None
+    sections: list[QualitativeSection] = Field(default_factory=list)  # from METHODOLOGY_Q; older reports have scores instead
 
 
 # --------------------------------------------------------------------------- API out

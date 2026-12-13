@@ -375,3 +375,82 @@ def synthesis_prompt(digest: dict, guide: str = "") -> str:
         + (f"\n{guide}\n" if guide else "")
         + f"\nEVIDENCE DIGEST:\n{_compact(digest)}"
     )
+
+
+# ------------------------------------------------------------------ qualitative sections (replace the criterion ratings)
+
+SourceRole = Literal["direct competitor", "partial overlap", "transferable research", "background"]
+
+
+class LLMEvidence(BaseModel):
+    model_config = ConfigDict(json_schema_extra=_all_required)
+
+    source_id: str = Field(description="an id from the digest")
+    role: SourceRole = Field(description="direct competitor = does the idea's core job for its audience; partial overlap = shares some of "
+                                         "the contributions or features, not the whole; transferable research = a method or result the idea "
+                                         "could reuse, from another problem; background = context only")
+    shows: str = Field(description="at most 25 words: what this source shows that bears on this section, from its own text")
+    quote: str = Field(description="up to 15 words copied exactly from the source that back `shows`; empty if none")
+
+
+class LLMSection(BaseModel):
+    model_config = ConfigDict(json_schema_extra=_all_required)
+
+    assessment: str = Field(description="2-4 sentences of specific reasoning about THIS idea, citing ids like (S3); no ratings or labels")
+    evidence: list[LLMEvidence] = Field(description="0-5 sources that bear on this section, most relevant first")
+    limitations: list[str] = Field(description="1-3 limits of the evidence: say whether something is insufficient evidence (not found, "
+                                               "search failed, only an abstract) or actually contradicted by a source")
+    recommendations: list[str] = Field(description="1-3 concrete next steps the submitter can take, specific to this idea")
+
+
+class LLMOriginality(LLMSection):
+    model_config = ConfigDict(json_schema_extra=_all_required)
+
+    proposed: str = Field(description="at most 40 words: what the submission says it will contribute (its plans and claims)")
+    demonstrated: str = Field(description="at most 40 words: what the submission shows it has already done (results, prototype, "
+                                          "pilot, proofs); 'Nothing demonstrated yet.' if none")
+
+
+class LLMSections(BaseModel):
+    model_config = ConfigDict(json_schema_extra=_all_required)
+
+    originality: LLMOriginality
+    existing_work: LLMSection
+    differentiation: LLMSection
+    feasibility: LLMSection
+    potential: LLMSection
+
+
+class LLMSynthesisQ(LLMSynthesis):
+    model_config = ConfigDict(json_schema_extra=_all_required)  # a model may skip optional fields
+
+    sections: LLMSections | None = Field(description="the five qualitative sections; null only if you cannot write them at all")
+
+
+POTENTIAL_LENS = {
+    "research": "research potential: the open question it answers, who would use the result, what would count as a contribution to the field",
+    "commercial": "commercial potential: who would pay or adopt, what they use instead today, what would have to be true for it to be viable",
+    "social": "social potential: who benefits and how much, what they rely on today, what would make adoption and impact last",
+}
+
+
+def sections_ask(lens: str) -> str:
+    return (
+        "\nFinally fill sections: five qualitative sections, each from the digest only. They are in addition to the fields above: "
+        "do not shorten those (keep the asked number of differentiation strategies, gaps, risks and roadmap items).\n"
+        "- originality: what is new about the idea compared with the closest sources in comparisons. Fill proposed (what the "
+        "submission plans or claims) and demonstrated (what it has shown already) separately. A combination of known parts, a new "
+        "audience or ambition alone is not originality; say what is actually different. Failed or thin searches are a limitation, "
+        "never evidence of originality.\n"
+        "- existing_work: the closest existing products, research and code, and how close each is: does the same job (direct "
+        "competitor), shares part (partial overlap), offers a reusable method (transferable research) or is context (background). "
+        "Sharing words, a domain or one technique is not doing the same thing.\n"
+        "- differentiation: how the idea differs from the closest existing work in what it does, for whom and how, and whether that "
+        "difference matters to its users; plus what would make it hard to copy.\n"
+        "- feasibility: what is hard to build or validate first, with the specific technical risks, data and dependencies.\n"
+        f"- potential, as {lens}.\n"
+        "Rules: no scores, ratings, grades or words like high/medium/low. Cite source ids in the assessment for every factual "
+        "statement about existing work. evidence lists only ids from the digest, with a role from the comparisons and the "
+        "source's own text, never from its name alone. Separate insufficient evidence (not found, a search failed, abstract only) "
+        "from contradiction by a source. Never call the idea novel, first, unique or publishable. Recommendations must be "
+        "concrete steps for this idea (an experiment, a comparison, a user test), not general advice.")

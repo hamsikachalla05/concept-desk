@@ -190,7 +190,7 @@ async def build_profile(idea: IdeaIn, llm: LLMClient) -> tuple[IdeaProfile, str 
     if not llm.enabled:
         return heuristic_profile(idea), None
     try:
-        v2 = get_settings().evaluation_engine == "v2"
+        v2 = get_settings().evaluation_engine in ("v2", "qualitative")
         prompt = understanding_prompt(idea.model_dump(exclude_none=True), "\n".join(f"- {k}: {g.searches}" for k, g in GUIDES.items()))
         out = await llm.generate(GROUND_RULES, prompt + (CONTRIBUTIONS_ASK if v2 else ""), LLMProfileV2 if v2 else LLMProfile, task="understand")
     except LLMError as exc:
