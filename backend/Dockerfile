@@ -22,6 +22,7 @@ RUN useradd --create-home --uid 10001 concept && chown -R concept /app
 USER concept
 
 ENV APP_ENV=production
+ENV RATE_LIMIT_ANALYSES_PER_HOUR=0 LIMIT_REPORTS_PER_DESK_PER_DAY=0 LIMIT_REPORTS_TOTAL_PER_DAY=20
 EXPOSE 10000
-HEALTHCHECK --interval=60s --timeout=5s CMD python -c "import urllib.request,os;urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\",\"10000\")}/api/health',timeout=4)"
+HEALTHCHECK --interval=60s --timeout=5s CMD python -c "import urllib.request,os;urllib.request.urlopen('http://127.0.0.1:'+os.environ.get('PORT','10000')+'/healthz',timeout=4)"
 CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-10000} --workers 1 --no-proxy-headers"]

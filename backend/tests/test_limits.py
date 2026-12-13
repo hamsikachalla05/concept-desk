@@ -56,6 +56,24 @@ def test_everyone_together(db):
         take(db, "new", ip="4.4.4.4")
 
 
+def test_shared_beta_allowance(db, monkeypatch):
+    from app.routers.analyses import _hourly
+    s = get_settings()
+    monkeypatch.setattr(s, "behind_vercel_forward", True)
+    monkeypatch.setattr(s, "rate_limit_analyses_per_hour", 0)
+    monkeypatch.setattr(s, "limit_reports_per_desk_per_day", 0)
+    monkeypatch.setattr(s, "limit_reports_total_per_day", 20)
+    for i in range(20):
+        desk = "same" if i < 19 else "other"
+        _hourly(desk, req())
+        take(db, desk)
+    with pytest.raises(HTTPException, match="limit of reports") as error:
+        take(db, "fresh")
+    assert error.value.status_code == 429
+    add_tokens(100)
+    assert not tokens_left()
+
+
 def test_a_refused_request_costs_nothing(db):
     take(db, "a"); take(db, "a")
     for _ in range(5):

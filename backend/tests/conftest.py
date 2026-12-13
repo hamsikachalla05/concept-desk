@@ -7,6 +7,7 @@ import pytest
 _tmp = tempfile.mkdtemp(prefix="cd-test-")
 os.environ.update({
     "APP_ENV": "test",
+    "BETA_PASSWORD": "",
     "DATABASE_URL": f"sqlite:///{_tmp}/test.db",
     "GEMINI_API_KEY": "",
     "TAVILY_API_KEY": "",

@@ -115,7 +115,7 @@ class Settings(BaseSettings):
     max_competitor_queries: int = 4
     max_github_queries: int = 3
     max_paper_queries: int = 3
-    rate_limit_analyses_per_hour: int = 6
+    rate_limit_analyses_per_hour: int = Field(6, ge=0)
 
     # Public limits, per day (UTC). 0 switches one off.
     public_limits: bool | None = Field(None, description="unset: on unless APP_ENV is development or test")
@@ -136,6 +136,7 @@ class Settings(BaseSettings):
     llm_free_models_only: bool = True
     # Secret for GET /api/admin/stats (header X-Admin-Token). Unset: the endpoint does not exist.
     admin_token: str | None = None
+    beta_password: str | None = Field(None, repr=False)
     trusted_proxy_hops: int = 0  # how many of our own proxies add to X-Forwarded-For
     # The website forwards /api to this server (vercel.json). Every request then arrives from the
     # forwarder's addresses, so limits per network would count all visitors as one and are skipped.

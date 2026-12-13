@@ -43,12 +43,15 @@ For more detail, see `docs/DEPLOYMENT.md`. **Do not push or deploy until the own
      - build command: `pip install -r requirements.txt`
      - start command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1 --no-proxy-headers`
      - `PYTHON_VERSION=3.13.1`
-2. Set the health check path to `/api/health`.
+2. Set the health check path to `/healthz`. Only this empty liveness response is public.
 3. Set these environment variables. Names only; enter the values in the dashboard.
 
    | Name | What |
    |---|---|
    | `APP_ENV` | `production` |
+   | `BETA_PASSWORD` | Generate a random 32-character alphanumeric password. Store the same secret in Vercel. Keep it separate from admin and database credentials. |
+   | `RATE_LIMIT_ANALYSES_PER_HOUR`, `LIMIT_REPORTS_PER_DESK_PER_DAY` | Both `0` for this shared beta |
+   | `LIMIT_REPORTS_TOTAL_PER_DAY` | `20` across everyone. Keep public limits enabled. |
    | `DATABASE_URL` | the Supabase session pooler URI |
    | `CORS_ORIGINS` | the Vercel URL, for example `https://<project>.vercel.app` (comma-separated if more than one) |
    | `BEHIND_VERCEL_FORWARD` | `true`: the website forwards `/api`, so limits per network are skipped |
@@ -64,13 +67,11 @@ For more detail, see `docs/DEPLOYMENT.md`. **Do not push or deploy until the own
    | `SEMANTIC_SCHOLAR_ENABLED` | `false` (it is often rate-limited; OpenAlex is the main academic index) |
    | `TESSERACT_CMD` | only if OCR cannot find Tesseract; the Docker image puts it on the PATH |
 
-   Optional limits: the defaults suit this beta, see section 5.
-   - `LIMIT_REPORTS_PER_DESK_PER_DAY`
-   - `LIMIT_REPORTS_TOTAL_PER_DAY`
+   Keep these safeguards at their defaults, see section 5.
    - `MAX_CONCURRENT_REPORTS`
    - `LIMIT_LLM_TOKENS_PER_DAY`
    - `LIMIT_LLM_TOKENS_PER_MONTH`
-4. Deploy. Open `https://<service>.onrender.com/api/health` and expect `ok`, with the search providers listed. The free plan sleeps
+4. Deploy. Open `https://<service>.onrender.com/api/health` and expect a password prompt before any provider metadata. The free plan sleeps
    when idle, so the first request after a while takes about a minute.
 
 ## 3. Vercel (website)
@@ -78,25 +79,25 @@ For more detail, see `docs/DEPLOYMENT.md`. **Do not push or deploy until the own
 1. Create a new project from the same repository. Set the root directory to `frontend` and the framework to Vite.
    - build command: `npm run build`
    - output directory: `dist`
-   - The website needs no environment variables.
+   - Set the server-side secret `BETA_PASSWORD` in Production. Do not use a VITE_ prefix or expose it to previews. Missing or invalid passwords block access.
+   - Use HTTPS only. Confirm that the API rewrite points to your own Render service before entering any credentials.
 2. In `frontend/vercel.json`, the `/api/:path*` rewrite points to `https://concept-desk-api.onrender.com`. If the Render service
    has a different name, change that URL, then commit (with approval) before deploying.
 3. Deploy. Then put the final Vercel URL into Render's `CORS_ORIGINS` and redeploy the API.
 
 ## 4. Smoke tests after deploying (about 10 minutes; one real report only)
 
-1. `GET /api/health` through the website (`https://<site>/api/health`) returns `ok`.
+1. Without credentials check for HTTP 401 on the website, deep links, assets, the proxied API and direct Render API. Only Render's `/healthz` returns 204. Then use username `beta` and the shared password. `GET /api/health` through the website should return `ok`.
 2. The home page loads. The example report opens on **Deep Research**, and the Quick Brief tab works.
 3. Both example PDFs download: Deep Research and Quick Brief.
 4. Run **one** real investigation with a short idea. It finishes, opens on Deep Research, and both PDF exports work.
 5. Upload a small text PDF and draft the idea from it. Upload a scanned PDF too, if OCR is set up.
 6. Check the admin stats:
    ```powershell
-   curl.exe -H "X-Admin-Token: <token>" https://<service>.onrender.com/api/admin/stats
+   curl.exe -u beta -H "X-Admin-Token: <token>" https://<service>.onrender.com/api/admin/stats
    ```
    It shows today's reports, tokens and limits. Without the header it answers 404.
-7. Rate limit: from one browser, start reports until the daily limit (3) is reached. The 4th shows "You have used today's
-   reports." Starting a second report while one is running shows "You already have a report in progress."
+7. Verify the global allowance and token usage in stats. Test exhaustion offline rather than wasting live quota.
 8. Open the site in a private window. It is a new desk, and the first browser's reports are not visible there.
 
 ## 5. Limits already in the code (confirmed 13 Dec 2026)
@@ -106,11 +107,11 @@ test.
 
 | Safeguard | Where | Default | For 5–8 friends |
 |---|---|---|---|
-| Reports per browser (desk) per day | `app/limits.py:110`, `config.py:122` | 3 | keep 3 |
+| Reports per browser (desk) per day | `app/limits.py:110`, `config.py:122` | 3 | 0 (disabled) |
 | Reports per network per day | `limits.py:112`, `config.py:123` | 15, skipped behind the Vercel forward | n/a |
-| Reports for everyone per day | `limits.py:113`, `config.py:124` | 20 | 20–25 |
+| Reports for everyone per day | `limits.py:113`, `config.py:124` | 20 | 20 |
 | One report at a time per browser | `limits.py:120-122` | on | keep |
-| Reports per browser per hour | `routers/analyses.py:57`, `config.py:118` | 6 | keep |
+| Reports per browser per hour | `routers/analyses.py:57`, `config.py:118` | 6 | 0 (disabled) |
 | Reports running at once (server) | `routers/analyses.py:275`, `config.py:134` | 2 | keep 2 (512 MB host) |
 | Language-model tokens per day | `limits.py:141`, `config.py:129` | 250,000; reports become evidence-only after that | keep |
 | Tokens per month (retries and fallbacks included) | `limits.py:130`, `config.py:132` | 5,000,000 | keep |
@@ -119,15 +120,16 @@ test.
 | Free models only | `llm/providers.py:452`, `config.py:136` | on | keep |
 | Retries and waits | `config.py:63-64, 108-109` | 2 retries, 10 s max wait | keep |
 
-"Per user" here means per browser. There are no accounts: a desk is a signed cookie. A friend who clears cookies or uses a second
-browser gets another 3 reports, but the everyone-per-day limit still caps the total.
+Each browser has its own anonymous desk cookie. Clearing cookies loses desk access. The shared limit resets at midnight UTC.
+Anyone with the shared password can use the remaining allowance. Rotate it on both hosts and redeploy both to revoke access.
+Remove old deployments if they remain accessible with the old password.
 
 ## 6. Inviting friends
 
-1. Send the Vercel URL privately, in a direct message, not in a public post.
+1. Send the Vercel URL and username `beta` privately. Share only the beta password via a secure channel.
 2. Tell them:
    - it is a beta;
-   - they get up to 3 reports a day;
+   - the group shares 20 reports daily, one at a time per browser;
    - reports take a few minutes;
    - they should not paste confidential or unpublished research, because ideas are sent to third-party AI and search
      services.

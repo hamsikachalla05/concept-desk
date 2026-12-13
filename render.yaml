@@ -8,8 +8,16 @@ services:
     plan: free
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1 --no-proxy-headers
-    healthCheckPath: /api/health
+    healthCheckPath: /healthz
     envVars:
+      - key: BETA_PASSWORD
+        sync: false
+      - key: RATE_LIMIT_ANALYSES_PER_HOUR
+        value: "0"
+      - key: LIMIT_REPORTS_PER_DESK_PER_DAY
+        value: "0"
+      - key: LIMIT_REPORTS_TOTAL_PER_DAY
+        value: "20"
       - key: PYTHON_VERSION
         value: "3.13.1"
       - key: APP_ENV

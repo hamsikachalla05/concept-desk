@@ -62,6 +62,8 @@ def _hourly(desk: str, request: Request) -> None:
     """Per browser, and per network too, because anyone can get a new browser cookie. Behind the
     website's /api forward every request comes from the forwarder, so the network check is skipped
     there and the daily limits for everyone together stand in for it."""
+    if get_settings().rate_limit_analyses_per_hour == 0:
+        return  # Only this hourly check. Daily, token and concurrency limits still run.
     # Network first, so that inventing browser ids cannot fill up memory.
     checks = [(limiter(), f"desk|{desk}")]
     if get_settings().network_limits_on:

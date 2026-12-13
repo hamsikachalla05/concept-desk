@@ -97,6 +97,10 @@ def test_an_old_desk_id_moves_to_the_cookie_once(client):  # noqa: F811
 
 
 def test_moving_old_desks_is_off_in_production(client, monkeypatch):  # noqa: F811
+    import secrets
+    password = secrets.token_urlsafe(24)
+    monkeypatch.setenv("BETA_PASSWORD", password)
+    client.auth = ("beta", password)
     monkeypatch.setenv("APP_ENV", "production")
     monkeypatch.setenv("SESSION_COOKIE_SECURE", "false")  # the test client talks plain HTTP
     monkeypatch.setenv("PUBLIC_LIMITS", "false")
