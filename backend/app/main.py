@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import base64
-import secrets
 import json
 import logging
 import time
@@ -139,17 +137,6 @@ async def access_log(request: Request, call_next):
     # No provider metadata, session creation or DB work on the host's liveness probe.
     if request.url.path == "/healthz" and request.method in ("HEAD", "GET"):
         return Response(status_code=204, headers={"Cache-Control": "no-store"})
-    settings = get_settings()
-    password = settings.beta_password
-    if not settings.is_local or password:
-        headers = {**API_HEADERS, "Cache-Control": "private, no-store"}
-        if not password or len(password) < 24 or not password.isascii() or not password.isprintable() or " " in password:
-            return Response(status_code=503, headers=headers)
-        expected = b"Basic " + base64.b64encode(("beta:" + password).encode("ascii"))
-        supplied = request.headers.getlist("authorization")
-        if len(supplied) != 1 or not secrets.compare_digest(supplied[0].encode("latin1"), expected):
-            headers["WWW-Authenticate"] = 'Basic realm="Concept Desk beta"'
-            return Response(status_code=401, headers=headers)
     t0 = time.perf_counter()
     try:
         check_origin(request)

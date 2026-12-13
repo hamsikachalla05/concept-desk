@@ -43,13 +43,13 @@ For more detail, see `docs/DEPLOYMENT.md`. **Do not push or deploy until the own
      - build command: `pip install -r requirements.txt`
      - start command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1 --no-proxy-headers`
      - `PYTHON_VERSION=3.13.1`
-2. Set the health check path to `/healthz`. Only this empty liveness response is public.
+2. Set the health check path to `/healthz`.
 3. Set these environment variables. Names only; enter the values in the dashboard.
 
    | Name | What |
    |---|---|
    | `APP_ENV` | `production` |
-   | `BETA_PASSWORD` | Generate a random 32-character alphanumeric password. Store the same secret in Vercel. Keep it separate from admin and database credentials. |
+
    | `RATE_LIMIT_ANALYSES_PER_HOUR`, `LIMIT_REPORTS_PER_DESK_PER_DAY` | Both `0` for this shared beta |
    | `LIMIT_REPORTS_TOTAL_PER_DAY` | `20` across everyone. Keep public limits enabled. |
    | `DATABASE_URL` | the Supabase session pooler URI |
@@ -71,7 +71,7 @@ For more detail, see `docs/DEPLOYMENT.md`. **Do not push or deploy until the own
    - `MAX_CONCURRENT_REPORTS`
    - `LIMIT_LLM_TOKENS_PER_DAY`
    - `LIMIT_LLM_TOKENS_PER_MONTH`
-4. Deploy. Open `https://<service>.onrender.com/api/health` and expect a password prompt before any provider metadata. The free plan sleeps
+4. Deploy. Open `https://<service>.onrender.com/api/health` and expect a healthy response without a login. The free plan sleeps
    when idle, so the first request after a while takes about a minute.
 
 ## 3. Vercel (website)
@@ -79,7 +79,6 @@ For more detail, see `docs/DEPLOYMENT.md`. **Do not push or deploy until the own
 1. Create a new project from the same repository. Set the root directory to `frontend` and the framework to Vite.
    - build command: `npm run build`
    - output directory: `dist`
-   - Set the server-side secret `BETA_PASSWORD` in Production. Do not use a VITE_ prefix or expose it to previews. Missing or invalid passwords block access.
    - Use HTTPS only. Confirm that the API rewrite points to your own Render service before entering any credentials.
 2. In `frontend/vercel.json`, the `/api/:path*` rewrite points to `https://concept-desk-api.onrender.com`. If the Render service
    has a different name, change that URL, then commit (with approval) before deploying.
@@ -87,14 +86,14 @@ For more detail, see `docs/DEPLOYMENT.md`. **Do not push or deploy until the own
 
 ## 4. Smoke tests after deploying (about 10 minutes; one real report only)
 
-1. Without credentials check for HTTP 401 on the website, deep links, assets, the proxied API and direct Render API. Only Render's `/healthz` returns 204. Then use username `beta` and the shared password. `GET /api/health` through the website should return `ok`.
+1. Open the website without a password. `GET /api/health` through the website should return `ok`.
 2. The home page loads. The example report opens on **Deep Research**, and the Quick Brief tab works.
 3. Both example PDFs download: Deep Research and Quick Brief.
 4. Run **one** real investigation with a short idea. It finishes, opens on Deep Research, and both PDF exports work.
 5. Upload a small text PDF and draft the idea from it. Upload a scanned PDF too, if OCR is set up.
 6. Check the admin stats:
    ```powershell
-   curl.exe -u beta -H "X-Admin-Token: <token>" https://<service>.onrender.com/api/admin/stats
+   curl.exe -H "X-Admin-Token: <token>" https://<service>.onrender.com/api/admin/stats
    ```
    It shows today's reports, tokens and limits. Without the header it answers 404.
 7. Verify the global allowance and token usage in stats. Test exhaustion offline rather than wasting live quota.
@@ -121,12 +120,11 @@ test.
 | Retries and waits | `config.py:63-64, 108-109` | 2 retries, 10 s max wait | keep |
 
 Each browser has its own anonymous desk cookie. Clearing cookies loses desk access. The shared limit resets at midnight UTC.
-Anyone with the shared password can use the remaining allowance. Rotate it on both hosts and redeploy both to revoke access.
-Remove old deployments if they remain accessible with the old password.
+The site and API are public. Anyone can consume the shared allowance. Keep admin access separate.
 
 ## 6. Inviting friends
 
-1. Send the Vercel URL and username `beta` privately. Share only the beta password via a secure channel.
+1. Share the Vercel URL. Anyone can open it.
 2. Tell them:
    - it is a beta;
    - the group shares 20 reports daily, one at a time per browser;

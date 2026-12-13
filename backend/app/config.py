@@ -136,7 +136,6 @@ class Settings(BaseSettings):
     llm_free_models_only: bool = True
     # Secret for GET /api/admin/stats (header X-Admin-Token). Unset: the endpoint does not exist.
     admin_token: str | None = None
-    beta_password: str | None = Field(None, repr=False)
     trusted_proxy_hops: int = 0  # how many of our own proxies add to X-Forwarded-For
     # The website forwards /api to this server (vercel.json). Every request then arrives from the
     # forwarder's addresses, so limits per network would count all visitors as one and are skipped.
