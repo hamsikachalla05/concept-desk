@@ -86,6 +86,7 @@ def _surnames(authors: list[str] | None) -> set[str]:
 class EvidenceRegistry:
     def __init__(self) -> None:
         self._sources: dict[str, Source] = {}
+        self._issued = 0  # ids are never reused, even after a source is dropped
         self._by_url: dict[str, str] = {}
         self._by_doi: dict[str, str] = {}
         self._by_title: dict[str, list[str]] = {}  # papers only
@@ -155,7 +156,10 @@ class EvidenceRegistry:
                 src.excerpt = excerpt
             return src
 
-        sid = f"S{len(self._sources) + 1}"
+        self._issued += 1
+        sid = f"S{self._issued}"
+        if sid in self._sources:  # cannot happen with a monotonic counter; never overwrite a source
+            raise RuntimeError(f"source id collision: {sid}")
         metadata.setdefault("providers", [provider])
         src = Source(
             id=sid,
@@ -214,6 +218,12 @@ class EvidenceRegistry:
             elif v:
                 parts.append(str(v))
         return " ".join(parts)
+
+    def consistent(self, url: str, source_ids: list[str]) -> list[str]:
+        """The cited ids that exist and whose own URL is this URL (a product is shown with the page it was found on).
+        Catches a citation that points at a different source than the one the text came from."""
+        key = _norm_url(url)
+        return [sid for sid in source_ids if sid in self._sources and _norm_url(self._sources[sid].url) == key]
 
     def drop(self, sid: str) -> None:
         """Remove a source nothing cites yet."""

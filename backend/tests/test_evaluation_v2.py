@@ -454,34 +454,17 @@ def test_v2_answer_schemas_require_every_field_at_every_level():
         assert set(sch["required"]) == set(sch["properties"]), m.__name__
 
 
-def test_a_source_naming_the_ideas_methods_overlaps_on_method_not_just_problem():
-    """The GCACE closest-match error: a paper on confidence-sequence detection and change-point estimation was rated as
-    overlapping on problem framing only. Its own text names two of the idea's key components, so its
-    methodology and capability overlap cannot stay below 3, and the matching contributions count as covered."""
+def test_naming_the_ideas_components_never_raises_overlap():
+    """A source that mentions the idea's components (perhaps only as background or related work) keeps the
+    model's ratings: a mention is not the same method. It is noted for the reader."""
     contributions = [Contribution(id="C1", text="Treat the LLM judge as an instrument", essential=True),
-                     Contribution(id="C2", text="Monitor quality with confidence-sequence Page-Hinkley detectors", essential=True),
-                     Contribution(id="C2.1", text="Change-point estimation with rotating reference judges", parent="C2")]
+                     Contribution(id="C2", text="Monitor quality with confidence-sequence Page-Hinkley detectors", essential=True)]
     paper = src(44, "paper")
     paper.metadata["components"] = ["Confidence-sequence Page-Hinkley detectors", "Change-point estimation"]
     raw = {"problem": 4, "contribution": 2, "methodology": 1, "capability": 1, "outcomes": 2}
     [c] = ev.compare([("S44", "Who drifted", "paper", raw, ["C1"])], contributions, {"S44": paper})
-    assert c.overlap["methodology"] == 3 and c.overlap["capability"] == 3
-    assert c.overlap["problem"] == 4 and c.overlap["contribution"] == 2  # only method and capability are checked this way
-    assert set(c.covers) == {"C1", "C2", "C2.1"}
-    assert any("names 2 of the idea's key components" in n for n in c.notes)
-
-
-def test_the_method_cross_check_never_lowers_a_rating_and_needs_named_components():
-    paper = src(5, "paper")
-    raw = {"problem": 4, "contribution": 4, "methodology": 4, "capability": 4, "outcomes": 4}
-    paper.metadata["components"] = ["Change-point estimation"]
-    [c] = ev.compare([("S5", "x", "paper", raw, ["C1"])], CONTRIBS, {"S5": paper})
-    assert c.overlap == raw and not c.notes
-    paper.metadata["components"] = []
-    low = {"problem": 3, "contribution": 1, "methodology": 0, "capability": 0, "outcomes": 1}
-    [c] = ev.compare([("S5", "x", "paper", low, [])], CONTRIBS, {"S5": paper})
-    assert c.overlap == low  # same domain, nothing named: stays low
-
+    assert c.overlap == raw and c.covers == ["C1"]
+    assert any("a mention alone is not counted" in n for n in c.notes)
 
 def test_compact_answers_derive_their_status():
     c = ctx(comparisons=[comparison("S1")])

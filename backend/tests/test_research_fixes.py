@@ -450,3 +450,21 @@ def test_the_pdf_marks_an_evidence_only_report_on_the_cover(monkeypatch):
     assert pdf.render_pdf(r)[:4] == b"%PDF"
     assert any(t.startswith("EVIDENCE ONLY") for t in seen[:6])  # on the cover
     assert any("could not write it" in t for t in seen)  # and the reason, in the summary
+
+
+# ------------------------------------------------------------------ source identity (beta)
+
+
+def test_a_dropped_source_id_is_never_reused():
+    from app.research.evidence import EvidenceRegistry
+
+    reg = EvidenceRegistry()
+    a = reg.add(type="web", provider="tavily", title="A", url="https://a.example/")
+    b = reg.add(type="web", provider="tavily", title="B", url="https://b.example/")
+    c = reg.add(type="web", provider="tavily", title="C", url="https://c.example/")
+    reg.drop(b.id)
+    d = reg.add(type="web", provider="tavily", title="D", url="https://d.example/")
+    assert d.id not in {a.id, b.id, c.id}
+    assert reg.get(c.id).title == "C" and reg.get(c.id).url == "https://c.example/"  # not overwritten
+    assert reg.consistent("https://c.example/", [c.id]) == [c.id]
+    assert reg.consistent("https://c.example/", [d.id]) == []

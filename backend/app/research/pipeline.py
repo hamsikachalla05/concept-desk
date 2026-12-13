@@ -264,6 +264,7 @@ class ResearchPipeline:
         await self.progress("interpret", "running", "Identifying competitors and related research")
         competitors, paper_notes = await self._interpret(idea, profile)
         competitors = await self._official_sites(client, competitors)
+        competitors = self._check_identity(competitors)
         self.registry.product_domains = {registrable_domain(c.url) for c in competitors}
         self._check_needs()
         await self._read_full_pages(client, competitors)
@@ -706,6 +707,18 @@ class ResearchPipeline:
             else:
                 comps.append(comp)
         return self._merge_competitors(comps)[:10]
+
+    def _check_identity(self, comps: list[Competitor]) -> list[Competitor]:
+        """Each product must be shown with a source whose URL is the product's own link; otherwise it is dropped."""
+        kept = []
+        for c in comps:
+            ids = [i for i in c.source_ids if self.registry.get(i)]
+            if not self.registry.consistent(c.url, ids):
+                self.registry.flag("error", f"Competitor '{c.name}' cites {', '.join(c.source_ids) or 'no source'}, whose address is not {c.url}; dropped.")
+                continue
+            c.source_ids = ids
+            kept.append(c)
+        return kept
 
     async def _official_sites(self, client: httpx.AsyncClient, comps: list[Competitor]) -> list[Competitor]:
         """Prefer a product's own website over the shop, store, directory or article we found it on."""

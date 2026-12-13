@@ -56,14 +56,10 @@ def test_live_runs_replay_with_the_same_dimensions_and_rules(key):
         assert (s.value is None) == (s.state == "withheld")
 
 
-def test_gcace_closest_match_now_overlaps_on_method():
-    scores, record = replay("gcace")
+def test_gcace_mentions_do_not_raise_method_overlap():
+    _scores, record = replay("gcace")
     s44 = next(c for c in record.comparisons if c.source_id == "S44")
-    assert s44.overlap["methodology"] >= 3 and len(s44.covers) > 1 and s44.notes
-    sim = next(s for s in scores if s.key == "similarity")
-    old = before("gcace")["similarity"]
-    assert sim.value >= old.value  # more overlap found in the same source; never less
-
+    assert not any("raised" in n for n in s44.notes)
 
 def test_velnora_margin_still_sets_economic_sustainability_to_zero():
     scores, _ = replay("velnora")

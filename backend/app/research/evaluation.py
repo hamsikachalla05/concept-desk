@@ -34,7 +34,6 @@ from ..schemas import (
     Source,
 )
 from . import rubrics as rb
-from .integrity import covers as _names
 from .scoring import _owner, source_quality
 
 DISCLAIMER = ("A heuristic assessment: criterion ratings (0-4) against written anchors, combined with fixed weights. It is not a validated "
@@ -164,13 +163,6 @@ def whole_overlap(overlap: dict[str, int | None]) -> tuple[int | None, float]:
     return weighted((c.weight, overlap.get(c.key)) for c in rb.SIMILARITY.criteria)
 
 
-def _floor(ov: dict[str, int | None], key: str, to: int, why: str, notes: list[str]) -> None:
-    if ov.get(key) is None or ov[key] < to:  # type: ignore[operator]
-        before = ov.get(key)
-        ov[key] = to
-        notes.append(f"{key} overlap raised from {'unrated' if before is None else before} to {to}: {why}")
-
-
 def _consistent(ov: dict[str, int | None], covers: set[str], contributions: list[Contribution], notes: list[str]) -> None:
     """Overlap a source cannot have when it matches no core contribution. Three levels:
     - problem-level similarity (no contribution matched): it cannot deliver part of the contribution (at most 1);
@@ -218,15 +210,8 @@ def compare(items: list[tuple[str, str, str, Any, list[str]]], contributions: li
         named = [str(x) for x in (sources[sid].metadata.get("components") or [])][:8]
         notes: list[str] = []
         covers = {c for c in cov if c in ids}
-        if named:
-            n = len(named)
-            why = f"the source's own text names {n} of the idea's key components ({', '.join(named[:3])})"
-            _floor(ov, "methodology", 3 if n >= 2 else 2, why, notes)
-            _floor(ov, "capability", 3 if n >= 2 else 2, why, notes)
-            hit = {c.id for c in contributions if any(_names(x, c.text) for x in named)}
-            if hit - covers:
-                notes.append(f"counted as covering {', '.join(sorted(hit - covers))}: they contain components the source names")
-            covers |= hit
+        if named:  # recorded for the reader only: naming a component is not using the same method
+            notes.append(f"the source's own text mentions {', '.join(named[:3])}; a mention alone is not counted as overlap")
         if cores and not (covers & cores):
             _consistent(ov, covers, contributions, notes)
         value, share = whole_overlap(ov)
