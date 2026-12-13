@@ -128,7 +128,7 @@ function ReportCovers() {
 
 const STEPS = [
   { n: '1. Write it down', tone: 'text-secondary', title: 'No polished pitch needed', body: 'A working title and a short description are enough. Add the problem, audience and approach if you have them.' },
-  { n: '2. Research', tone: 'text-primary', title: 'Real sources, clearly labelled', body: 'We search the web, GitHub, OpenAlex and Semantic Scholar, check every claim against its source, and say plainly when evidence is thin.' },
+  { n: '2. Research', tone: 'text-primary', title: 'Real sources, clearly labelled', body: 'We search the web, GitHub and OpenAlex, check claims against sources and flag gaps in the evidence.' },
   { n: '3. Keep it on My Desk', tone: 'text-tertiary', title: 'Private to this browser', body: 'Revisit reports, run them again, download a PDF, or delete everything whenever you like.' },
 ]
 

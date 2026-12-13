@@ -52,6 +52,7 @@ class Idea(Base):
     solution: Mapped[str | None] = mapped_column(Text, nullable=True)
     category: Mapped[str] = mapped_column(String(32), default="other")
     tech_preferences: Mapped[str | None] = mapped_column(Text, nullable=True)
+    pdf_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     bookmarked: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
@@ -172,7 +173,28 @@ def reset_engine() -> None:
 
 
 def init_db() -> None:
-    Base.metadata.create_all(get_engine())
+    engine = get_engine()
+    Base.metadata.create_all(engine)
+    _add_missing_columns(engine)
+
+
+# Columns added after a table was first created. create_all() makes new tables only, so an
+# existing database gets these here (Supabase: supabase/migrations/0004_pdf_notes.sql).
+ADDED_COLUMNS = {"ideas": {"pdf_notes": "TEXT"}}
+
+
+def _add_missing_columns(engine) -> None:
+    from sqlalchemy import inspect, text
+
+    insp = inspect(engine)
+    for table, cols in ADDED_COLUMNS.items():
+        if not insp.has_table(table):
+            continue
+        have = {c["name"] for c in insp.get_columns(table)}
+        for name, kind in cols.items():
+            if name not in have:
+                with engine.begin() as conn:
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {kind}"))
 
 
 def session_scope() -> Session:

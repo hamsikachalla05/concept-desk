@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ..schemas import METHODOLOGY, Claim, Report
+from ..schemas import Claim, Report, current_methodology
 
 EVIDENCE_ONLY = "This is an evidence-only report, not a complete AI analysis"
 PARTIAL = "Part of the AI analysis did not run"
@@ -26,8 +26,9 @@ def partial_notice(why: str) -> str:
 
 
 def outdated_notice() -> str:
-    return (f"{OUTDATED}. Its scores and evidence labels were worked out differently and are less strict than today's, "
-            "so don't compare them with newer reports. Run it again to update it.")
+    return (f"{OUTDATED}, which gave numerical scores. Concept Desk now writes a qualitative assessment instead; this report's "
+            "scores are kept only as a historical record, not as a current assessment, and its evidence labels were less strict. "
+            "Run it again for the current analysis.")
 
 
 def is_outdated(report: dict | Report | None) -> bool:
@@ -35,7 +36,7 @@ def is_outdated(report: dict | Report | None) -> bool:
         return False
     made_with = report.get("methodology") if isinstance(report, dict) else report.methodology
     demo = report.get("is_demo") if isinstance(report, dict) else report.is_demo
-    return not demo and made_with != METHODOLOGY
+    return not demo and made_with != current_methodology()
 
 
 def with_notices(report: Report) -> Report:

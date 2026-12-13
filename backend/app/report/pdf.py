@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import re
 from html import escape
 from pathlib import Path
 
@@ -103,8 +104,15 @@ def render_pdf(report: Report) -> bytes:
     story: list = []
     idea = report.idea
 
-    def section(n: int, title: str) -> None:
-        story.append(Paragraph(f"<font color='#{POWDER.hexval()[2:]}'>{n:02d}</font>&nbsp;&nbsp;{escape(title)}", st["h2"]))
+    counter = [0]
+
+    def section(_n: int, title: str) -> None:  # numbered in order, so an added section never leaves a gap
+        counter[0] += 1
+        story.append(Paragraph(f"<font color='#{POWDER.hexval()[2:]}'>{counter[0]:02d}</font>&nbsp;&nbsp;{escape(title)}", st["h2"]))
+
+    def cited(text: str) -> str:
+        return re.sub(r"\(?\b(S\d{1,3})\b\)?", lambda m: f"<font color='#{CLAY.hexval()[2:]}'>[{m.group(1)}]</font>" if m.group(1) in src_ids else "",
+                      escape(text))
 
     # Cover ---------------------------------------------------------------------
     story += [Spacer(1, 30 * mm), Paragraph("concept desk.", st["title"]),
@@ -114,7 +122,8 @@ def render_pdf(report: Report) -> bytes:
     if report.mode == "evidence_only":
         story += [Paragraph("EVIDENCE ONLY: this is not a complete AI analysis. See the first line of the summary.", st["demo"]), Spacer(1, 6 * mm)]
     if is_outdated(report):
-        story += [Paragraph("EARLIER METHOD: scores and evidence labels were worked out differently. Run it again to update it.", st["demo"]), Spacer(1, 6 * mm)]
+        story += [Paragraph("EARLIER METHOD: made with an earlier, score-based method. Its scores are kept at the end as a historical record "
+                            "only, not as a current assessment. Run it again for the current written analysis.", st["demo"]), Spacer(1, 6 * mm)]
     story += [Paragraph("Research report", st["h3"]),
               Paragraph(escape(idea.title), ParagraphStyle("it", parent=st["title"], fontSize=24, leading=28)),
               Spacer(1, 4 * mm), Paragraph(escape(idea.description), st["body"]), Spacer(1, 8 * mm),
@@ -128,6 +137,30 @@ def render_pdf(report: Report) -> bytes:
     p = report.profile
     section(1, "Executive summary")
     story += [claim(c) for c in report.executive_summary]
+    if report.sections:
+        section(2, "Assessment")
+        story.append(Paragraph("Five parts, each with its reasoning, the sources behind it, what the evidence cannot show, and what to do "
+                               "next. There are no scores; absence from a small search is never taken as proof.", st["small"]))
+        for q in report.sections:
+            block = [Paragraph(escape(q.title) + (" <font size='7.5'>(written from the evidence alone)</font>" if q.written_by == "evidence" else ""),
+                               ParagraphStyle("qh", parent=st["h3"], fontSize=11.5, leading=14, textColor=OXBLOOD, spaceBefore=8)),
+                     Paragraph(cited(q.assessment), st["body"])]
+            if q.key == "originality":
+                block.append(table([["Proposed contribution", "Demonstrated so far"],
+                                    [escape(q.proposed or "Not stated in the submission."),
+                                     escape(q.demonstrated or "Nothing demonstrated yet, according to the submission.")]], [W / 2, W / 2]))
+            if q.evidence:
+                block.append(Paragraph("Evidence", st["h3"]))
+                block.append(table([["Source", "Role", "What it shows"]] +
+                                   [[f"[{e.source_id}]", e.role, Paragraph(escape(e.shows) + (f' <i>"{escape(e.quote)}"</i>' if e.quote_checked and e.quote else ""),
+                                                                           st["cell"])] for e in q.evidence],
+                                   [14 * mm, 30 * mm, W - 44 * mm]))
+            for title, items in (("Limitations and uncertainty", q.limitations), ("Recommendations", q.recommendations)):
+                if items:
+                    block.append(Paragraph(title, st["h3"]))
+                    block += [Paragraph(f"· {cited(i)}", st["body"]) for i in items]
+            story.append(KeepTogether(block[:3]))
+            story += block[3:]
     section(2, "Understanding your idea")
     story.append(table([["Aspect", "Summary"], ["Core problem", escape(p.core_problem)], ["Proposed solution", escape(p.proposed_solution)],
                         ["Main functionality", escape(p.main_functionality)], ["Key features", escape("; ".join(p.key_features))],
@@ -158,7 +191,7 @@ def render_pdf(report: Report) -> bytes:
     section(6, "Open-source alternatives")
     if report.open_source:
         story.append(table([["Repository", "Description", "Stars", "Language", "Updated", "Src"]] +
-                           [[escape(r.full_name), escape(r.description or "-"), str(r.stars if r.stars is not None else "-"), r.language or "-",
+                           [[escape(r.full_name), escape(" ".join(filter(None, [r.description, r.relevance_note])) or "-"), str(r.stars if r.stars is not None else "-"), r.language or "-",
                              (r.updated_at or "-")[:10], f"[{r.source_id}]"] for r in report.open_source],
                            [40 * mm, W - 102 * mm, 14 * mm, 18 * mm, 18 * mm, 12 * mm]))
     else:
@@ -180,7 +213,8 @@ def render_pdf(report: Report) -> bytes:
 
     section(9, "Technical feasibility")
     f = report.feasibility
-    story.append(Paragraph(f"Overall complexity: <b>{f.complexity}</b>", st["body"]))
+    if f.complexity:
+        story.append(Paragraph(f"Overall complexity: <b>{f.complexity}</b>", st["body"]))
     story.append(table([["Factor", "Level", "Why"]] + [[escape(x.name), x.level, escape(x.note)] for x in f.factors],
                        [40 * mm, 18 * mm, W - 58 * mm]))
     for title, items in (("External APIs", f.external_apis), ("Data dependencies", f.data_dependencies),
@@ -213,14 +247,24 @@ def render_pdf(report: Report) -> bytes:
     section(16, "Final assessment")
     story += [claim(c) for c in report.final_assessment]
 
-    story.append(PageBreak())
-    story.append(Paragraph("Scoring methodology", st["h2"]))
-    story.append(Paragraph("Scores are transparent heuristics computed from the sources retrieved for this report. "
-                           "They are not probabilities and do not predict commercial success.", st["small"]))
+    if report.scores:
+        story.append(PageBreak())
+        story.append(Paragraph("Earlier scores (historical)", st["h2"]))
+        story.append(Paragraph("Made with an earlier, score-based method that Concept Desk no longer uses. Kept for reference only: they are "
+                               "not a current assessment and cannot be compared with new reports. They were transparent heuristics over the "
+                               "sources retrieved, not probabilities or predictions of success.", st["small"]))
+    if any(s.engine == "v2" for s in report.scores):  # (only for earlier reports)
+        story.append(Paragraph("Each dimension is rated separately on written 0-4 criteria; there is no overall score. Criteria without "
+                               "enough evidence are left unrated, never counted as 0. The weights and the 60% coverage threshold are an "
+                               "unvalidated heuristic.", st["small"]))
     for s in report.scores:
+        if s.engine == "v2":
+            story += _v2_score(s, st, table, W)
+            continue
         story.append(KeepTogether([
             Paragraph(f"<b>{escape(s.name)}: {f'{s.value}/100' if s.value is not None else 'not scored'}</b> ({s.band}, confidence {s.confidence})", st["body"]),
             Paragraph(f"Method: {escape(s.method)}", st["small"]),
+            *([Paragraph("Criteria: " + escape("; ".join(s.criteria)), st["small"])] if s.criteria else []),
             Paragraph(f"Inputs: {escape(str(s.inputs))}", st["small"]),
             Paragraph(escape(s.explanation), st["small"]), Spacer(1, 5)]))
 
@@ -270,3 +314,41 @@ def render_pdf(report: Report) -> bytes:
                             title=f"Concept Desk report: {idea.title}", author="Concept Desk")
     doc.build(story, onFirstPage=frame, onLaterPages=frame)
     return buf.getvalue()
+
+
+STATUS_TEXT = {"supported": "from sources", "submission_only": "from the submission only", "insufficient": "insufficient evidence"}
+
+
+def _v2_score(s, st, table, W) -> list:
+    """One Evaluation Engine V2 dimension: state, criteria with weights and ratings, evidence, confidence."""
+    head = f"{s.value}/100" if s.value is not None else "withheld"
+    out = [Paragraph(f"<b>{escape(s.name)}: {head}</b> ({escape(s.state or '')}, confidence {s.confidence})", st["body"])]
+    if s.higher_is:
+        out.append(Paragraph(f"Higher means {escape(s.higher_is)}.", st["small"]))
+    out.append(Paragraph(escape(s.explanation), st["small"]))
+    for n in s.notes:
+        out.append(Paragraph(escape(n), st["small"]))
+    for v in s.variants:
+        out.append(Paragraph(f"{escape(v.label)}: {v.value if v.value is not None else 'withheld'} ({v.state})", st["small"]))
+    rows = [["Criterion (weight)", "Rating", "Basis and evidence"]]
+    prop = {c.key: c for v in s.variants if v.key == "proposed" for c in v.criteria_detail}
+    for c in s.criteria_detail:
+        ev = "; ".join(f"[{e.source_id}] {e.exists}" + (" (quote found)" if e.quote_checked else "") for e in c.evidence)
+        basis = "not part of this idea" if not c.applicable else STATUS_TEXT.get(c.status, c.status)
+        note = " ".join(filter(None, [basis, f"Counts as: {escape(c.role)}." if c.role and c.applicable else "", ev,
+                                      escape(c.reasoning[:300]), *(f"Adjusted: {escape(a)}" for a in c.adjustments)]))
+        rows.append([f"{escape(c.name)} ({round(c.weight * 100)}%{', essential' if c.essential else ''})",
+                     "n/a" if not c.applicable else ("not rated" if c.rating is None else f"{c.rating}/4")
+                     + (f" (if claims hold: {prop[c.key].rating}/4)" if c.key in prop and prop[c.key].rating is not None else ""), note])
+    out.append(table(rows, [W * 0.32, 18 * mm, W * 0.68 - 18 * mm]))
+    if s.confidence_parts:
+        out.append(Paragraph("Confidence: " + ", ".join(f"{k.replace('_', ' ')} {round(v * 100)}%" for k, v in s.confidence_parts.items()), st["small"]))
+    for c in s.confidence_caps:
+        out.append(Paragraph(f"Capped: {escape(c)}", st["small"]))
+    for lim in s.limitations:
+        out.append(Paragraph(f"Limitation: {escape(lim)}", st["small"]))
+    if s.next_action:
+        out.append(Paragraph(f"<b>Next:</b> {escape(s.next_action)}", st["small"]))
+    out.append(Paragraph(f"Method: {escape(s.method)}", st["small"]))
+    out.append(Spacer(1, 6))
+    return out

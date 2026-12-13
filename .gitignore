@@ -25,3 +25,14 @@ __pycache__/
 .claude/
 .DS_Store
 changed-files-*.txt
+
+# Private benchmark reports, PDFs and submissions: kept on this machine only
+private/
+
+# Uploaded or generated documents and private report bundles: never commit
+/uploads/
+/backend/uploads/
+/exports/
+/backend/exports/
+*.pdf
+docs/quality/runs_*.json.gz

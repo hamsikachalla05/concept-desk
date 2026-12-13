@@ -14,6 +14,7 @@ export interface IdeaIn {
   solution?: string | null
   category: Category
   tech_preferences?: string | null
+  pdf_notes?: string | null
 }
 
 export interface Source {
@@ -68,6 +69,7 @@ export interface FeatureComparison {
 }
 
 export interface Repo {
+  relevance_note?: string | null
   full_name: string; owner: string; name: string; description?: string | null; url: string
   stars?: number | null; language?: string | null; updated_at?: string | null; source_id: string; relevance: number; label: EvidenceLabel
 }
@@ -78,17 +80,64 @@ export interface Paper {
   relevance: number; cross_verified: boolean; explanation: Claim
 }
 
+export type ScoreState = 'scored' | 'provisional' | 'withheld'
+
+export interface EvidenceRef { source_id: string; exists: string; quote: string; quote_checked: boolean }
+
+export interface CriterionResult {
+  key: string; name: string; weight: number; essential: boolean; basis: string
+  /** 0-4; null = insufficient evidence, never counted as 0 */
+  rating: number | null
+  status: 'supported' | 'submission_only' | 'insufficient'
+  anchor?: string | null; reasoning: string; evidence: EvidenceRef[]; adjustments: string[]
+  benefit?: 'proposed' | 'demonstrated' | 'n/a' | null; contradicted_by: string[]
+  /** Novelty innovation axes (from 13 Dec 2026): whether the idea makes this kind of contribution, and how the axis counted. */
+  applicable?: boolean; role?: string | null
+}
+
+export interface ScoreVariant { key: string; label: string; value: number | null; state: ScoreState; coverage: number; criteria_detail: CriterionResult[] }
+
 export interface Score {
   key: string; name: string; value: number | null; band: Level | 'insufficient'; criteria: string[]; method: string
   inputs: Record<string, unknown>; explanation: string; source_ids: string[]; confidence: Confidence; disclaimer: string
+  /** Evaluation engine V2 fields; absent on older reports. */
+  engine?: 'v1' | 'v2'; state?: ScoreState | null; coverage?: number | null; higher_is?: string | null; rubric?: string | null
+  criteria_detail?: CriterionResult[]; confidence_parts?: Record<string, number>; confidence_caps?: string[]
+  limitations?: string[]; next_action?: string | null; variants?: ScoreVariant[]
+  /** Descriptive labels: the rubric used and why, research maturity. */
+  notes?: string[]
 }
 
 export interface Feasibility {
-  complexity: Level
+  complexity: Level | null
   factors: { name: string; level: Level; note: string }[]
   external_apis: string[]; data_dependencies: string[]; bottlenecks: string[]; security: string[]
   effort_estimate: Claim
   building_blocks: string[]
+}
+
+export type SourceRole = 'direct competitor' | 'partial overlap' | 'transferable research' | 'background'
+
+export interface SectionEvidence {
+  source_id: string
+  role: SourceRole
+  shows: string
+  quote: string
+  quote_checked: boolean
+  role_note?: string | null
+}
+
+/** One dimension of the analysis in words: reasoning, cited evidence, limits and next steps. No rating. */
+export interface QualitativeSection {
+  key: 'originality' | 'existing_work' | 'differentiation' | 'feasibility' | 'potential'
+  title: string
+  assessment: string
+  proposed?: string | null
+  demonstrated?: string | null
+  evidence: SectionEvidence[]
+  limitations: string[]
+  recommendations: string[]
+  written_by: 'model' | 'evidence'
 }
 
 export interface Report {
@@ -116,7 +165,10 @@ export interface Report {
   roadmap: { phase: string; duration: string; items: string[] }[]
   risks: { risk: string; severity: Level; mitigation: string; label: EvidenceLabel }[]
   final_assessment: Claim[]
+  /** Only reports made with the earlier score-based method have scores. */
   scores: Score[]
+  /** The qualitative analysis (from methodology 2026-12-13.q1). */
+  sections?: QualitativeSection[]
   sources: Source[]
   limitations: { retrieved_at: string; providers: ProviderStatus[]; searches: SearchRecord[]; notes: string[] }
   validation: ValidationFlag[]
@@ -158,3 +210,28 @@ export const CATEGORIES: { value: Category; label: string }[] = [
   { value: 'other', label: 'Other' },
 ]
 export const categoryLabel = (c: string) => CATEGORIES.find((x) => x.value === c)?.label ?? c
+
+// ------------------------------------------------------------------ PDF upload
+
+export type VisualStatus = 'read_by_ocr' | 'read_from_text_layer' | 'decorative_skipped' | 'needs_ai' | 'not_interpreted' | 'interpreted_by_ai' | 'not_processed'
+export interface PdfVisual {
+  id: string; page: number; kind: 'image' | 'drawing' | 'page_scan'; area_pct: number; status: VisualStatus; reason: string
+  ocr_text: string; ocr_words: number; ai_candidate: boolean; preview: string | null; preview_note?: string | null; ai_reading?: string | null
+}
+export interface PdfPage { page: number; kind: 'text' | 'scanned' | 'mixed' | 'visual' | 'blank' | 'not_processed'; text: string; notes: string[] }
+export interface FieldDraft { value: string; pages: number[]; flags: string[]; alternatives?: string[] }
+export interface PdfDraft {
+  method: 'local' | 'ai'; fields: Partial<Record<DraftField, FieldDraft>>; category?: Category | null
+  omitted: string[]; flags: string[]; provider?: string | null
+}
+export type DraftField = 'title' | 'description' | 'problem' | 'audience' | 'solution' | 'tech_preferences' | 'pdf_notes'
+export interface PdfUpload {
+  ticket: string | null; ticket_expires_minutes: number; filename: string; page_count: number; pages: PdfPage[]; visuals: PdfVisual[]
+  draft: PdfDraft; limitations: string[]; ocr_available: boolean; seconds: number
+}
+export interface ProviderPolicy { provider: string; label: string; receives: 'text and images' | 'text only'; policy: string; url: string }
+export interface UploadInfo {
+  max_bytes: number; max_pages: number; ocr_available: boolean; ocr_languages: string[]; vision_available: boolean
+  max_vision_images: number; providers: ProviderPolicy[]; consent_version: string; retention: string
+}
+export interface PdfDraftResult { draft: PdfDraft; visuals: PdfVisual[]; limitations: string[] }

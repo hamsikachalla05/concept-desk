@@ -18,6 +18,7 @@ import time
 import httpx
 
 from app.config import get_settings
+from app.research.adapters.semantic_scholar import SemanticScholarAdapter
 from app.http import USER_AGENT, sanitize, ssl_context
 
 PROXY_VARS = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "all_proxy", "no_proxy",
@@ -53,8 +54,14 @@ async def main() -> None:
     print("Proxy/CA environment variables present:", [v for v in PROXY_VARS if os.environ.get(v)] or "none")
     print("httpx sees proxies via system settings:", bool(httpx._utils.get_environment_proxies()))  # type: ignore[attr-defined]
 
+    scholar = SemanticScholarAdapter()
+    enabled, reason = scholar.availability()
+    if not enabled:
+        print("Semantic Scholar not searched.", reason)
     print("\nDNS:")
     for host in ("api.tavily.com", "api.github.com", "api.openalex.org", "api.semanticscholar.org", "generativelanguage.googleapis.com"):
+        if host == "api.semanticscholar.org" and not enabled:
+            continue
         try:
             infos = socket.getaddrinfo(host, 443, proto=socket.IPPROTO_TCP)
             fams = sorted({"IPv6" if i[0] == socket.AF_INET6 else "IPv4" for i in infos})
@@ -75,12 +82,16 @@ async def main() -> None:
             probe(c, "tavily", "POST", "https://api.tavily.com/search", json=tav, headers=tav_headers),
             probe(c, "github", "GET", "https://api.github.com/search/repositories", params={"q": "idea validation", "per_page": 1}, headers=gh_headers),
             probe(c, "openalex", "GET", "https://api.openalex.org/works", params={"search": "prior art search", "per-page": 1}),
-            probe(c, "semantic_scholar", "GET", "https://api.semanticscholar.org/graph/v1/paper/search", params={"query": "prior art search", "limit": 1}),
         )
-        print("\nSame requests one at a time:")
+        if enabled:
+            try:
+                await scholar.search(c, "prior art search", 1)
+                print("Semantic Scholar authenticated search succeeded")
+            except Exception as exc:
+                print("Semantic Scholar failed", type(exc).__name__, getattr(exc, "status", None))
+        print("\nCore requests one at a time:")
         await probe(c, "tavily", "POST", "https://api.tavily.com/search", json=tav, headers=tav_headers)
         await probe(c, "github", "GET", "https://api.github.com/search/repositories", params={"q": "idea validation", "per_page": 1}, headers=gh_headers)
-        await probe(c, "semantic_scholar", "GET", "https://api.semanticscholar.org/graph/v1/paper/search", params={"query": "prior art search", "limit": 1})
 
 
 if __name__ == "__main__":

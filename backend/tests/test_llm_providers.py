@@ -198,12 +198,44 @@ async def test_bad_key_disables_only_that_provider(keys, naps):
 
 
 @respx.mock
-async def test_outage_and_timeout_get_one_retry_each(keys, naps):
+async def test_an_outage_gets_one_retry_but_a_timeout_moves_on(keys, naps):
+    """A quick 503 is often momentary; a request that ran out of time would only do so again (twice the wait)."""
     g = respx.post(GEMINI_FAST).mock(return_value=httpx.Response(503))
     q = respx.post(prov.GROQ_URL).mock(side_effect=httpx.ReadTimeout("slow"))
     o = respx.post(prov.OPENROUTER_URL).mock(return_value=openai_ok({"word": "openrouter"}))
     assert (await ask(get_llm())).word == "openrouter"
-    assert (g.call_count, q.call_count, o.call_count) == (2, 2, 1)
+    assert (g.call_count, q.call_count, o.call_count) == (2, 1, 1)
+
+
+@respx.mock
+async def test_a_slow_503_moves_on_without_retry(keys, naps, monkeypatch):
+    """A 503 that took 41 s to arrive is not retried: another try would likely cost as long again."""
+    clock = [1000.0]
+    monkeypatch.setattr(router_mod, "_clock", lambda: clock[0])
+
+    def slow(request):
+        clock[0] += 41.0
+        return httpx.Response(503)
+
+    g = respx.post(GEMINI_FAST).mock(side_effect=slow)
+    respx.post(prov.GROQ_URL).mock(return_value=openai_ok({"word": "groq"}))
+    assert (await ask(get_llm())).word == "groq"
+    assert g.call_count == 1
+
+
+def test_retry_rule_for_transient_errors():
+    llm = FallbackLLM([])
+    llm._started, llm.budget, llm.spent, llm.deadline = time.monotonic(), 120.0, 0.0, None
+    err = prov.ProviderError("unavailable", "503", status=503)
+    p = type("P", (), {"name": "x"})()
+    assert llm._retry_delay(p, "m", err, 0, 0, 0, elapsed=0.4) == 1.0   # quick: one retry
+    assert llm._retry_delay(p, "m", err, 0, 0, 0, elapsed=12.0) is None  # slow: move on
+    assert llm._retry_delay(p, "m", err, 0, 1, 0, elapsed=0.4) is None   # already retried once
+    llm.budget = 1.5
+    assert llm._retry_delay(p, "m", err, 0, 0, 0, elapsed=0.4) is None   # not enough time left for another try
+    timed = prov.ProviderError("unavailable", "timed out", timed_out=True)
+    llm.budget = 120.0
+    assert llm._retry_delay(p, "m", timed, 0, 0, 0, elapsed=0.1) is None
 
 
 @respx.mock
@@ -431,7 +463,9 @@ SYNTH_LIE = {
 
 @respx.mock
 async def test_fallback_providers_get_the_same_evidence_checks(use, naps):
-    use(GROQ_API_KEY=KEYS["GROQ_API_KEY"])
+    # Isolate evidence checks from request ceilings and the new rolling minute allowance.
+    use(GROQ_API_KEY=KEYS["GROQ_API_KEY"], LLM_REQUEST_TOKEN_LIMITS="",
+        LLM_CAPABILITIES=json.dumps({f"groq:openai/gpt-oss-{size}b": {"tpm": None} for size in (20, 120)}))
 
     def reply(request):
         name = json.loads(request.content)["response_format"]["json_schema"]["name"]

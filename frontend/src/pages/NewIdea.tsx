@@ -1,15 +1,16 @@
 import { ArrowRight, CircleAlert, Info, LoaderCircle, ShieldCheck } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import PdfImport, { type DraftValues } from '../components/PdfImport'
 import { api, ApiError } from '../lib/api'
 import { CATEGORIES, type Category, type Health, type IdeaIn } from '../lib/types'
 
 const DRAFT_KEY = 'concept-desk:draft'
 
-type Form = { title: string; description: string; problem: string; audience: string; solution: string; category: Category; tech_preferences: string }
-const EMPTY: Form = { title: '', description: '', problem: '', audience: '', solution: '', category: 'software', tech_preferences: '' }
+type Form = { title: string; description: string; problem: string; audience: string; solution: string; category: Category; tech_preferences: string; pdf_notes: string }
+const EMPTY: Form = { title: '', description: '', problem: '', audience: '', solution: '', category: 'software', tech_preferences: '', pdf_notes: '' }
 
-const LIMITS = { title: [3, 120], description: [20, 2000], problem: [0, 1000], audience: [0, 500], solution: [0, 1000], tech_preferences: [0, 300] } as const
+const LIMITS = { title: [3, 120], description: [20, 2000], problem: [0, 1000], audience: [0, 500], solution: [0, 1000], tech_preferences: [0, 300], pdf_notes: [0, 3000] } as const
 
 export function validate(f: Form): Partial<Record<keyof Form, string>> {
   const e: Partial<Record<keyof Form, string>> = {}
@@ -28,8 +29,8 @@ export default function NewIdea() {
     const prefill = (loc.state as { title?: string } | null)?.title
     try {
       const saved = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null') as Form | null
-      if (prefill) return { ...(saved ?? EMPTY), title: prefill.slice(0, 120) }
-      return saved ?? EMPTY
+      if (prefill) return { ...EMPTY, ...(saved ?? {}), title: prefill.slice(0, 120) }
+      return { ...EMPTY, ...(saved ?? {}) }
     } catch {
       return { ...EMPTY, title: prefill ?? '' }
     }
@@ -52,7 +53,7 @@ export default function NewIdea() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
-    setTouched({ title: true, description: true, problem: true, audience: true, solution: true, tech_preferences: true })
+    setTouched({ title: true, description: true, problem: true, audience: true, solution: true, tech_preferences: true, pdf_notes: true })
     if (Object.keys(errors).length) {
       document.getElementById(`f-${Object.keys(errors)[0]}`)?.focus()
       return
@@ -67,6 +68,7 @@ export default function NewIdea() {
       audience: form.audience.trim() || null,
       solution: form.solution.trim() || null,
       tech_preferences: form.tech_preferences.trim() || null,
+      pdf_notes: form.pdf_notes.trim() || null,
     }
     try {
       const a = await api.create(body)
@@ -92,6 +94,8 @@ export default function NewIdea() {
       </div>
 
       <form onSubmit={submit} noValidate className="flex flex-col gap-8">
+        <PdfImport current={form as DraftValues} onApply={(v) => setForm((f) => ({ ...f, ...v }))} />
+
         <div className="panel flex flex-col gap-6 p-6 sm:p-8">
           <Field id="title" label="Idea title" required hint="A short, descriptive working title." value={form.title} max={120}
             error={touched.title ? errors.title : undefined}>
@@ -146,6 +150,11 @@ export default function NewIdea() {
             <input id="f-tech_preferences" className="field" value={form.tech_preferences} maxLength={300}
               placeholder="e.g. React Native, Python, Whisper" onChange={(e) => set('tech_preferences')(e.target.value)}
               aria-describedby="e-tech_preferences" />
+          </Field>
+          <Field id="pdf_notes" label="Notes from your PDF" hint="Details from your PDF that fit no other field. Filled when you start from a PDF; edit freely. The research reads these too."
+            value={form.pdf_notes} max={3000} error={touched.pdf_notes ? errors.pdf_notes : undefined}>
+            <textarea id="f-pdf_notes" rows={5} className="field resize-y" value={form.pdf_notes} maxLength={3000}
+              onChange={(e) => set('pdf_notes')(e.target.value)} aria-describedby="h-pdf_notes e-pdf_notes" />
           </Field>
         </fieldset>
 

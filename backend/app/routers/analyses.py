@@ -5,19 +5,21 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import time
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
-from .. import cache, limits
+from .. import cache, limits, stats
 from ..config import get_settings
 from ..db import Analysis, Idea, SearchLog, SourceRow, get_db, session_scope, utcnow
-from ..http import log_safely
+from ..http import SecureClientError, log_safely
 from ..llm.client import LLMClient
 from ..ratelimit import RateLimiter
 from ..report.notices import EVIDENCE_ONLY, OUTDATED, is_outdated, with_notices
+from ..report.exports import Busy, exports
 from ..report.pdf import render_pdf
 from ..research.pipeline import ResearchPipeline, research_failure
 from ..schemas import (AnalysisIn, AnalysisOut, AnalysisSummary, BookmarkIn, DeskDeletedOut, IdeaIn, ProgressEvent, Report,
@@ -86,7 +88,7 @@ desk_id = desk_session  # every private endpoint depends on this
 def _idea_in(idea: Idea) -> IdeaIn:
     return IdeaIn.model_construct(
         title=idea.title, description=idea.description, problem=idea.problem, audience=idea.audience,
-        solution=idea.solution, category=idea.category, tech_preferences=idea.tech_preferences,
+        solution=idea.solution, category=idea.category, tech_preferences=idea.tech_preferences, pdf_notes=idea.pdf_notes,
     )
 
 
@@ -129,10 +131,42 @@ def _get_owned(db: Session, analysis_id: str, desk: str) -> Analysis:
 # ------------------------------------------------------------------ background run
 
 
+async def _commit(db: Session) -> None:
+    """Commit a run's progress. A remote database (Postgres) is written from a worker thread, so a slow network
+    round trip never holds up other requests; local SQLite is fast and is written in place (it allows one writer)."""
+    if db.get_bind().dialect.name == "sqlite":
+        db.commit()
+    else:
+        await asyncio.to_thread(db.commit)
+
+
+_STAGE_LABELS = {
+    "initialise": "preparing research", "understand": "planning searches",
+    "search": "retrieving sources", "verify": "checking source links",
+    "interpret": "interpreting evidence", "assess": "comparing solutions",
+    "synthesise": "writing the report", "validate": "validating the report",
+    "save": "saving the report",
+}
+
+
+def _failure(exc: Exception, stage: str) -> tuple[str, str]:
+    label = _STAGE_LABELS.get(stage, "processing the report")
+    if isinstance(exc, SecureClientError):
+        return ("secure_connection_initialization",
+                f"Research stopped while {label}. The service could not initialise a secure connection. "
+                "Your idea is saved. The service configuration needs to be checked before retrying.")
+    if isinstance(exc, TimeoutError):
+        return "research_timeout", f"The research took too long while {label}. Please try again."
+    kind = {"save": "persistence_failed", "validate": "report_validation_failed"}.get(stage, "unexpected_internal_error")
+    return kind, f"The research run stopped unexpectedly while {label}. No report was saved."
+
+
 async def _run_analysis(analysis_id: str, force_refresh: bool = False) -> None:
     db = session_scope()
     pipe = None
     fingerprint = None
+    current_stage = "initialise"
+    started = time.monotonic()
     try:
         a = db.get(Analysis, analysis_id)
         if not a:
@@ -144,10 +178,12 @@ async def _run_analysis(analysis_id: str, force_refresh: bool = False) -> None:
         db.commit()
 
         async def progress(stage: str, st: str, message: str) -> None:
+            nonlocal current_stage
+            current_stage = stage
             ev = {"stage": stage, "status": st, "message": message, "at": datetime.now(timezone.utc).isoformat()}
             a.progress = [*(a.progress or []), ev]
             a.stage = stage
-            db.commit()
+            await _commit(db)
 
         pipe = pipeline_factory(progress=progress)
         pipe.force_refresh = force_refresh
@@ -157,6 +193,7 @@ async def _run_analysis(analysis_id: str, force_refresh: bool = False) -> None:
             pipe.notes.append(why[0].upper() + why[1:] + ", so this report was written from evidence-only templates.")
             pipe.notices.append(why)
         report = await asyncio.wait_for(pipe.run(idea), get_settings().report_max_seconds)
+        current_stage = "save"
         failure = research_failure(report)
         if failure:
             # Never present a zero-source investigation as a completed report.
@@ -170,6 +207,7 @@ async def _run_analysis(analysis_id: str, force_refresh: bool = False) -> None:
             a.completed_at = utcnow()
             db.commit()
             log.warning("analysis failed id=%s: no sources were kept", a.id)
+            stats.count("reports_failed")
             return
         a.report = report.model_dump(mode="json")
         a.mode = report.mode
@@ -183,17 +221,23 @@ async def _run_analysis(analysis_id: str, force_refresh: bool = False) -> None:
         for r in report.limitations.searches:
             db.add(SearchLog(analysis_id=a.id, provider=r.provider, query=r.query, status=r.status,
                              result_count=r.result_count, error=r.error, duration_ms=r.duration_ms))
-        db.commit()
+        await _commit(db)
         log.info("analysis completed id=%s mode=%s sources=%d", a.id, report.mode, len(report.sources))
+        stats.count("reports_completed")
+        stats.count("report_ms_total", int((time.monotonic() - started) * 1000))
     except Exception as exc:  # report the failure; never fabricate a report
         db.rollback()
         a = db.get(Analysis, analysis_id)
         if a:
-            log_safely(log, f"analysis failed id={analysis_id}", exc)
+            kind, message = _failure(exc, current_stage)
+            elapsed = int((time.monotonic() - started) * 1000)
+            log_safely(log, f"analysis failed id={analysis_id} stage={current_stage} kind={kind} elapsed_ms={elapsed}", exc)
             a.status = "failed"
-            a.error = "The research took too long and was stopped. Please try again." if isinstance(exc, TimeoutError) else "The research run stopped unexpectedly. No partial report was produced. Please try again."
+            a.stage = current_stage
+            a.error = message
             a.completed_at = utcnow()
             db.commit()
+            stats.count("reports_failed")
     finally:
         llm = getattr(pipe, "llm", None)
         used = llm.generation() if llm else None
@@ -202,6 +246,9 @@ async def _run_analysis(analysis_id: str, force_refresh: bool = False) -> None:
             _forget_if_deleted(analysis_id, fingerprint)
         try:
             limits.add_tokens(used.total_tokens if used else 0)
+            for call in (used.calls if used else []):
+                if call.outcome not in ("cached", "shared"):  # every real attempt, failed ones and fallbacks included
+                    stats.count(f"tokens:{call.provider}", call.total_tokens)
         except Exception as exc:  # noqa: BLE001 - counting must never break a report
             log_safely(log, "could not count tokens", exc)
 
@@ -217,6 +264,16 @@ def _forget_if_deleted(analysis_id: str, fingerprint: str) -> None:
         db.close()
     if gone:
         cache.forget_idea(fingerprint)
+
+
+def _capacity() -> None:
+    """At most MAX_CONCURRENT_REPORTS researched at once on this server (memory, provider limits). Asked before
+    any daily allowance is taken, so a busy answer costs the visitor nothing."""
+    running = sum(1 for t in _tasks.values() if not t.done())
+    if running >= max(1, get_settings().max_concurrent_reports):
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
+                            "Concept Desk is researching other ideas right now. Please try again in a minute; "
+                            "your saved reports are still available.", headers={"Retry-After": "60"})
 
 
 def start_background(analysis_id: str, force_refresh: bool = False) -> None:
@@ -238,6 +295,7 @@ def _delete_ideas(db: Session, ideas: list[Idea]) -> tuple[int, int]:
         fingerprints.add(cache.idea_fingerprint(idea))
         for a in idea.analyses:
             _stop(a.id)
+            exports.forget(a.id)
             n += 1
         db.delete(idea)
     db.commit()
@@ -264,7 +322,10 @@ async def create_analysis(body: AnalysisIn, request: Request, response: Response
         response.headers["Location"] = f"/api/analyses/{running.id}"
         return full(running)
     _hourly(desk, request)
+    _capacity()
     limits.take_report(db, desk, request)
+    stats.count("reports_started")
+    stats.browser_started(desk)
     idea = Idea(desk_id=desk, **body.model_dump(exclude={"force_refresh"}))
     db.add(idea)
     db.flush()
@@ -303,7 +364,10 @@ async def rerun(analysis_id: str, request: Request, body: RerunIn | None = None,
     if running:
         return full(running)
     _hourly(desk, request)
+    _capacity()
     limits.take_report(db, desk, request)
+    stats.count("reports_started")
+    stats.browser_started(desk)
     a = Analysis(idea_id=old.idea_id, desk_id=desk, status="queued", progress=[])
     db.add(a)
     db.commit()
@@ -342,6 +406,7 @@ def delete_analysis(analysis_id: str, desk: str = Depends(desk_id), db: Session 
     idea = a.idea
     fingerprint = cache.idea_fingerprint(idea)
     _stop(a.id)
+    exports.forget(a.id)
     db.delete(a)
     db.flush()
     if not idea.analyses:
@@ -371,7 +436,14 @@ def pdf(analysis_id: str, request: Request, desk: str = Depends(desk_id), db: Se
     if not ok:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, f"Too many downloads. Try again in {retry // 60 + 1} minutes.",
                             headers={"Retry-After": str(retry)})
-    data = render_pdf(with_notices(Report.model_validate(a.report)))
+    report = a.report
+    version = a.completed_at.isoformat() if a.completed_at else "none"
+    try:
+        data = exports.get(a.id, version, lambda: render_pdf(with_notices(Report.model_validate(report))))
+        stats.count("pdf_exports")
+    except Busy:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Many PDFs are being prepared right now. Please try again in a moment.",
+                            headers={"Retry-After": "10"}) from None
     slug = re.sub(r"[^a-z0-9]+", "-", a.idea.title.lower()).strip("-")[:40] or "report"
     return Response(data, media_type="application/pdf",
                     headers={"Content-Disposition": f'attachment; filename="concept-desk-{slug}.pdf"'})

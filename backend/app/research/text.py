@@ -7,6 +7,7 @@ claim-support check. They are deliberately simple and reproducible.
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 import unicodedata
 from collections import Counter
 
@@ -48,6 +49,7 @@ def topic_stem(word: str) -> str:
     return _strip(word, TOPIC_SUFFIXES)
 
 
+@lru_cache(maxsize=50_000)  # the same few thousand words are stemmed tens of thousands of times per report
 def _strip(word: str, suffixes: tuple[str, ...]) -> str:
     w = word.lower()
     for suf in suffixes:

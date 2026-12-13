@@ -12,7 +12,17 @@ from pydantic import BaseModel, Field, field_validator
 
 # How reports are scored and labelled. Change it whenever the rules change: saved reports
 # made another way are then marked as outdated, and saved model answers are not reused.
-METHODOLOGY = "2026-12-12.2"
+METHODOLOGY_V1 = "2026-12-12.2"
+METHODOLOGY_V2 = "2026-12-13.v2"  # novelty in two families, proposed and evidence-supported
+METHODOLOGY_Q = "2026-12-13.q1"  # qualitative sections instead of numerical scores
+METHODOLOGY = METHODOLOGY_Q  # the default engine's; see current_methodology()
+
+
+def current_methodology() -> str:
+    """The method new reports are made with, which depends on the EVALUATION_ENGINE setting."""
+    from .config import get_settings
+
+    return {"qualitative": METHODOLOGY_Q, "v2": METHODOLOGY_V2}.get(get_settings().evaluation_engine, METHODOLOGY_V1)
 
 EvidenceLabel = Literal["VERIFIED", "INFERRED", "UNVERIFIED", "NOT_FOUND"]
 Confidence = Literal["high", "medium", "low"]
@@ -35,8 +45,9 @@ class IdeaIn(BaseModel):
     solution: str | None = Field(None, max_length=1000)
     category: Category = "other"
     tech_preferences: str | None = Field(None, max_length=300)
+    pdf_notes: str | None = Field(None, max_length=3000, description="notes taken from the submitter's own PDF, reviewed by them")
 
-    @field_validator("title", "description", "problem", "audience", "solution", "tech_preferences")
+    @field_validator("title", "description", "problem", "audience", "solution", "tech_preferences", "pdf_notes")
     @classmethod
     def strip(cls, v: str | None) -> str | None:
         if v is None:
@@ -114,7 +125,21 @@ class SearchQueries(BaseModel):
     academic: list[str] = Field(default_factory=list)
 
 
+class Contribution(BaseModel):
+    """C1, C2 ... are core contributions (essential); C1.1, C1.2 ... are components that support C1."""
+
+    id: str
+    text: str
+    kind: str = "capability"
+    essential: bool = False
+    parent: str | None = None  # the core contribution a supporting component serves
+
+
 class IdeaProfile(BaseModel):
+    mechanisms: list[str] = Field(default_factory=list)
+    research_methods: list[str] = Field(default_factory=list)
+    constraints: list[str] = Field(default_factory=list)
+    validation_requirements: list[str] = Field(default_factory=list)
     core_problem: str
     proposed_solution: str
     target_audience: str
@@ -123,10 +148,12 @@ class IdeaProfile(BaseModel):
     technical_requirements: list[str] = Field(default_factory=list)
     keywords: list[str] = Field(default_factory=list)
     alternative_terms: list[str] = Field(default_factory=list)
+    contributions: list[Contribution] = Field(default_factory=list)  # evaluation engine v2: what the idea adds, C1..Cn
     competing_categories: list[str] = Field(default_factory=list)
     search_queries: SearchQueries = Field(default_factory=SearchQueries)
     generated_by: Literal["llm", "heuristic"] = "heuristic"
     idea_type: str | None = None  # software | hardware | research | consumer_product | service
+    contribution_kind: str | None = None  # knowledge | offering: what the idea intends to contribute (engine v2)
 
 
 class Competitor(BaseModel):
@@ -157,6 +184,7 @@ class FeatureComparison(BaseModel):
 
 
 class Repo(BaseModel):
+    relevance_note: str | None = None
     full_name: str
     owner: str
     name: str
@@ -171,6 +199,7 @@ class Repo(BaseModel):
 
 
 class Paper(BaseModel):
+    research_role: Literal["direct", "related", "transferable", "background"] | None = None
     title: str
     authors: list[str]
     year: int | None
@@ -186,6 +215,48 @@ class Paper(BaseModel):
     explanation: Claim
 
 
+class EvidenceRef(BaseModel):
+    """One source behind a criterion rating. `exists` is whether the source itself was retrieved and
+    reachable; `quote_checked` is whether the words quoted for this claim were found in it."""
+
+    source_id: str
+    exists: str = "retrieved"
+    quote: str = ""
+    quote_checked: bool = False
+
+
+class CriterionResult(BaseModel):
+    key: str
+    name: str
+    weight: float
+    essential: bool = False
+    basis: str = "judgement"
+    rating: int | None = None  # 0-4; None = insufficient evidence (never counted as 0)
+    status: Literal["supported", "submission_only", "insufficient"] = "insufficient"
+    anchor: str | None = None  # the written description of the level given
+    reasoning: str = ""
+    evidence: list[EvidenceRef] = Field(default_factory=list)
+    adjustments: list[str] = Field(default_factory=list)  # caps and corrections Python applied, and why
+    benefit: Literal["proposed", "demonstrated", "n/a"] | None = None
+    contradicted_by: list[str] = Field(default_factory=list)
+    novelty_type: str | None = None  # reports of 13 Dec 2026 (2026-12-12.v2) only; no longer set
+    # novelty innovation axes: whether the idea makes this kind of contribution at all, and how the axis counted
+    applicable: bool = True
+    role: str | None = None
+    parts: list[str] = Field(default_factory=list)  # contribution ids a novelty rating is about
+
+
+class ScoreVariant(BaseModel):
+    """Another reading of the same dimension (feasibility of the full vision)."""
+
+    key: str
+    label: str
+    value: int | None
+    state: Literal["scored", "provisional", "withheld"]
+    coverage: float
+    criteria_detail: list[CriterionResult] = Field(default_factory=list)
+
+
 class Score(BaseModel):
     key: str
     name: str
@@ -198,6 +269,19 @@ class Score(BaseModel):
     source_ids: list[str] = Field(default_factory=list)
     confidence: Confidence
     disclaimer: str = "A transparent heuristic over the sources retrieved. Not a probability or a prediction of success."
+    # Evaluation engine v2 (empty for v1 scores)
+    engine: Literal["v1", "v2"] = "v1"
+    state: Literal["scored", "provisional", "withheld"] | None = None
+    coverage: float | None = None  # share of the criteria weight that could be rated
+    higher_is: str | None = None
+    rubric: str | None = None
+    criteria_detail: list[CriterionResult] = Field(default_factory=list)
+    confidence_parts: dict[str, float] = Field(default_factory=dict)
+    confidence_caps: list[str] = Field(default_factory=list)
+    limitations: list[str] = Field(default_factory=list)
+    next_action: str | None = None
+    variants: list[ScoreVariant] = Field(default_factory=list)
+    notes: list[str] = Field(default_factory=list)  # descriptive labels shown with the score (rubric used, research maturity)
 
 
 class FeasibilityFactor(BaseModel):
@@ -207,7 +291,7 @@ class FeasibilityFactor(BaseModel):
 
 
 class Feasibility(BaseModel):
-    complexity: Literal["low", "moderate", "high"]
+    complexity: Literal["low", "moderate", "high"] | None
     factors: list[FeasibilityFactor] = Field(default_factory=list)
     external_apis: list[str] = Field(default_factory=list)
     data_dependencies: list[str] = Field(default_factory=list)
@@ -283,7 +367,85 @@ class Generation(BaseModel):
     cache_hits: int = 0
 
 
+class SolutionComparison(BaseModel):
+    """One retrieved solution compared with the idea on the similarity criteria."""
+
+    source_id: str
+    name: str
+    type: str
+    overlap: dict[str, int | None] = Field(default_factory=dict)
+    covers: list[str] = Field(default_factory=list)  # contribution ids
+    whole_overlap: int | None = None  # 0-100 over the rated similarity criteria
+    coverage: float = 0.0
+    named_components: list[str] = Field(default_factory=list)  # the idea's key components named in the source's own text
+    notes: list[str] = Field(default_factory=list)  # deterministic corrections to the model's overlap ratings
+
+
+class ContributionCoverage(BaseModel):
+    id: str
+    text: str
+    essential: bool
+    parent: str | None = None
+    covered_by: list[str] = Field(default_factory=list)
+
+
+class Evaluation(BaseModel):
+    engine: Literal["v2"] = "v2"
+    schema_version: int = 2  # 3 from 13 Dec 2026: novelty families
+    rubric: str  # which potential rubric was used
+    novelty_family: str | None = None  # research | commercial
+    novelty_family_reason: str | None = None
+    research_maturity: str | None = None  # concept | design | preliminary | validated (research family only; descriptive)
+    contributions: list[Contribution] = Field(default_factory=list)
+    comparisons: list[SolutionComparison] = Field(default_factory=list)
+    distributed: list[ContributionCoverage] = Field(default_factory=list)
+    closest_match: str | None = None
+    searches_worked: dict[str, float] = Field(default_factory=dict)
+    literature: dict[str, int] = Field(default_factory=dict)  # relevance and coverage, no longer a score
+    notes: list[str] = Field(default_factory=list)
+
+
+SectionKey = Literal["originality", "existing_work", "differentiation", "feasibility", "potential"]
+SourceRole = Literal["direct competitor", "partial overlap", "transferable research", "background"]
+
+
+class SectionEvidence(BaseModel):
+    support: Literal["excerpt", "paraphrase", "uncertain"] | None = None
+    provenance: str | None = None
+    source_id: str
+    role: SourceRole
+    shows: str
+    quote: str = ""
+    quote_checked: bool = False  # the quote was found in the source's own text
+    role_note: str | None = None  # why the role differs from the one the model gave
+
+
+class QualitativeSection(BaseModel):
+    """One dimension of the analysis, in words: reasoning, cited evidence, limits and next steps. No rating."""
+
+    key: SectionKey
+    title: str
+    assessment: str
+    proposed: str | None = None  # originality: what the submission plans or claims
+    demonstrated: str | None = None  # originality: what it has shown already
+    evidence: list[SectionEvidence] = Field(default_factory=list)
+    limitations: list[str] = Field(default_factory=list)
+    recommendations: list[str] = Field(default_factory=list)
+    written_by: Literal["model", "evidence"] = "model"  # evidence: no language model answered; written from the retrieved data
+
+
+class ResearchQuality(BaseModel):
+    status: Literal["fully_ai", "partial", "degraded", "evidence_only"]
+    candidates: list[str]
+    interpreted: list[str]
+    missing: list[str]
+    repaired: list[str]
+    # The source set sent on each successful interpretation request, before filtering.
+    batches: list[list[str]]
+
+
 class Report(BaseModel):
+    quality: ResearchQuality | None = None  # historical coverage is unknown
     version: int = 1
     methodology: str | None = None  # None: made before this was recorded
     is_demo: bool = False
@@ -312,6 +474,8 @@ class Report(BaseModel):
     limitations: Limitations
     validation: list[ValidationFlag] = Field(default_factory=list)
     generation: Generation | None = None
+    evaluation: Evaluation | None = None
+    sections: list[QualitativeSection] = Field(default_factory=list)  # from METHODOLOGY_Q; older reports have scores instead
 
 
 # --------------------------------------------------------------------------- API out

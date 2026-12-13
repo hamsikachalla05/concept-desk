@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any, Literal
 
+import logging
+
 import httpx
 from pydantic import BaseModel
 
@@ -27,7 +29,7 @@ OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 Tier = Literal["fast", "strong"]
 
 # Short, mechanical tasks use the cheaper model; writing the report uses the stronger one.
-TASK_TIER: dict[str, Tier] = {"understand": "fast", "interpret": "fast", "synthesise": "strong"}
+TASK_TIER: dict[str, Tier] = {"understand": "fast", "interpret": "fast", "synthesise": "strong", "pdf_draft": "fast"}
 
 ErrorKind = Literal[
     "rate_limit",  # temporary: worth a short wait
@@ -36,6 +38,7 @@ ErrorKind = Literal[
     "unavailable",  # 5xx, timeout or network
     "rejected",  # this request cannot succeed here (too large, unknown model, refused)
     "invalid",  # answer was not usable JSON
+    "truncated",  # answer cut off at the output limit: asking again gets the same, so move on
 ]
 
 # Anything a provider asks us to wait longer than this for counts as exhausted, not "busy".
@@ -48,8 +51,9 @@ _PER_MINUTE = re.compile(r"per[\s_-]?min(ute)?|\b[RT]PM\b", re.I)
 
 class ProviderError(Exception):
     def __init__(self, kind: ErrorKind, message: str, *, status: int | None = None, retry_after: float | None = None,
-                 usage: Usage | None = None):
+                 usage: Usage | None = None, timed_out: bool = False):
         super().__init__(message)
+        self.timed_out = timed_out
         self.kind = kind
         self.status = status
         self.retry_after = retry_after
@@ -67,6 +71,19 @@ class Usage:
             self.input_tokens += other.input_tokens
             self.output_tokens += other.output_tokens
             self.total_tokens += other.total_tokens
+
+
+@dataclass(frozen=True)
+class Image:
+    """A picture for a model that reads images (a PDF figure). Never logged."""
+
+    mime: str
+    data: bytes
+
+    def b64(self) -> str:
+        import base64
+
+        return base64.b64encode(self.data).decode("ascii")
 
 
 @dataclass
@@ -120,9 +137,15 @@ def _retry_after(resp: httpx.Response, err: dict[str, Any]) -> float | None:
     try:
         return max(0.0, float(resp.headers["retry-after"]))
     except (KeyError, ValueError):
-        pass
+        if "retry-after" in resp.headers:
+            from email.utils import parsedate_to_datetime
+            import time
+            try:
+                return max(0.0, parsedate_to_datetime(resp.headers["retry-after"]).timestamp() - time.time())
+            except (TypeError, ValueError, OverflowError):
+                pass
     for d in err.get("details") or []:  # Gemini: {"@type": ".../RetryInfo", "retryDelay": "37s"}
-        m = re.fullmatch(r"([\d.]+)s", str(d.get("retryDelay", ""))) if isinstance(d, dict) else None
+        m = re.fullmatch(r"(\d+(?:\.\d+)?)s", str(d.get("retryDelay", ""))) if isinstance(d, dict) else None
         if m:
             return float(m.group(1))
     return None
@@ -202,21 +225,56 @@ class LLMProvider:
     def model_for(self, task: str) -> str:
         return self.models[TASK_TIER.get(task, "strong")]
 
-    def _request(self, model: str, system: str, turns: list[str], schema: type[BaseModel]) -> tuple[str, dict, dict]:
-        """(url, headers, body)"""
+    def schema_text(self, model, schema):
+        return json.dumps(inline_schema(schema), separators=(",", ":"))
+
+    def supports_images(self, model: str) -> bool:
+        """Whether this model accepts pictures. Only such models are ever sent one."""
+        return False
+
+    def _request(self, model: str, system: str, turns: list[str], schema: type[BaseModel],
+                 images: list[Image] | None = None, *, max_output: int | None = None, tuned: bool = True) -> tuple[str, dict, dict]:
+        """(url, headers, body). `tuned` adds the optional settings (thinking level, reasoning effort) that a model may refuse."""
         raise NotImplementedError
+
+    def has_tuning(self, model: str) -> bool:
+        """Whether _request adds optional settings that can be dropped if the model refuses them."""
+        return False
+
+    def request_limit(self, model: str) -> int | None:
+        """The most tokens (input plus requested output) one request to this model may use, if known."""
+        for item in get_settings().llm_request_token_limits.split(","):
+            name, _, value = item.strip().rpartition("=")
+            if name == f"{self.name}:{model}" and value.strip().isdigit():
+                return int(value)
+        return None
 
     def _read(self, data: dict[str, Any]) -> Completion:
         raise NotImplementedError
 
-    async def complete(self, model: str, system: str, turns: list[str], schema: type[BaseModel], timeout: float) -> Completion:
-        url, headers, body = self._request(model, system, turns, schema)
+    async def complete(self, model: str, system: str, turns: list[str], schema: type[BaseModel], timeout: float,
+                       images: list[Image] | None = None, *, max_output: int | None = None) -> Completion:
+        if images and not self.supports_images(model):
+            raise ProviderError("rejected", "this model does not accept images")
+        tuned = self.has_tuning(model)
+        try:
+            return await self._complete_once(model, system, turns, schema, timeout, images, max_output, tuned)
+        except ProviderError as exc:
+            # A model that refuses an optional setting (an unknown thinking level, say) gets the plain request once.
+            if tuned and exc.kind == "rejected" and exc.status in (400, 404, 422):
+                return await self._complete_once(model, system, turns, schema, timeout, images, max_output, False)
+            raise
+
+    async def _complete_once(self, model: str, system: str, turns: list[str], schema: type[BaseModel], timeout: float,
+                             images: list[Image] | None, max_output: int | None, tuned: bool) -> Completion:
+        url, headers, body = self._request(model, system, turns, schema, images, max_output=max_output, tuned=tuned)
         client = self._http or make_client(timeout=timeout)
         try:
             resp = await client.post(url, headers=headers, json=body, timeout=httpx.Timeout(timeout, connect=min(10.0, timeout)))
         except (httpx.TimeoutException, httpx.TransportError) as exc:
             kind, _ = classify_transport_error(exc)
-            raise ProviderError("unavailable", "request timed out" if kind == "timeout" else f"could not be reached ({kind})") from None
+            raise ProviderError("unavailable", "request timed out" if kind == "timeout" else f"could not be reached ({kind})",
+                                timed_out=kind == "timeout") from None
         finally:
             if self._http is None:
                 await client.aclose()
@@ -237,16 +295,30 @@ class GeminiProvider(LLMProvider):
     label = "Language model (Gemini)"
     key_env = "GEMINI_API_KEY"
 
-    def _request(self, model, system, turns, schema):
+    def supports_images(self, model):
+        return True  # every Gemini model we use (flash, flash-lite) reads images
+
+    def has_tuning(self, model):
+        return bool(get_settings().gemini_thinking_level.strip())
+
+    def _request(self, model, system, turns, schema, images=None, *, max_output=None, tuned=True):
+        contents = [{"role": "user", "parts": [{"text": t}]} for t in turns]
+        if images:  # pictures go with the first turn, after its text
+            contents[0]["parts"] += [{"inline_data": {"mime_type": im.mime, "data": im.b64()}} for im in images]
         body = {
             "systemInstruction": {"parts": [{"text": system}]},
-            "contents": [{"role": "user", "parts": [{"text": t}]} for t in turns],
+            "contents": contents,
             "generationConfig": {
                 "temperature": 0.2,
                 "responseMimeType": "application/json",
                 "responseJsonSchema": inline_schema(schema),
             },
         }
+        if max_output:
+            body["generationConfig"]["maxOutputTokens"] = max_output
+        level = get_settings().gemini_thinking_level.strip()
+        if tuned and level:  # structured answers need little thinking; unbounded thinking was what timed out
+            body["generationConfig"]["thinkingConfig"] = {"thinkingLevel": level}
         return GEMINI_URL.format(model=model), {"x-goog-api-key": self.api_key, "Content-Type": "application/json"}, body
 
     def _read(self, data):
@@ -258,6 +330,9 @@ class GeminiProvider(LLMProvider):
         )
         if (data.get("promptFeedback") or {}).get("blockReason"):
             raise ProviderError("rejected", "the request was refused", usage=usage)
+        cand = ((data.get("candidates") or [{}])[0]) if isinstance(data.get("candidates"), list) else {}
+        if isinstance(cand, dict) and cand.get("finishReason") == "MAX_TOKENS":
+            raise ProviderError("truncated", "the answer was cut off at the output limit", usage=usage)
         try:
             parts = data["candidates"][0]["content"]["parts"]
             text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
@@ -271,14 +346,27 @@ class OpenAICompatibleProvider(LLMProvider):
 
     def __init__(self, name: str, label: str, key_env: str, url: str, api_key: str | None, models: dict[Tier, str],
                  json_schema_models: set[str], extra_body: dict[str, Any] | None = None, quota_per_model: bool = True,
-                 http: httpx.AsyncClient | None = None):
+                 http: httpx.AsyncClient | None = None, vision_models: set[str] | None = None):
         super().__init__(api_key, models, http)
         self.name, self.label, self.key_env, self.url = name, label, key_env, url
         self.json_schema_models = json_schema_models
+        self.vision_models = vision_models or set()
         self.extra_body = extra_body or {}
         self.quota_per_model = quota_per_model
 
-    def _request(self, model, system, turns, schema):
+    def supports_images(self, model):
+        return model in self.vision_models
+
+    def schema_text(self, model, schema):
+        shape = strict_schema(schema)
+        if model in self.json_schema_models:
+            return json.dumps(shape, separators=(",", ":"))
+        return "Return one JSON object that matches this JSON schema exactly:\n" + json.dumps(shape)
+
+    def has_tuning(self, model):
+        return self.name == "openrouter" and bool(get_settings().openrouter_reasoning_effort.strip())
+
+    def _request(self, model, system, turns, schema, images=None, *, max_output=None, tuned=True):
         shape = strict_schema(schema)
         if model in self.json_schema_models:
             fmt: dict[str, Any] = {"type": "json_schema", "json_schema": {"name": schema.__name__, "strict": True, "schema": shape}}
@@ -292,8 +380,16 @@ class OpenAICompatibleProvider(LLMProvider):
             "response_format": fmt,
             **self.extra_body,
         }
+        if images:  # pictures go with the first turn, after its text
+            body["messages"][1]["content"] = [{"type": "text", "text": turns[0]}, *(
+                {"type": "image_url", "image_url": {"url": f"data:{im.mime};base64,{im.b64()}"}} for im in images)]
         if self.name == "groq" and model.startswith("openai/gpt-oss"):
             body["reasoning_effort"] = "low"  # reasoning tokens count against Groq's small per-minute allowance
+        if max_output:
+            body["max_tokens"] = max_output
+        effort = get_settings().openrouter_reasoning_effort.strip()
+        if tuned and self.name == "openrouter" and effort:  # hidden reasoning was most of the tokens a fallback answer cost
+            body["reasoning"] = {"effort": effort}
         return self.url, {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}, body
 
     def _read(self, data):
@@ -301,15 +397,19 @@ class OpenAICompatibleProvider(LLMProvider):
         i, o = int(u.get("prompt_tokens") or 0), int(u.get("completion_tokens") or 0)
         usage = Usage(i, o, int(u.get("total_tokens") or i + o))
         try:
+            finish = data["choices"][0].get("finish_reason")
             text = data["choices"][0]["message"]["content"]
-        except (KeyError, IndexError, TypeError):
-            text = None
+        except (KeyError, IndexError, TypeError, AttributeError):
+            finish, text = None, None
+        if finish == "length":
+            raise ProviderError("truncated", "the answer was cut off at the output limit", usage=usage)
         if not isinstance(text, str) or not text.strip():
             raise ProviderError("invalid", "returned no answer", usage=usage)
         return Completion(text, usage)
 
 
 # Verified 11 Dec 2026: console.groq.com/docs/structured-outputs and openrouter.ai/api/v1/models
+log = logging.getLogger("concept_desk.llm")
 GROQ_JSON_SCHEMA_MODELS = {"openai/gpt-oss-20b", "openai/gpt-oss-120b", "qwen/qwen3.8-27b"}
 OPENROUTER_JSON_SCHEMA_MODELS = {"meta/muse-ember-1.1:free", "nvidia/nemotron-3.5-super-vl:free"}
 
@@ -318,23 +418,38 @@ def all_providers(s: Settings | None = None, http: httpx.AsyncClient | None = No
     """Every known provider in the configured order, whether or not it has a key."""
     s = s or get_settings()
     extra = {m.strip() for m in s.llm_json_schema_models.split(",") if m.strip()}
+    # Groq's and OpenRouter's default models read text only; a model is sent pictures only if listed here.
+    vision = {m.strip() for m in s.llm_vision_models.split(",") if m.strip()}
     known: dict[str, LLMProvider] = {
         "gemini": GeminiProvider(s.gemini_api_key, {"fast": s.gemini_model_fast or s.gemini_model, "strong": s.gemini_model_strong or s.gemini_model}, http),
         "groq": OpenAICompatibleProvider(
             "groq", "Language model fallback (Groq)", "GROQ_API_KEY", GROQ_URL, s.groq_api_key,
-            {"fast": s.groq_model_fast, "strong": s.groq_model_strong}, GROQ_JSON_SCHEMA_MODELS | extra, http=http),
+            {"fast": s.groq_model_fast, "strong": s.groq_model_strong}, GROQ_JSON_SCHEMA_MODELS | extra, http=http,
+            vision_models=vision),
         "openrouter": OpenAICompatibleProvider(
             "openrouter", "Language model fallback (OpenRouter)", "OPENROUTER_API_KEY", OPENROUTER_URL, s.openrouter_api_key,
             {"fast": s.openrouter_model_fast, "strong": s.openrouter_model_strong}, OPENROUTER_JSON_SCHEMA_MODELS | extra,
             # "deny" routes only to hosts that do not store or train on prompts.
             extra_body={"provider": {"require_parameters": True,
                                      "data_collection": "allow" if s.openrouter_allow_data_collection else "deny"}},
-            quota_per_model=False, http=http),
+            quota_per_model=False, http=http, vision_models=vision),
     }
     order = [n.strip().lower() for n in s.llm_provider_order.split(",")]
     return [known[n] for n in dict.fromkeys(order) if n in known]
 
 
+def paid_models(s: Settings) -> list[str]:
+    """Configured OpenRouter models that are not free ones. (Gemini and Groq bill only if billing is turned on for
+    the key's account, which cannot be seen from here: use keys from accounts without billing. docs/DEPLOYMENT.md)"""
+    return [m for m in (s.openrouter_model_fast, s.openrouter_model_strong) if m and not m.endswith(":free")]
+
+
 def configured_providers(s: Settings | None = None, http: httpx.AsyncClient | None = None) -> list[LLMProvider]:
     s = s or get_settings()
-    return [p for p in all_providers(s, http) if p.configured] if s.llm_provider.lower() != "none" else []
+    if s.llm_provider.lower() == "none":
+        return []
+    out = [p for p in all_providers(s, http) if p.configured]
+    if s.llm_free_models_only and paid_models(s):
+        log.warning("openrouter left out: model ids without ':free' are not allowed (LLM_FREE_MODELS_ONLY)")
+        out = [p for p in out if p.name != "openrouter"]
+    return out

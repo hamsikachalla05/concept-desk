@@ -22,7 +22,9 @@ from .llm.providers import all_providers
 from .llm.router import health as llm_health
 from .report.pdf import render_pdf
 from .research.pipeline import default_adapters
-from .routers import analyses
+from . import stats
+from .routers import admin, analyses, uploads
+from .uploads import worker as upload_worker
 from .schemas import CapabilityOut, HealthOut, Report
 from .session import apply_cookie, check_origin
 
@@ -80,6 +82,7 @@ async def lifespan(app: FastAPI):
     init_db()
     analyses.mark_interrupted()
     clean_up()
+    upload_worker.sweep_stale()  # temporary folders left by a PDF worker that was killed
     s = get_settings()
     log.info("Concept Desk API %s starting (env=%s, llm=%s)", VERSION, s.app_env, "on" if s.llm_enabled else "off")
     if s.limits_on:
@@ -113,7 +116,7 @@ app.add_middleware(
     allow_origins=settings.cors_origin_list,
     allow_credentials=True,  # the session cookie; only for the origins listed in CORS_ORIGINS
     allow_methods=["GET", "POST", "PATCH", "DELETE"],
-    allow_headers=["Content-Type", "X-Desk-Id"],
+    allow_headers=["Content-Type", "X-Desk-Id", "X-Filename"],
     expose_headers=["Location", "Retry-After", "Content-Disposition"],
 )
 
@@ -141,6 +144,9 @@ async def access_log(request: Request, call_next):
         log_safely(log, f"unhandled error on {request.method} {request.url.path}", exc)
         return JSONResponse({"detail": "Something went wrong on our side."}, status_code=500)
     apply_cookie(request, response)
+    if response.status_code in (429, 503) and request.url.path.startswith("/api/"):
+        # counts only; a busy server (503) or a used-up allowance or budget (429)
+        stats.count("rejected_capacity" if response.status_code == 503 else "rejected_quota")
     response.headers["X-Content-Type-Options"] = "nosniff"
     if request.url.path.startswith("/api/"):  # not /docs, which loads its own scripts
         response.headers.update(API_HEADERS)
@@ -152,6 +158,8 @@ async def access_log(request: Request, call_next):
 
 
 app.include_router(analyses.router)
+app.include_router(uploads.router)
+app.include_router(admin.router)
 
 
 @app.get("/api/health", response_model=HealthOut, tags=["meta"])

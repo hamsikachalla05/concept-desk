@@ -9,9 +9,9 @@ Legend: ✅ fully implemented and tested here · 🟡 implemented, partially ver
 | 1 | Open Concept Desk | ✅ |
 | 2 | Submit an actual idea | ✅ |
 | 3 | Trigger a real research workflow | ✅ seven-stage pipeline runs per submission |
-| 4 | Retrieve information from external sources | ✅ all four services searched in live runs; Semantic Scholar is often rate-limited |
+| 4 | Retrieve information from external sources | ✅ web, GitHub and OpenAlex by default, with an optional second academic index |
 | 5 | Discover existing competitors | 🔑 needs `TAVILY_API_KEY` |
-| 6 | Discover relevant research papers | ✅ OpenAlex + Semantic Scholar, no key needed |
+| 6 | Discover relevant research papers | ✅ OpenAlex by default, Semantic Scholar only when enabled with a key |
 | 7 | Discover relevant GitHub repositories | ✅ GitHub REST, no key needed |
 | 8 | Receive a structured analysis | ✅ 16 sections + scores + coverage + sources |
 | 9 | Citations supporting factual findings | ✅ source ids on every claim, validated |
@@ -40,7 +40,7 @@ Legend: ✅ fully implemented and tested here · 🟡 implemented, partially ver
 - Responsive layouts (tested 390px and 1366px), keyboard focus states, semantic HTML, reduced motion
 
 **Partially implemented / partially verified (🟡)**
-- Semantic Scholar: often refuses searches without a key (HTTP 429). Tavily, GitHub and OpenAlex work in live runs
+- Semantic Scholar requires `SEMANTIC_SCHOLAR_ENABLED=true` and a key. Tavily, GitHub and OpenAlex work in live runs
 - Gemini, Groq and OpenRouter: each has answered in live runs; free quotas run out, and OpenRouter's free models are slow
 - Heuristic (no-LLM) feature extraction is crude; with a language model the idea profile is much better
 - PostgreSQL: models compile for the Postgres dialect and the migration mirrors them, but they were not run against a live Supabase database here

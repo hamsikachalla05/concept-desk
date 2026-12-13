@@ -1,6 +1,41 @@
 # Architecture
 
+## Reading a qualitative report
+
+The optional `quality` field records candidate source IDs before interpretation filtering,
+the subset with explicit model decisions, successful request groups and missing or repaired
+sections. Historical reports have unknown coverage. A candidate can be rejected after
+classification, so coverage and final bibliography size differ. A URL check establishes
+accessibility, a bibliographic match establishes publication identity and a quotation match
+establishes text attribution. None alone establishes that the conclusion follows.
+
+The report distinguishes full AI coverage, partial coverage, degraded interpretation and
+evidence-only writing. These describe processing, not the truth or novelty of the submission.
+One targeted repair may supply missing fields. Existing valid fields are never replaced by
+that repair. Unresolved omissions remain visible. New qualitative reports use the written
+feasibility assessment and its individual constraints without a separate overall difficulty
+rating. Saved reports retain their original rating.
+
 ## Overview
+
+The router tries configured fast models for interpretation, then distinct configured
+strong models when enabled. OpenRouter routes must end in `:free`. Gemini and Groq
+accounts must have billing disabled by the operator. The server cannot inspect billing.
+The model catalogue in `app/llm/budgets.py` has separate context, completion and
+rolling per-minute allowances. `LLM_CAPABILITIES` overrides individual fields by
+`provider:model`; verify account quotas before changing them. The optional legacy
+`LLM_REQUEST_TOKEN_LIMITS` adds a per-request ceiling. Estimates use schema
+format, prompt size, per-model character ratios and an image allowance, not an exact
+tokenizer. Minute reservations are process-local. Other workers and outside traffic
+can still trigger upstream limits.
+
+The first interpretation uses one multi-source request when feasible. Only omissions
+or failed groups get smaller web, paper or repository schemas, up to
+`LLM_MAX_EVIDENCE_BATCHES` additional groups. They share the submission, contribution IDs
+and source index. Each group can classify only its own IDs. The combined decisions
+flow through the same global checks and comparison logic. Interpretation reserves
+up to one synthesis timeout within the existing run budget. Expired budgets and
+failed groups reduce reported coverage instead of inventing decisions.
 
 ```
 Browser (React SPA)                         FastAPI service                               External sources
@@ -11,7 +46,7 @@ Browser (React SPA)                         FastAPI service                     
                                                                    ▼
                                             ResearchPipeline.run(idea)
                                               1 understand ─────────────────────────────▶ Language model (optional)
-                                              2 search (parallel per provider) ─────────▶ Tavily · GitHub · OpenAlex · Semantic Scholar
+                                              2 search (parallel per provider) ─────────▶ Tavily · GitHub · OpenAlex · optional Semantic Scholar
                                                  └─ every result → EvidenceRegistry (S1, S2…)
                                               3 verify web URLs (HEAD/GET) ─────────────▶ source sites
                                               4 interpret (competitors, paper roles) ───▶ Language model (optional)
@@ -46,6 +81,8 @@ Browser (React SPA)                         FastAPI service                     
 | `cache.py` | Saved model answers and searches; sharing of identical live requests |
 | `report/pdf.py` | Branded PDF export |
 | `routers/analyses.py` | REST endpoints, background runs, rate limiting, desk scoping |
+| `routers/uploads.py` | PDF upload and the consent-gated AI draft ([PDF_UPLOADS.md](PDF_UPLOADS.md)) |
+| `uploads/` | PDF reading page by page (`extract.py`), local OCR (`ocr.py`), the worker process with its time limit (`worker.py`), form drafts (`draft.py`) |
 
 ## Anti-hallucination design
 
@@ -54,7 +91,7 @@ Browser (React SPA)                         FastAPI service                     
    that are not in a source, and never call an idea original.
 2. **Evidence registry.** Each result becomes a `Source` with id, type, provider, URL,
    retrieval timestamp, metadata, verification status and excerpt. Duplicates merge; a paper
-   returned by both OpenAlex and Semantic Scholar is marked *cross-verified*.
+   returned by both OpenAlex and the opt-in Semantic Scholar adapter is marked *cross-verified*.
    Results with no URL or title, or below a relevance threshold, never enter the registry.
    Relevance ignores generic vocabulary (web, technology, project, analysis, AI…). Papers face a
    stricter bar: relevance ≥ 0.30 (≥ 0.20 when the title alone has 3 idea terms), at least 3
@@ -219,6 +256,8 @@ reused. `report/notices.py` also marks evidence-only and half-finished analyses.
 | Reports per internet address (shared Wi-Fi counts as one) | 15 | `LIMIT_REPORTS_PER_IP_PER_DAY` |
 | Reports for everyone | 20 | `LIMIT_REPORTS_TOTAL_PER_DAY` |
 | Model tokens, then evidence-only reports | 250,000 | `LIMIT_LLM_TOKENS_PER_DAY` |
+| PDF uploads per browser / network / everyone | 3 / 10 / 20 | `LIMIT_UPLOADS_*` ([PDF_UPLOADS.md](PDF_UPLOADS.md#limits-and-safety)) |
+| Model tokens for AI drafts from PDFs | 100,000 | `LIMIT_PDF_TOKENS_PER_DAY` |
 
 One report at a time per browser. How each way round is closed:
 

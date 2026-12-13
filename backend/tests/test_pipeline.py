@@ -133,7 +133,10 @@ async def test_github_adapter_parses_api_response():
 
 @pytest.mark.asyncio
 @respx.mock
-async def test_semantic_scholar_adapter_parses_and_rate_limit_is_reported():
+async def test_semantic_scholar_adapter_parses_and_rate_limit_is_reported(monkeypatch):
+    from app.config import get_settings
+    monkeypatch.setattr(get_settings(), "semantic_scholar_enabled", True)
+    monkeypatch.setattr(get_settings(), "semantic_scholar_api_key", "fixture-only")
     respx.get("https://api.semanticscholar.org/graph/v1/paper/search").mock(side_effect=[
         httpx.Response(200, json={"data": [{"paperId": "p1", "title": "T", "year": 2021, "authors": [{"name": "X"}],
                                              "externalIds": {"DOI": "10.1/abc"}, "citationCount": 2, "abstract": "A"}]}),

@@ -5,3 +5,7 @@ __pycache__/
 *.db
 .pytest_cache/
 logs/
+.env.*
+!.env.example
+/uploads/
+*.pdf

@@ -7,8 +7,11 @@ limitation instead of inventing replacement data.
 
 from functools import lru_cache
 
+from typing import Literal
+
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from .llm.budgets import Capability, defaults
 
 
 class Settings(BaseSettings):
@@ -35,9 +38,37 @@ class Settings(BaseSettings):
     llm_provider_order: str = "gemini,groq,openrouter"
     llm_json_schema_models: str = Field("", description="extra model ids that support strict JSON schema output")
     llm_request_timeout_seconds: float = 60.0
+    # Per task, "task=value" pairs. A task not listed uses the general value above.
+    llm_task_timeouts: str = Field("understand=30,interpret=45,synthesise=60,repair=25", description="seconds per request, per task")
+    llm_max_output_tokens: str = Field("understand=2048,interpret=8192,synthesise=8192,pdf_draft=4096",
+                                       description="most output tokens a model may write per task, thinking included where the provider counts it")
+    llm_expected_output_tokens: str = Field("understand=900,interpret=2500,synthesise=5000,pdf_draft=1500",
+                                            description="typical answer size, used to tell whether a request fits a model's limit before sending it")
+    llm_capabilities: dict[str, Capability] = Field(default_factory=dict)
+    llm_strong_interpretation: bool = True
+    llm_max_evidence_batches: int = Field(8, ge=1, le=24)
+
+    def capability(self, provider: str, model: str) -> Capability:
+        key = f"{provider}:{model}"
+        base = defaults().get(key, Capability())
+        override = self.llm_capabilities.get(key)
+        return base.model_copy(update=override.model_dump(exclude_unset=True)) if override else base
+
+    # Optional legacy per-request ceiling is independent of rolling TPM.
+    llm_request_token_limits: str = Field("",
+                                          description="provider:model=tokens; requests estimated above this are not sent to that model")
+    gemini_thinking_level: str = Field("low", description="Gemini thinking level for structured answers; empty sends none")
+    openrouter_reasoning_effort: str = Field("low", description="OpenRouter reasoning effort; empty sends none")
     llm_run_budget_seconds: float = 240.0
     llm_max_rate_limit_retries: int = 2
     llm_max_retry_wait_seconds: float = 10.0
+    # A transient error (5xx) is retried once only if it came back within this many seconds; a slow
+    # failure moves straight to the next provider.
+    llm_quick_retry_seconds: float = 10.0
+    # PDF export: renders at once (CPU-bound), how long a request waits for a slot, and the in-memory cache size
+    pdf_render_slots: int = 1
+    pdf_render_wait_seconds: float = 20.0
+    pdf_cache_mb: int = 16
 
     # Limits on one report
     report_max_seconds: float = 420.0
@@ -56,7 +87,18 @@ class Settings(BaseSettings):
     # Research integrations
     tavily_api_key: str | None = None
     github_token: str | None = Field(None, alias="CONCEPT_DESK_GITHUB_TOKEN")
-    semantic_scholar_api_key: str | None = None
+    semantic_scholar_enabled: bool = False
+    semantic_scholar_api_key: str | None = Field(None, repr=False)
+
+    def scholar_key(self) -> str | None:
+        """Opt-in only. The service checks credential validity on the first real query."""
+        key = (self.semantic_scholar_api_key or "").strip()
+        if not self.semantic_scholar_enabled or not key or not key.isascii() or not key.isprintable():
+            return None
+        if " " in key or key.lower() in {"none", "null", "changeme", "your_api_key", "placeholder"} or key.startswith("<"):
+            return None
+        return key
+
     openalex_mailto: str | None = None
     openalex_api_key: str | None = None
 
@@ -80,11 +122,45 @@ class Settings(BaseSettings):
     limit_reports_per_desk_per_day: int = 3
     limit_reports_per_ip_per_day: int = 15  # generous: a college network can share one address
     limit_reports_total_per_day: int = 20
+    # Evaluation engine (docs/EVALUATION_V2_DESIGN.md). v1 = the count-based scores; v2 = rubric criteria.
+    evaluation_engine: Literal["v1", "v2", "qualitative"] = "qualitative"  # qualitative: written sections, no scores
+    eval_min_coverage: float = 0.6  # weighted criteria coverage for a full score: an unvalidated heuristic
+    eval_provisional_coverage: float = 0.4  # below this a score is withheld: an unvalidated heuristic
     limit_llm_tokens_per_day: int = 250_000  # after this, reports are evidence-only until midnight UTC
+    # All language-model tokens in a calendar month (reports and PDF drafts, retries and fallbacks included).
+    # After this, reports are evidence-only and AI drafts of PDFs are refused until the month ends.
+    limit_llm_tokens_per_month: int = 5_000_000
+    # Reports researched at the same time on this server; more get "busy, try again in a minute" (512 MB hosts: 2).
+    max_concurrent_reports: int = 2
+    # Refuse any language model that is not on a free tier (OpenRouter ids must end in ":free").
+    llm_free_models_only: bool = True
+    # Secret for GET /api/admin/stats (header X-Admin-Token). Unset: the endpoint does not exist.
+    admin_token: str | None = None
     trusted_proxy_hops: int = 0  # how many of our own proxies add to X-Forwarded-For
     # The website forwards /api to this server (vercel.json). Every request then arrives from the
     # forwarder's addresses, so limits per network would count all visitors as one and are skipped.
     behind_vercel_forward: bool = False
+
+    # PDF uploads (app/uploads). Nothing from a PDF is stored; see docs/PDF_UPLOADS.md.
+    pdf_max_bytes: int = 10 * 1024 * 1024
+    pdf_max_pages: int = 30
+    pdf_timeout_seconds: float = 90.0  # the whole extraction; the worker process is killed after this
+    pdf_ocr_timeout_seconds: float = 20.0  # one OCR run (a page or a figure)
+    pdf_max_workers: int = 1  # extraction processes at once, for the whole server
+    pdf_queue_wait_seconds: float = 20.0  # how long an upload waits for a free worker before "busy"
+    pdf_max_ocr_regions: int = 40  # figures and scanned pages read by OCR in one document
+    pdf_max_previews: int = 24  # pictures of visuals sent back for review
+    pdf_max_vision_images: int = 6  # visuals sent to an image-capable model in one draft
+    pdf_max_prompt_chars: int = 60_000  # document text sent to a model in one draft
+    pdf_max_image_pixels: int = 40_000_000  # an embedded image larger than this is not decoded
+    pdf_render_max_side: int = 2400  # pixels, for OCR renders
+    pdf_ticket_minutes: int = 30  # how long the extracted text can be sent for an AI draft
+    tesseract_cmd: str | None = None  # path to tesseract; found on PATH or in the usual Windows folder when unset
+    llm_vision_models: str = Field("", description="extra model ids (Groq/OpenRouter) that accept images; Gemini models always do")
+    limit_uploads_per_desk_per_day: int = 3
+    limit_uploads_per_ip_per_day: int = 10
+    limit_uploads_total_per_day: int = 20
+    limit_pdf_tokens_per_day: int = 100_000  # language-model tokens for AI drafts from PDFs, apart from reports
 
     # Anonymous sessions and keeping data
     session_cookie_secure: bool | None = Field(None, description="unset: on unless APP_ENV is development or test")

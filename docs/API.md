@@ -35,7 +35,8 @@ cookie simply starts a new, empty desk. Browsers must send requests with credent
   "audience": "≤500, optional",
   "solution": "≤1000, optional",
   "category": "software | ai_ml | saas | research | hardware | social_impact | consumer | other",
-  "tech_preferences": "≤300, optional"
+  "tech_preferences": "≤300, optional",
+  "pdf_notes": "≤3000, optional: notes from the submitter's PDF, reviewed by them"
 }
 ```
 
@@ -75,3 +76,21 @@ verification: verified|reachable|unreachable|unchecked|failed, verification_note
 
 The complete typed contract is `backend/app/schemas.py` (Python) and
 `frontend/src/lib/types.ts` (TypeScript).
+
+## PDF uploads
+
+See [PDF_UPLOADS.md](PDF_UPLOADS.md) for the whole flow.
+
+- `GET /api/uploads/info`: limits, whether OCR is available, the AI providers that would receive
+  text or pictures with their data-use terms, the consent version, and what is kept.
+- `POST /api/uploads/pdf`: the PDF as the body, `Content-Type: application/pdf`, `X-Filename:
+  <url-encoded name>.pdf`. Returns pages, visuals (status, reason, OCR text, preview), a local
+  draft, limitations and a one-time `ticket`. Errors: `415` not a PDF, `413` over 10 MB or 30
+  pages, `422` encrypted, damaged or empty, `429` daily limit or an upload already running, `503`
+  every worker busy.
+- `POST /api/uploads/draft`: `{ticket, consent: true, consent_version, pages: [{page, text}],
+  visuals: [{id, page, kind, ocr_text, preview}], include_visuals: [ids]}`, exactly as returned by
+  the upload. Returns the AI draft with page references and flags, and the sent visuals' readings.
+  Errors: `400` no consent or content that does not match the upload, `404` ticket expired, used
+  or another browser's, `429` today's PDF token budget used, `502` every model failed (the local
+  draft stays), `503` no model configured.

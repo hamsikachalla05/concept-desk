@@ -85,7 +85,9 @@ def _surnames(authors: list[str] | None) -> set[str]:
 
 class EvidenceRegistry:
     def __init__(self) -> None:
+        self.local_support = False
         self._sources: dict[str, Source] = {}
+        self._issued = 0  # ids are never reused, even after a source is dropped
         self._by_url: dict[str, str] = {}
         self._by_doi: dict[str, str] = {}
         self._by_title: dict[str, list[str]] = {}  # papers only
@@ -155,7 +157,10 @@ class EvidenceRegistry:
                 src.excerpt = excerpt
             return src
 
-        sid = f"S{len(self._sources) + 1}"
+        self._issued += 1
+        sid = f"S{self._issued}"
+        if sid in self._sources:  # cannot happen with a monotonic counter; never overwrite a source
+            raise RuntimeError(f"source id collision: {sid}")
         metadata.setdefault("providers", [provider])
         src = Source(
             id=sid,
@@ -214,6 +219,12 @@ class EvidenceRegistry:
             elif v:
                 parts.append(str(v))
         return " ".join(parts)
+
+    def consistent(self, url: str, source_ids: list[str]) -> list[str]:
+        """The cited ids that exist and whose own URL is this URL (a product is shown with the page it was found on).
+        Catches a citation that points at a different source than the one the text came from."""
+        key = _norm_url(url)
+        return [sid for sid in source_ids if sid in self._sources and _norm_url(self._sources[sid].url) == key]
 
     def drop(self, sid: str) -> None:
         """Remove a source nothing cites yet."""
@@ -399,6 +410,13 @@ class EvidenceRegistry:
         years = {str(y) for s in usable if (y := self._sources[s].metadata.get("year"))}
         brands = facts.brand_words([self.source_text(s) for s in self.all()])
         wrong, unsure = facts.problems(c.text, texts, known=" ".join([self.idea_text, *self.idea_names]), years=years, brands=brands)
+        if self.local_support:
+            from .relevance import support, witnesses
+            supported = [s for s in usable if support(c.text, witnesses(self._sources[s], self.full_text.get(s, "")))]
+            if not supported:
+                unsure.append("no individual passage supports all the stated details")
+            elif all(self.origin(s) == "vendor" for s in supported):
+                notes.append("Provider-reported capability. Independent performance was not established.")
         # People's needs, as told by somebody who may be selling the answer.
         if not wrong and NEED_CLAIM_RE.search(c.text) and not any(self.origin(s) == "independent" for s in usable):
             unsure.append("no independent source says so")

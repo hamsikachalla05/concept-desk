@@ -1,0 +1,2463 @@
+{
+  "version": 1,
+  "methodology": "2026-12-13.v2",
+  "is_demo": true,
+  "mode": "demo",
+  "generated_at": "2026-12-13T06:19:27.649552Z",
+  "llm_used": true,
+  "idea": {
+    "title": "Petal Clinic",
+    "description": "A mobile app that diagnoses houseplant problems from a photo of a leaf and gives a step-by-step care plan, with a plant care journal that tracks recovery over time.",
+    "problem": "New plant owners can't tell overwatering from pests or disease, and generic advice online contradicts itself.",
+    "audience": "first-time houseplant owners in small city apartments",
+    "solution": "Photo diagnosis of leaf symptoms, a care plan with reminders, and a recovery journal with before-and-after photos.",
+    "category": "ai_ml",
+    "tech_preferences": "React Native, Python",
+    "pdf_notes": null
+  },
+  "executive_summary": [
+    {
+      "text": "Evidence: LeafLens already diagnoses houseplant disease from a photo of a leaf, so photo diagnosis alone is not new.",
+      "label": "INFERRED",
+      "source_ids": [
+        "S1"
+      ],
+      "note": null
+    },
+    {
+      "text": "Evidence: Greenhouse Notes is a plant care journal for houseplant owners with watering reminders.",
+      "label": "VERIFIED",
+      "source_ids": [
+        "S2"
+      ],
+      "note": null
+    },
+    {
+      "text": "Assumption: Petal Clinic's clearest angle is joining the diagnosis to a journal that shows whether the plant recovered.",
+      "label": "UNVERIFIED",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "note": "A judgement with no cited source, so treat it as an assumption to check."
+    },
+    {
+      "text": "Assumption: How many apartment plant owners would pay for this is not answered by the sources.",
+      "label": "UNVERIFIED",
+      "source_ids": [],
+      "note": null
+    }
+  ],
+  "profile": {
+    "core_problem": "New plant owners can't tell overwatering from pests or disease, and generic advice contradicts itself.",
+    "proposed_solution": "Photo diagnosis of leaf symptoms, a care plan with reminders, and a recovery journal.",
+    "target_audience": "first-time houseplant owners in small city apartments",
+    "main_functionality": "Diagnoses a houseplant from a leaf photo and tracks its recovery.",
+    "key_features": [
+      "photo leaf diagnosis",
+      "step-by-step care plan",
+      "care reminders",
+      "recovery journal",
+      "before-and-after photos"
+    ],
+    "technical_requirements": [
+      "leaf image classification",
+      "photo storage",
+      "push notifications"
+    ],
+    "keywords": [
+      "houseplant",
+      "leaf disease",
+      "plant care"
+    ],
+    "alternative_terms": [
+      "plant doctor app"
+    ],
+    "contributions": [
+      {
+        "id": "C1",
+        "text": "Diagnose houseplant problems from a photo of a leaf",
+        "kind": "capability",
+        "essential": true,
+        "parent": null
+      },
+      {
+        "id": "C2",
+        "text": "A step-by-step care plan with a recovery journal that tracks the plant over time",
+        "kind": "integration",
+        "essential": true,
+        "parent": null
+      },
+      {
+        "id": "C2.1",
+        "text": "Before-and-after photos to show what treatment worked",
+        "kind": "component",
+        "essential": false,
+        "parent": "C2"
+      }
+    ],
+    "competing_categories": [
+      "plant care apps"
+    ],
+    "search_queries": {
+      "web": [
+        "Petal Clinic",
+        "houseplant diagnosis app",
+        "plant care reminder app",
+        "plant doctor app",
+        "plant care app alternatives",
+        "care plant photo machine learning"
+      ],
+      "github": [
+        "plant disease classification",
+        "plant care journal"
+      ],
+      "academic": [
+        "houseplant leaf disease photo diagnosis",
+        "plant care journal novice owners",
+        "leaf image classification",
+        "care plant photo"
+      ]
+    },
+    "generated_by": "llm",
+    "idea_type": "software",
+    "contribution_kind": "offering"
+  },
+  "problem_audience": [
+    {
+      "text": "Evidence: First-time houseplant owners struggle to tell overwatering from pests using photos alone.",
+      "label": "INFERRED",
+      "source_ids": [
+        "S9"
+      ],
+      "note": "Only the abstract and metadata were available, so what the paper proves or guarantees was not checked."
+    },
+    {
+      "text": "Evidence: City apartment owners may be hardest to serve, because home lighting makes photos less reliable.",
+      "label": "INFERRED",
+      "source_ids": [
+        "S9"
+      ],
+      "note": null
+    }
+  ],
+  "competitors": [
+    {
+      "name": "LeafLens",
+      "url": "https://leaflens.example/",
+      "source_ids": [
+        "S1"
+      ],
+      "description": {
+        "text": "LeafLens is a mobile app that diagnoses houseplant disease from a photo of a leaf and suggests treatments.",
+        "label": "VERIFIED",
+        "source_ids": [
+          "S1"
+        ],
+        "note": null
+      },
+      "kind": "direct",
+      "features_matched": [
+        "photo leaf diagnosis"
+      ],
+      "relevance": 0.417,
+      "label": "VERIFIED"
+    },
+    {
+      "name": "Greenhouse Notes",
+      "url": "https://greenhousenotes.example/",
+      "source_ids": [
+        "S2"
+      ],
+      "description": {
+        "text": "Greenhouse Notes is a plant care journal for houseplant owners with watering reminders and photo timelines.",
+        "label": "VERIFIED",
+        "source_ids": [
+          "S2"
+        ],
+        "note": null
+      },
+      "kind": "indirect",
+      "features_matched": [
+        "recovery journal"
+      ],
+      "relevance": 0.5,
+      "label": "VERIFIED"
+    },
+    {
+      "name": "The Potting Shed Helpline",
+      "url": "https://pottingshed.example/helpline",
+      "source_ids": [
+        "S4"
+      ],
+      "description": {
+        "text": "The Potting Shed Helpline is a subscription service where horticulturists answer houseplant care questions by chat.",
+        "label": "VERIFIED",
+        "source_ids": [
+          "S4"
+        ],
+        "note": null
+      },
+      "kind": "alternative",
+      "features_matched": [],
+      "relevance": 0.417,
+      "label": "VERIFIED"
+    },
+    {
+      "name": "SproutCheck",
+      "url": "https://sproutcheck.example/",
+      "source_ids": [
+        "S3"
+      ],
+      "description": {
+        "text": "SproutCheck identifies plants from a photo for gardeners and houseplant owners.",
+        "label": "VERIFIED",
+        "source_ids": [
+          "S3"
+        ],
+        "note": null
+      },
+      "kind": "alternative",
+      "features_matched": [],
+      "relevance": 0.25,
+      "label": "VERIFIED"
+    }
+  ],
+  "comparison": {
+    "features": [
+      "photo leaf diagnosis",
+      "step-by-step care plan",
+      "care reminders",
+      "recovery journal",
+      "before-and-after photos"
+    ],
+    "rows": [
+      {
+        "competitor": "LeafLens",
+        "source_id": "S1",
+        "cells": {
+          "photo leaf diagnosis": "mentioned",
+          "step-by-step care plan": "not_found",
+          "care reminders": "not_found",
+          "recovery journal": "not_found",
+          "before-and-after photos": "not_found"
+        }
+      },
+      {
+        "competitor": "Greenhouse Notes",
+        "source_id": "S2",
+        "cells": {
+          "photo leaf diagnosis": "not_found",
+          "step-by-step care plan": "not_found",
+          "care reminders": "mentioned",
+          "recovery journal": "mentioned",
+          "before-and-after photos": "not_found"
+        }
+      },
+      {
+        "competitor": "The Potting Shed Helpline",
+        "source_id": "S4",
+        "cells": {
+          "photo leaf diagnosis": "mentioned",
+          "step-by-step care plan": "not_found",
+          "care reminders": "not_found",
+          "recovery journal": "not_found",
+          "before-and-after photos": "not_found"
+        }
+      },
+      {
+        "competitor": "SproutCheck",
+        "source_id": "S3",
+        "cells": {
+          "photo leaf diagnosis": "not_found",
+          "step-by-step care plan": "not_found",
+          "care reminders": "not_found",
+          "recovery journal": "not_found",
+          "before-and-after photos": "not_found"
+        }
+      }
+    ],
+    "method": "A cell reads 'mentioned' only when the terms of that feature appear in the text retrieved for that competitor. 'Not found' means the retrieved text did not mention it, not that the product lacks it."
+  },
+  "open_source": [
+    {
+      "full_name": "demo-garden/plant-care-journal",
+      "owner": "demo-garden",
+      "name": "plant-care-journal",
+      "description": "Open-source houseplant care journal with watering reminders and photo log.",
+      "url": "https://example.com/demo/repos/plant-care-journal",
+      "stars": 312,
+      "language": "TypeScript",
+      "updated_at": "2026-08-14T00:00:00Z",
+      "source_id": "S7",
+      "relevance": 0.5,
+      "label": "VERIFIED"
+    },
+    {
+      "full_name": "demo-garden/leaf-disease-classifier",
+      "owner": "demo-garden",
+      "name": "leaf-disease-classifier",
+      "description": "Leaf disease classification from photos with a small convolutional model, trained on plant leaf images.",
+      "url": "https://example.com/demo/repos/leaf-disease-classifier",
+      "stars": 1840,
+      "language": "Python",
+      "updated_at": "2026-10-02T00:00:00Z",
+      "source_id": "S6",
+      "relevance": 0.333,
+      "label": "VERIFIED"
+    },
+    {
+      "full_name": "fern-lab/plant-symptom-dataset",
+      "owner": "fern-lab",
+      "name": "plant-symptom-dataset",
+      "description": "Labelled dataset of houseplant leaf symptom photos: overwatering, pests, fungal disease.",
+      "url": "https://example.com/demo/repos/plant-symptom-dataset",
+      "stars": 96,
+      "language": null,
+      "updated_at": "2025-12-01T00:00:00Z",
+      "source_id": "S8",
+      "relevance": 0.417,
+      "label": "VERIFIED"
+    }
+  ],
+  "research": [
+    {
+      "title": "Diagnosing houseplant leaf disease from smartphone photos",
+      "authors": [
+        "A. Demo",
+        "B. Example"
+      ],
+      "year": 2024,
+      "abstract": "We evaluate photo-based diagnosis of houseplant leaf disease and pests from smartphone images taken by owners, and find accuracy drops sharply under home lighting. First-time houseplant owners struggle to tell overwatering from pests using photos alone.",
+      "doi": "10.5555/demo.0001",
+      "url": "https://doi.org/10.5555/demo.0001",
+      "citation_count": 41,
+      "venue": "Demo Journal of Plant Informatics",
+      "source_id": "S9",
+      "relationship": "direct",
+      "relevance": 0.9,
+      "cross_verified": true,
+      "explanation": {
+        "text": "Tests the same method on photos taken by owners, and reports how lighting affects accuracy.",
+        "label": "INFERRED",
+        "source_ids": [
+          "S9"
+        ],
+        "note": "Judged from the title and abstract only; the full paper was not read."
+      }
+    },
+    {
+      "title": "Care journals and novice gardener persistence",
+      "authors": [
+        "C. Sample"
+      ],
+      "year": 2023,
+      "abstract": "A study of how keeping a plant care journal with photos affects whether novice owners keep their plants alive.",
+      "doi": "10.5555/demo.0002",
+      "url": "https://doi.org/10.5555/demo.0002",
+      "citation_count": 12,
+      "venue": "Proceedings of the Demo HCI Conference",
+      "source_id": "S10",
+      "relationship": "background",
+      "relevance": 0.61,
+      "cross_verified": false,
+      "explanation": {
+        "text": "Looks at whether keeping a photo journal helps new owners.",
+        "label": "INFERRED",
+        "source_ids": [
+          "S10"
+        ],
+        "note": "Judged from the title and abstract only; the full paper was not read."
+      }
+    }
+  ],
+  "novelty": {
+    "statement": {
+      "text": "Evidence: Both halves of the idea exist in separate products; the combination may be what sets it apart.",
+      "label": "INFERRED",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "note": null
+    },
+    "closest_source_ids": [
+      "S1",
+      "S2",
+      "S4"
+    ]
+  },
+  "feasibility": {
+    "complexity": "moderate",
+    "factors": [
+      {
+        "name": "Diagnosis accuracy",
+        "level": "high",
+        "note": "Overwatering, pests and disease can look alike, and home lighting hurts photo quality."
+      },
+      {
+        "name": "Training photos",
+        "level": "moderate",
+        "note": "An open labelled dataset exists, but its coverage needs checking."
+      },
+      {
+        "name": "Journal and reminders",
+        "level": "low",
+        "note": "Standard app features with open-source examples."
+      }
+    ],
+    "external_apis": [
+      "Push notification service"
+    ],
+    "data_dependencies": [
+      "Labelled leaf photos"
+    ],
+    "bottlenecks": [
+      "Diagnosis accuracy on home photos"
+    ],
+    "security": [
+      "Photos can show the inside of a home: strip location data and let owners delete them"
+    ],
+    "effort_estimate": {
+      "text": "A small team could build a first version in about three months, most of it on diagnosis.",
+      "label": "INFERRED",
+      "source_ids": [],
+      "note": null
+    },
+    "building_blocks": [
+      "S7",
+      "S6",
+      "S8"
+    ]
+  },
+  "stack": [
+    {
+      "layer": "App",
+      "choice": "React Native",
+      "reason": "Your stated preference; one codebase for both phones"
+    },
+    {
+      "layer": "Diagnosis",
+      "choice": "Python image model",
+      "reason": "Your stated preference, with open-source starting points"
+    }
+  ],
+  "gaps": [
+    {
+      "text": "Documented need: \"First-time houseplant owners struggle to tell overwatering from pests using photos alone\"",
+      "label": "VERIFIED",
+      "source_ids": [
+        "S9"
+      ],
+      "note": "From an independent source. What this suggests (interpretation): Asking about watering habits as well as taking a photo could make the diagnosis more useful."
+    },
+    {
+      "text": "Potential opportunity: a company's own page says \"Most plant apps lack a follow-up after the first diagnosis of a sick houseplant\"",
+      "label": "INFERRED",
+      "source_ids": [
+        "S4"
+      ],
+      "note": "Not counted as evidence of demand, because the source may be selling the answer. What it suggests: The recovery journal could be the follow-up."
+    },
+    {
+      "text": "Potential opportunity: Joining a diagnosis to a record of recovery could help owners see what worked.",
+      "label": "INFERRED",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "note": null
+    },
+    {
+      "text": "Unverified hypothesis: Apartment owners would pay for a care plan. How to test: Offer a paid plan to the first fifty users.",
+      "label": "UNVERIFIED",
+      "source_ids": [],
+      "note": null
+    }
+  ],
+  "differentiation": [
+    {
+      "title": "Follow the plant until it recovers",
+      "rationale": {
+        "text": "Potential opportunity: The journal can show whether the advice worked, which a one-off diagnosis cannot.",
+        "label": "INFERRED",
+        "source_ids": [
+          "S1",
+          "S2"
+        ],
+        "note": null
+      }
+    },
+    {
+      "title": "Ask before answering",
+      "rationale": {
+        "text": "Potential opportunity: Questions about watering and light could separate problems that look alike in a photo.",
+        "label": "INFERRED",
+        "source_ids": [
+          "S9"
+        ],
+        "note": null
+      }
+    }
+  ],
+  "mvp": {
+    "summary": "Photo diagnosis for ten common houseplants, a short care plan, and a recovery journal.",
+    "features": [
+      "Leaf photo diagnosis for ten houseplants",
+      "Step-by-step care plan",
+      "Care reminders",
+      "Before-and-after photo journal"
+    ],
+    "out_of_scope": [
+      "Garden and crop plants",
+      "Plant shop"
+    ],
+    "architecture": [
+      "React Native app",
+      "Python diagnosis service",
+      "Photo storage"
+    ]
+  },
+  "roadmap": [
+    {
+      "phase": "Test the diagnosis",
+      "duration": "3 weeks",
+      "items": [
+        "Try the open model on 200 home photos",
+        "Interview ten new plant owners"
+      ]
+    },
+    {
+      "phase": "Build the first version",
+      "duration": "6 weeks",
+      "items": [
+        "Photo diagnosis and care plan",
+        "Journal and reminders"
+      ]
+    },
+    {
+      "phase": "Beta",
+      "duration": "4 weeks",
+      "items": [
+        "Fifty apartment plant owners",
+        "Measure how many plants recover"
+      ]
+    }
+  ],
+  "risks": [
+    {
+      "risk": "A wrong diagnosis kills a plant and loses trust",
+      "severity": "high",
+      "mitigation": "Show how sure the app is and offer the next most likely cause",
+      "label": "INFERRED"
+    },
+    {
+      "risk": "LeafLens adds a journal",
+      "severity": "moderate",
+      "mitigation": "Build a history people don't want to lose",
+      "label": "UNVERIFIED"
+    }
+  ],
+  "final_assessment": [
+    {
+      "text": "Recommendation: Worth testing: start with whether home photos are good enough to diagnose from.",
+      "label": "INFERRED",
+      "source_ids": [
+        "S9"
+      ],
+      "note": null
+    },
+    {
+      "text": "Unverified hypothesis: any difference from \"LeafLens - Houseplant disease diagnosis from a photo\" (S1) still has to be shown. An earlier draft said it lacks alone compete diagnosi, but another section of this report mentions \"diagnosis alone\". Only its title and abstract were available, so what it proves or guarantees was not checked. How to test: read its method section and compare it with your proposal.",
+      "label": "UNVERIFIED",
+      "source_ids": [
+        "S1"
+      ],
+      "note": "A claim that this source lacks it was contradicted by the source itself or by the report."
+    }
+  ],
+  "scores": [
+    {
+      "key": "novelty",
+      "name": "Novelty (evidence-supported)",
+      "value": 36,
+      "band": "moderate",
+      "criteria": [
+        "Advance over the closest alternatives (40%)",
+        "Product or capability innovation (45%)",
+        "Service or delivery innovation (15%)",
+        "Business-model innovation (0%)"
+      ],
+      "method": "Novelty = 40% advance over the closest existing work + 45% the strongest innovation axis + 15% one additional axis about an independent contribution, each rated 0-4 against written anchors and scaled to 0-100. If no additional contribution applies, its 15% is shared proportionally between the other two; if one applies but could not be rated, it stays unrated and the score is provisional. Evidence-supported originality uses the ratings the compared sources support (above 1 needs cited sources, above 2 compared work showing what exists); proposed originality uses the ratings if the proposal's claims hold. Both need a stated contribution, a difference from existing approaches and a way to test it. These weights are an initial, unvalidated design choice.",
+      "inputs": {
+        "coverage": 1.0,
+        "state": "provisional",
+        "ratings": {
+          "advance": 1,
+          "product": 2,
+          "service": 1,
+          "business": null
+        }
+      },
+      "explanation": "Provisional: the sources compared were read as abstracts or excerpts only. 3 of 3 criteria rated (100% of the weight). 1 not part of this idea.",
+      "source_ids": [
+        "S1",
+        "S2",
+        "S4"
+      ],
+      "confidence": "medium",
+      "disclaimer": "A heuristic assessment: criterion ratings (0-4) against written anchors, combined with fixed weights. It is not a validated measurement, a probability or a prediction of success.",
+      "engine": "v2",
+      "state": "provisional",
+      "coverage": 1.0,
+      "higher_is": "more original than the alternatives found",
+      "rubric": "Novelty (commercial and social)",
+      "criteria_detail": [
+        {
+          "key": "advance",
+          "name": "Advance over the closest alternatives",
+          "weight": 0.4,
+          "essential": true,
+          "basis": "comparison",
+          "rating": 1,
+          "status": "supported",
+          "anchor": "The same as existing offerings with minor differences: price, interface, packaging, language or audience alone.",
+          "reasoning": "Diagnosis (LeafLens) and journals (Greenhouse Notes) exist; joining them is a small step.",
+          "evidence": [
+            {
+              "source_id": "S1",
+              "exists": "retrieved, link not checked",
+              "quote": "",
+              "quote_checked": false
+            },
+            {
+              "source_id": "S2",
+              "exists": "retrieved, link not checked",
+              "quote": "",
+              "quote_checked": false
+            }
+          ],
+          "adjustments": [],
+          "benefit": "n/a",
+          "contradicted_by": [],
+          "novelty_type": null,
+          "applicable": true,
+          "role": "advance over the closest work",
+          "parts": [
+            "C2"
+          ]
+        },
+        {
+          "key": "product",
+          "name": "Product or capability innovation",
+          "weight": 0.45,
+          "essential": false,
+          "basis": "comparison",
+          "rating": 2,
+          "status": "supported",
+          "anchor": "An incremental capability beyond the alternatives.",
+          "reasoning": "Follow-up after a diagnosis is missing in most apps; the journal adds it.",
+          "evidence": [
+            {
+              "source_id": "S4",
+              "exists": "retrieved, link not checked",
+              "quote": "Most plant apps lack a follow-up after the first diagnosis of a sick houseplant",
+              "quote_checked": true
+            }
+          ],
+          "adjustments": [],
+          "benefit": "n/a",
+          "contradicted_by": [],
+          "novelty_type": null,
+          "applicable": true,
+          "role": "strongest innovation axis",
+          "parts": [
+            "C2"
+          ]
+        },
+        {
+          "key": "service",
+          "name": "Service or delivery innovation",
+          "weight": 0.15,
+          "essential": false,
+          "basis": "comparison",
+          "rating": 1,
+          "status": "supported",
+          "anchor": "A familiar format with small changes (shorter lessons, another language, another audience).",
+          "reasoning": "An app with a care plan, as other plant apps offer.",
+          "evidence": [
+            {
+              "source_id": "S1",
+              "exists": "retrieved, link not checked",
+              "quote": "",
+              "quote_checked": false
+            }
+          ],
+          "adjustments": [],
+          "benefit": "n/a",
+          "contradicted_by": [],
+          "novelty_type": null,
+          "applicable": true,
+          "role": "additional independent contribution",
+          "parts": [
+            "C1"
+          ]
+        },
+        {
+          "key": "business",
+          "name": "Business-model innovation",
+          "weight": 0.0,
+          "essential": false,
+          "basis": "comparison",
+          "rating": null,
+          "status": "insufficient",
+          "anchor": null,
+          "reasoning": "No business model is described as new.",
+          "evidence": [],
+          "adjustments": [],
+          "benefit": null,
+          "contradicted_by": [],
+          "novelty_type": null,
+          "applicable": false,
+          "role": "not part of this idea",
+          "parts": []
+        }
+      ],
+      "confidence_parts": {
+        "contribution_coverage": 1.0,
+        "source_quality": 0.4,
+        "direct_relevance": 0.74,
+        "independence": 0.75,
+        "inspection_depth": 0.3,
+        "consistency": 1.0
+      },
+      "confidence_caps": [],
+      "limitations": [],
+      "next_action": "Compare the idea directly with the closest match, LeafLens (S1), and show evidence for its weakest criterion here, advance over the closest alternatives.",
+      "variants": [
+        {
+          "key": "proposed",
+          "label": "Proposed originality (if its claims hold)",
+          "value": 46,
+          "state": "scored",
+          "coverage": 1.0,
+          "criteria_detail": [
+            {
+              "key": "advance",
+              "name": "Advance over the closest alternatives",
+              "weight": 0.4,
+              "essential": true,
+              "basis": "comparison",
+              "rating": 2,
+              "status": "supported",
+              "anchor": "A noticeably different offering, but each difference has precedent elsewhere.",
+              "reasoning": "Diagnosis (LeafLens) and journals (Greenhouse Notes) exist; joining them is a small step.",
+              "evidence": [
+                {
+                  "source_id": "S1",
+                  "exists": "retrieved, link not checked",
+                  "quote": "",
+                  "quote_checked": false
+                },
+                {
+                  "source_id": "S2",
+                  "exists": "retrieved, link not checked",
+                  "quote": "",
+                  "quote_checked": false
+                }
+              ],
+              "adjustments": [],
+              "benefit": "n/a",
+              "contradicted_by": [],
+              "novelty_type": null,
+              "applicable": true,
+              "role": "advance over the closest work",
+              "parts": [
+                "C2"
+              ]
+            },
+            {
+              "key": "product",
+              "name": "Product or capability innovation",
+              "weight": 0.45,
+              "essential": false,
+              "basis": "comparison",
+              "rating": 2,
+              "status": "supported",
+              "anchor": "An incremental capability beyond the alternatives.",
+              "reasoning": "Follow-up after a diagnosis is missing in most apps; the journal adds it.",
+              "evidence": [
+                {
+                  "source_id": "S4",
+                  "exists": "retrieved, link not checked",
+                  "quote": "Most plant apps lack a follow-up after the first diagnosis of a sick houseplant",
+                  "quote_checked": true
+                }
+              ],
+              "adjustments": [],
+              "benefit": "n/a",
+              "contradicted_by": [],
+              "novelty_type": null,
+              "applicable": true,
+              "role": "strongest innovation axis",
+              "parts": [
+                "C2"
+              ]
+            },
+            {
+              "key": "service",
+              "name": "Service or delivery innovation",
+              "weight": 0.15,
+              "essential": false,
+              "basis": "comparison",
+              "rating": 1,
+              "status": "supported",
+              "anchor": "A familiar format with small changes (shorter lessons, another language, another audience).",
+              "reasoning": "An app with a care plan, as other plant apps offer.",
+              "evidence": [
+                {
+                  "source_id": "S1",
+                  "exists": "retrieved, link not checked",
+                  "quote": "",
+                  "quote_checked": false
+                }
+              ],
+              "adjustments": [],
+              "benefit": "n/a",
+              "contradicted_by": [],
+              "novelty_type": null,
+              "applicable": true,
+              "role": "additional independent contribution",
+              "parts": [
+                "C1"
+              ]
+            },
+            {
+              "key": "business",
+              "name": "Business-model innovation",
+              "weight": 0.0,
+              "essential": false,
+              "basis": "comparison",
+              "rating": null,
+              "status": "insufficient",
+              "anchor": null,
+              "reasoning": "No business model is described as new.",
+              "evidence": [],
+              "adjustments": [],
+              "benefit": null,
+              "contradicted_by": [],
+              "novelty_type": null,
+              "applicable": false,
+              "role": "not part of this idea",
+              "parts": []
+            }
+          ]
+        }
+      ],
+      "notes": [
+        "Rubric: commercial and social novelty, because your category (AI/ML) does not say, and the submission's intended contribution reads as an offering for users or customers (a product, service or programme).",
+        "Evidence-supported originality is what the retrieved comparisons support, not established originality: automated retrieval cannot establish that something is new."
+      ]
+    },
+    {
+      "key": "similarity",
+      "name": "Similarity",
+      "value": 69,
+      "band": "high",
+      "criteria": [
+        "Core problem overlap (15%)",
+        "Core contribution overlap (30%)",
+        "Methodology overlap (25%)",
+        "Functional capability overlap (20%)",
+        "Intended outcomes overlap (10%)"
+      ],
+      "method": "Each criterion is rated 0-4 against written anchors (shown per criterion). The score is the weighted mean of the rated criteria, scaled to 0-100; criteria without enough evidence are left out, not counted as zero. Scored needs the essential criterion and at least 60% of the weight; 40-60% or an essential criterion judged from the submission alone gives a provisional score; less is withheld. Confidence = 30% contribution coverage + 20% source quality + 20% relevance + 10% independence + 10% inspection depth + 10% consistency, then capped. These are unvalidated heuristics. Similarity is the closest single match, rated per solution.",
+      "inputs": {
+        "coverage": 1.0,
+        "state": "scored",
+        "ratings": {
+          "problem": 4,
+          "contribution": 2,
+          "methodology": 3,
+          "capability": 3,
+          "outcomes": 2
+        }
+      },
+      "explanation": "5 of 5 criteria rated (100% of the weight).",
+      "source_ids": [
+        "S1",
+        "S2",
+        "S7",
+        "S4",
+        "S9",
+        "S6",
+        "S10",
+        "S3"
+      ],
+      "confidence": "high",
+      "disclaimer": "A heuristic assessment: criterion ratings (0-4) against written anchors, combined with fixed weights. It is not a validated measurement, a probability or a prediction of success.",
+      "engine": "v2",
+      "state": "scored",
+      "coverage": 1.0,
+      "higher_is": "closer to an existing solution",
+      "rubric": "Similarity",
+      "criteria_detail": [
+        {
+          "key": "problem",
+          "name": "Core problem overlap",
+          "weight": 0.15,
+          "essential": false,
+          "basis": "comparison",
+          "rating": 4,
+          "status": "supported",
+          "anchor": "The same problem for the same audience.",
+          "reasoning": "Closest match: LeafLens (S1).",
+          "evidence": [
+            {
+              "source_id": "S1",
+              "exists": "retrieved, link not checked",
+              "quote": "",
+              "quote_checked": false
+            }
+          ],
+          "adjustments": [],
+          "benefit": null,
+          "contradicted_by": [],
+          "novelty_type": null,
+          "applicable": true,
+          "role": null,
+          "parts": []
+        },
+        {
+          "key": "contribution",
+          "name": "Core contribution overlap",
+          "weight": 0.3,
+          "essential": true,
+          "basis": "comparison",
+          "rating": 2,
+          "status": "supported",
+          "anchor": "Delivers a significant part of it.",
+          "reasoning": "Closest match: LeafLens (S1).",
+          "evidence": [
+            {
+              "source_id": "S1",
+              "exists": "retrieved, link not checked",
+              "quote": "",
+              "quote_checked": false
+            }
+          ],
+          "adjustments": [],
+          "benefit": null,
+          "contradicted_by": [],
+          "novelty_type": null,
+          "applicable": true,
+          "role": null,
+          "parts": []
+        },
+        {
+          "key": "methodology",
+          "name": "Methodology overlap",
+          "weight": 0.25,
+          "essential": false,
+          "basis": "comparison",
+          "rating": 3,
+          "status": "supported",
+          "anchor": "The same method with minor variations.",
+          "reasoning": "Closest match: LeafLens (S1).",
+          "evidence": [
+            {
+              "source_id": "S1",
+              "exists": "retrieved, link not checked",
+              "quote": "",
+              "quote_checked": false
+            }
+          ],
+          "adjustments": [],
+          "benefit": null,
+          "contradicted_by": [],
+          "novelty_type": null,
+          "applicable": true,
+          "role": null,
+          "parts": []
+        },
+        {
+          "key": "capability",
+          "name": "Functional capability overlap",
+          "weight": 0.2,
+          "essential": false,
+          "basis": "comparison",
+          "rating": 3,
+          "status": "supported",
+          "anchor": "Most key capabilities.",
+          "reasoning": "Closest match: LeafLens (S1).",
+          "evidence": [
+            {
+              "source_id": "S1",
+              "exists": "retrieved, link not checked",
+              "quote": "",
+              "quote_checked": false
+            }
+          ],
+          "adjustments": [],
+          "benefit": null,
+          "contradicted_by": [],
+          "novelty_type": null,
+          "applicable": true,
+          "role": null,
+          "parts": []
+        },
+        {
+          "key": "outcomes",
+          "name": "Intended outcomes overlap",
+          "weight": 0.1,
+          "essential": false,
+          "basis": "comparison",
+          "rating": 2,
+          "status": "supported",
+          "anchor": "Partly the same outcomes.",
+          "reasoning": "Closest match: LeafLens (S1).",
+          "evidence": [
+            {
+              "source_id": "S1",
+              "exists": "retrieved, link not checked",
+              "quote": "",
+              "quote_checked": false
+            }
+          ],
+          "adjustments": [],
+          "benefit": null,
+          "contradicted_by": [],
+          "novelty_type": null,
+          "applicable": true,
+          "role": null,
+          "parts": []
+        }
+      ],
+      "confidence_parts": {
+        "contribution_coverage": 1.0,
+        "source_quality": 0.64,
+        "direct_relevance": 0.71,
+        "independence": 1.0,
+        "inspection_depth": 0.42,
+        "consistency": 1.0
+      },
+      "confidence_caps": [],
+      "limitations": [
+        "Closest supported match: LeafLens (S1), 69/100 whole-idea overlap. 7 other solutions were compared on their own; finding more does not raise this score.",
+        "Distributed overlap: 2 of 2 core contributions, and 1 of 1 supporting components are each addressed by at least one solution (different solutions may cover different parts).",
+        "Checked against the source text: capability overlap raised from 2 to 3: the source's own text names 2 of the idea's key components (photo leaf diagnosis, before-and-after photos)."
+      ],
+      "next_action": "Work on the weakest criterion, core contribution overlap: Does the solution deliver the idea's core contribution?",
+      "variants": [],
+      "notes": []
+    },
+    {
+      "key": "differentiation",
+      "name": "Differentiation",
+      "value": 64,
+      "band": "moderate",
+      "criteria": [
+        "Meaningfulness of proposed advantages (30%)",
+        "Improvement over closest alternatives (25%)",
+        "Addressing existing limitations (25%)",
+        "Distinctiveness of approach (20%)"
+      ],
+      "method": "Each criterion is rated 0-4 against written anchors (shown per criterion). The score is the weighted mean of the rated criteria, scaled to 0-100; criteria without enough evidence are left out, not counted as zero. Scored needs the essential criterion and at least 60% of the weight; 40-60% or an essential criterion judged from the submission alone gives a provisional score; less is withheld. Confidence = 30% contribution coverage + 20% source quality + 20% relevance + 10% independence + 10% inspection depth + 10% consistency, then capped. These are unvalidated heuristics.",
+      "inputs": {
+        "coverage": 1.0,
+        "state": "scored",
+        "ratings": {
+          "advantages": 3,
+          "improvement": 2,
+          "limitations": 3,
+          "distinctiveness": 2
+        }
+      },
+      "explanation": "4 of 4 criteria rated (100% of the weight).",
+      "source_ids": [
+        "S1",
+        "S4",
+        "S2"
+      ],
+      "confidence": "medium",
+      "disclaimer": "A heuristic assessment: criterion ratings (0-4) against written anchors, combined with fixed weights. It is not a validated measurement, a probability or a prediction of success.",
+      "engine": "v2",
+      "state": "scored",
+      "coverage": 1.0,
+      "higher_is": "more clearly set apart from the alternatives found",
+      "rubric": "Differentiation",
+      "criteria_detail": [
+        {
+          "key": "advantages",
+          "name": "Meaningfulness of proposed advantages",
+          "weight": 0.3,
+          "essential": true,
+          "basis": "judgement",
+          "rating": 3,
+          "status": "submission_only",
+          "anchor": "An advantage that changes an important outcome for the audience.",
+          "reasoning": "A record of what worked would help owners choose the next step.",
+          "evidence": [],
+          "adjustments": [],
+          "benefit": "proposed",
+          "contradicted_by": [],
+          "novelty_type": null,
+          "applicable": true,
+          "role": null,
+          "parts": []
+        },
+        {
+          "key": "improvement",
+          "name": "Improvement over closest alternatives",
+          "weight": 0.25,
+          "essential": false,
+          "basis": "comparison",
+          "rating": 2,
+          "status": "supported",
+          "anchor": "A proposed improvement on a dimension that matters, not yet demonstrated.",
+          "reasoning": "Better than LeafLens only if the journal changes what owners do.",
+          "evidence": [
+            {
+              "source_id": "S1",
+              "exists": "retrieved, link not checked",
+              "quote": "",
+              "quote_checked": false
+            }
+          ],
+          "adjustments": [
+            "Capped at 2: the benefit is proposed, not demonstrated."
+          ],
+          "benefit": "proposed",
+          "contradicted_by": [],
+          "novelty_type": null,
+          "applicable": true,
+          "role": null,
+          "parts": []
+        },
+        {
+          "key": "limitations",
+          "name": "Addressing existing limitations",
+          "weight": 0.25,
+          "essential": false,
+          "basis": "evidence",
+          "rating": 3,
+          "status": "supported",
+          "anchor": "It addresses a limitation independent sources state.",
+          "reasoning": "Addresses the missing follow-up.",
+          "evidence": [
+            {
+              "source_id": "S4",
+              "exists": "retrieved, link not checked",
+              "quote": "Most plant apps lack a follow-up after the first diagnosis of a sick houseplant",
+              "quote_checked": true
+            }
+          ],
+          "adjustments": [],
+          "benefit": "n/a",
+          "contradicted_by": [],
+          "novelty_type": null,
+          "applicable": true,
+          "role": null,
+          "parts": []
+        },
+        {
+          "key": "distinctiveness",
+          "name": "Distinctiveness of approach",
+          "weight": 0.2,
+          "essential": false,
+          "basis": "comparison",
+          "rating": 2,
+          "status": "supported",
+          "anchor": "Different in one significant design choice.",
+          "reasoning": "Two familiar parts joined.",
+          "evidence": [
+            {
+              "source_id": "S1",
+              "exists": "retrieved, link not checked",
+              "quote": "",
+              "quote_checked": false
+            },
+            {
+              "source_id": "S2",
+              "exists": "retrieved, link not checked",
+              "quote": "",
+              "quote_checked": false
+            }
+          ],
+          "adjustments": [],
+          "benefit": "n/a",
+          "contradicted_by": [],
+          "novelty_type": null,
+          "applicable": true,
+          "role": null,
+          "parts": []
+        }
+      ],
+      "confidence_parts": {
+        "contribution_coverage": 1.0,
+        "source_quality": 0.4,
+        "direct_relevance": 0.74,
+        "independence": 0.75,
+        "inspection_depth": 0.3,
+        "consistency": 1.0
+      },
+      "confidence_caps": [],
+      "limitations": [],
+      "next_action": "Compare the idea directly with the closest match, LeafLens (S1), and show evidence for its weakest criterion here, improvement over closest alternatives.",
+      "variants": [],
+      "notes": []
+    },
+    {
+      "key": "feasibility",
+      "name": "Feasibility (MVP)",
+      "value": 70,
+      "band": "high",
+      "criteria": [
+        "Technical implementability (30%)",
+        "Data and resource availability (20%)",
+        "Implementation complexity (15%)",
+        "Cost and time (15%)",
+        "External dependencies (10%)",
+        "Validation feasibility (10%)"
+      ],
+      "method": "Each criterion is rated 0-4 against written anchors (shown per criterion). The score is the weighted mean of the rated criteria, scaled to 0-100; criteria without enough evidence are left out, not counted as zero. Scored needs the essential criterion and at least 60% of the weight; 40-60% or an essential criterion judged from the submission alone gives a provisional score; less is withheld. Confidence = 30% contribution coverage + 20% source quality + 20% relevance + 10% independence + 10% inspection depth + 10% consistency, then capped. These are unvalidated heuristics.",
+      "inputs": {
+        "coverage": 1.0,
+        "state": "scored",
+        "ratings": {
+          "implementability": 3,
+          "data_resources": 2,
+          "complexity": 3,
+          "cost_time": 3,
+          "dependencies": 3,
+          "validation": 3
+        }
+      },
+      "explanation": "6 of 6 criteria rated (100% of the weight).",
+      "source_ids": [
+        "S6",
+        "S9"
+      ],
+      "confidence": "medium",
+      "disclaimer": "A heuristic assessment: criterion ratings (0-4) against written anchors, combined with fixed weights. It is not a validated measurement, a probability or a prediction of success.",
+      "engine": "v2",
+      "state": "scored",
+      "coverage": 1.0,
+      "higher_is": "easier to carry out",
+      "rubric": "Feasibility",
+      "criteria_detail": [
+        {
+          "key": "implementability",
+          "name": "Technical implementability",
+          "weight": 0.3,
+          "essential": true,
+          "basis": "judgement",
+          "rating": 3,
+          "status": "supported",
+          "anchor": "Buildable with known techniques and moderate effort.",
+          "reasoning": "An open classifier exists to start from.",
+          "evidence": [
+            {
+              "source_id": "S6",
+              "exists": "repository",
+              "quote": "",
+              "quote_checked": false
+            }
+          ],
+          "adjustments": [],
+          "benefit": "n/a",
+          "contradicted_by": [],
+          "novelty_type": null,
+          "applicable": true,
+          "role": null,
+          "parts": []
+        },
+        {
+          "key": "data_resources",
+          "name": "Data and resource availability",
+          "weight": 0.2,
+          "essential": false,
+          "basis": "evidence",
+          "rating": 2,
+          "status": "supported",
+          "anchor": "Obtainable with significant effort or partnerships.",
+          "reasoning": "Home photos vary in light, which lowers accuracy.",
+          "evidence": [
+            {
+              "source_id": "S9",
+              "exists": "indexed paper (two indexes)",
+              "quote": "",
+              "quote_checked": false
+            }
+          ],
+          "adjustments": [],
+          "benefit": "n/a",
+          "contradicted_by": [],
+          "novelty_type": null,
+          "applicable": true,
+          "role": null,
+          "parts": []
+        },
+        {
+          "key": "complexity",
+          "name": "Implementation complexity",
+          "weight": 0.15,
+          "essential": false,
+          "basis": "judgement",
+          "rating": 3,
+          "status": "submission_only",
+          "anchor": "A few well-understood parts.",
+          "reasoning": "A photo upload, a classifier call and a journal.",
+          "evidence": [],
+          "adjustments": [],
+          "benefit": "n/a",
+          "contradicted_by": [],
+          "novelty_type": null,
+          "applicable": true,
+          "role": null,
+          "parts": []
+        },
+        {
+          "key": "cost_time",
+          "name": "Cost and time",
+          "weight": 0.15,
+          "essential": false,
+          "basis": "judgement",
+          "rating": 3,
+          "status": "submission_only",
+          "anchor": "Weeks to a few months, little spending.",
+          "reasoning": "A small team could build the MVP in weeks.",
+          "evidence": [],
+          "adjustments": [],
+          "benefit": "n/a",
+          "contradicted_by": [],
+          "novelty_type": null,
+          "applicable": true,
+          "role": null,
+          "parts": []
+        },
+        {
+          "key": "dependencies",
+          "name": "External dependencies",
+          "weight": 0.1,
+          "essential": false,
+          "basis": "evidence",
+          "rating": 3,
+          "status": "submission_only",
+          "anchor": "Few dependencies, all replaceable.",
+          "reasoning": "Few outside services.",
+          "evidence": [],
+          "adjustments": [],
+          "benefit": "n/a",
+          "contradicted_by": [],
+          "novelty_type": null,
+          "applicable": true,
+          "role": null,
+          "parts": []
+        },
+        {
+          "key": "validation",
+          "name": "Validation feasibility",
+          "weight": 0.1,
+          "essential": false,
+          "basis": "judgement",
+          "rating": 3,
+          "status": "submission_only",
+          "anchor": "Straightforward tests or pilots.",
+          "reasoning": "Ten owners can test it.",
+          "evidence": [],
+          "adjustments": [],
+          "benefit": "n/a",
+          "contradicted_by": [],
+          "novelty_type": null,
+          "applicable": true,
+          "role": null,
+          "parts": []
+        }
+      ],
+      "confidence_parts": {
+        "contribution_coverage": 0.75,
+        "source_quality": 0.9,
+        "direct_relevance": 0.69,
+        "independence": 0.5,
+        "inspection_depth": 0.55,
+        "consistency": 1.0
+      },
+      "confidence_caps": [],
+      "limitations": [],
+      "next_action": "Work on the weakest criterion, data and resource availability: Are the data, materials and resources it needs available?",
+      "variants": [
+        {
+          "key": "full_vision",
+          "label": "Full vision",
+          "value": 52,
+          "state": "scored",
+          "coverage": 1.0,
+          "criteria_detail": [
+            {
+              "key": "implementability",
+              "name": "Technical implementability",
+              "weight": 0.3,
+              "essential": true,
+              "basis": "judgement",
+              "rating": 2,
+              "status": "supported",
+              "anchor": "Possible, but needs significant R&D or rare specialist expertise.",
+              "reasoning": "An open classifier exists to start from.",
+              "evidence": [
+                {
+                  "source_id": "S6",
+                  "exists": "repository",
+                  "quote": "",
+                  "quote_checked": false
+                }
+              ],
+              "adjustments": [],
+              "benefit": "n/a",
+              "contradicted_by": [],
+              "novelty_type": null,
+              "applicable": true,
+              "role": null,
+              "parts": []
+            },
+            {
+              "key": "data_resources",
+              "name": "Data and resource availability",
+              "weight": 0.2,
+              "essential": false,
+              "basis": "evidence",
+              "rating": 2,
+              "status": "supported",
+              "anchor": "Obtainable with significant effort or partnerships.",
+              "reasoning": "Home photos vary in light, which lowers accuracy.",
+              "evidence": [
+                {
+                  "source_id": "S9",
+                  "exists": "indexed paper (two indexes)",
+                  "quote": "",
+                  "quote_checked": false
+                }
+              ],
+              "adjustments": [],
+              "benefit": "n/a",
+              "contradicted_by": [],
+              "novelty_type": null,
+              "applicable": true,
+              "role": null,
+              "parts": []
+            },
+            {
+              "key": "complexity",
+              "name": "Implementation complexity",
+              "weight": 0.15,
+              "essential": false,
+              "basis": "judgement",
+              "rating": 2,
+              "status": "submission_only",
+              "anchor": "Moderate complexity.",
+              "reasoning": "A photo upload, a classifier call and a journal.",
+              "evidence": [],
+              "adjustments": [],
+              "benefit": "n/a",
+              "contradicted_by": [],
+              "novelty_type": null,
+              "applicable": true,
+              "role": null,
+              "parts": []
+            },
+            {
+              "key": "cost_time",
+              "name": "Cost and time",
+              "weight": 0.15,
+              "essential": false,
+              "basis": "judgement",
+              "rating": 2,
+              "status": "submission_only",
+              "anchor": "Months of a small team, with some spending.",
+              "reasoning": "A small team could build the MVP in weeks.",
+              "evidence": [],
+              "adjustments": [],
+              "benefit": "n/a",
+              "contradicted_by": [],
+              "novelty_type": null,
+              "applicable": true,
+              "role": null,
+              "parts": []
+            },
+            {
+              "key": "dependencies",
+              "name": "External dependencies",
+              "weight": 0.1,
+              "essential": false,
+              "basis": "evidence",
+              "rating": 3,
+              "status": "submission_only",
+              "anchor": "Few dependencies, all replaceable.",
+              "reasoning": "Few outside services.",
+              "evidence": [],
+              "adjustments": [],
+              "benefit": "n/a",
+              "contradicted_by": [],
+              "novelty_type": null,
+              "applicable": true,
+              "role": null,
+              "parts": []
+            },
+            {
+              "key": "validation",
+              "name": "Validation feasibility",
+              "weight": 0.1,
+              "essential": false,
+              "basis": "judgement",
+              "rating": 2,
+              "status": "submission_only",
+              "anchor": "Testable with significant effort.",
+              "reasoning": "Ten owners can test it.",
+              "evidence": [],
+              "adjustments": [],
+              "benefit": "n/a",
+              "contradicted_by": [],
+              "novelty_type": null,
+              "applicable": true,
+              "role": null,
+              "parts": []
+            }
+          ]
+        }
+      ],
+      "notes": []
+    },
+    {
+      "key": "potential",
+      "name": "Potential (software)",
+      "value": 64,
+      "band": "moderate",
+      "criteria": [
+        "Usefulness (30%)",
+        "Evidence of user need (25%)",
+        "Workflow improvement (20%)",
+        "Adoption potential (15%)",
+        "Extensibility (10%)"
+      ],
+      "method": "Each criterion is rated 0-4 against written anchors (shown per criterion). The score is the weighted mean of the rated criteria, scaled to 0-100; criteria without enough evidence are left out, not counted as zero. Scored needs the essential criterion and at least 60% of the weight; 40-60% or an essential criterion judged from the submission alone gives a provisional score; less is withheld. Confidence = 30% contribution coverage + 20% source quality + 20% relevance + 10% independence + 10% inspection depth + 10% consistency, then capped. These are unvalidated heuristics.",
+      "inputs": {
+        "coverage": 1.0,
+        "state": "scored",
+        "ratings": {
+          "usefulness": 3,
+          "user_need": 3,
+          "workflow": 2,
+          "adoption": 2,
+          "extensibility": 2
+        }
+      },
+      "explanation": "5 of 5 criteria rated (100% of the weight).",
+      "source_ids": [
+        "S9",
+        "S1",
+        "S3"
+      ],
+      "confidence": "medium",
+      "disclaimer": "A heuristic assessment: criterion ratings (0-4) against written anchors, combined with fixed weights. It is not a validated measurement, a probability or a prediction of success.",
+      "engine": "v2",
+      "state": "scored",
+      "coverage": 1.0,
+      "higher_is": "more useful and wanted",
+      "rubric": "Potential (software)",
+      "criteria_detail": [
+        {
+          "key": "usefulness",
+          "name": "Usefulness",
+          "weight": 0.3,
+          "essential": true,
+          "basis": "judgement",
+          "rating": 3,
+          "status": "submission_only",
+          "anchor": "Useful for frequent, important tasks.",
+          "reasoning": "Helps owners save plants they would lose.",
+          "evidence": [],
+          "adjustments": [],
+          "benefit": "n/a",
+          "contradicted_by": [],
+          "novelty_type": null,
+          "applicable": true,
+          "role": null,
+          "parts": []
+        },
+        {
+          "key": "user_need",
+          "name": "Evidence of user need",
+          "weight": 0.25,
+          "essential": false,
+          "basis": "evidence_only",
+          "rating": 3,
+          "status": "supported",
+          "anchor": "Independent sources state the need.",
+          "reasoning": "Owners struggle to tell problems apart.",
+          "evidence": [
+            {
+              "source_id": "S9",
+              "exists": "indexed paper (two indexes)",
+              "quote": "First-time houseplant owners struggle to tell overwatering from pests using photos alone",
+              "quote_checked": true
+            }
+          ],
+          "adjustments": [],
+          "benefit": "n/a",
+          "contradicted_by": [],
+          "novelty_type": null,
+          "applicable": true,
+          "role": null,
+          "parts": []
+        },
+        {
+          "key": "workflow",
+          "name": "Workflow improvement",
+          "weight": 0.2,
+          "essential": false,
+          "basis": "judgement",
+          "rating": 2,
+          "status": "submission_only",
+          "anchor": "Saves noticeable time or effort.",
+          "reasoning": "Replaces guessing and contradictory advice.",
+          "evidence": [],
+          "adjustments": [],
+          "benefit": "n/a",
+          "contradicted_by": [],
+          "novelty_type": null,
+          "applicable": true,
+          "role": null,
+          "parts": []
+        },
+        {
+          "key": "adoption",
+          "name": "Adoption potential",
+          "weight": 0.15,
+          "essential": false,
+          "basis": "evidence",
+          "rating": 2,
+          "status": "supported",
+          "anchor": "Some barriers.",
+          "reasoning": "Owners already use plant apps, so switching is the barrier.",
+          "evidence": [
+            {
+              "source_id": "S1",
+              "exists": "retrieved, link not checked",
+              "quote": "",
+              "quote_checked": false
+            },
+            {
+              "source_id": "S3",
+              "exists": "retrieved, link not checked",
+              "quote": "",
+              "quote_checked": false
+            }
+          ],
+          "adjustments": [],
+          "benefit": "n/a",
+          "contradicted_by": [],
+          "novelty_type": null,
+          "applicable": true,
+          "role": null,
+          "parts": []
+        },
+        {
+          "key": "extensibility",
+          "name": "Extensibility",
+          "weight": 0.1,
+          "essential": false,
+          "basis": "judgement",
+          "rating": 2,
+          "status": "submission_only",
+          "anchor": "Some extensions.",
+          "reasoning": "Could add more plant types.",
+          "evidence": [],
+          "adjustments": [],
+          "benefit": "n/a",
+          "contradicted_by": [],
+          "novelty_type": null,
+          "applicable": true,
+          "role": null,
+          "parts": []
+        }
+      ],
+      "confidence_parts": {
+        "contribution_coverage": 0.75,
+        "source_quality": 0.6,
+        "direct_relevance": 0.65,
+        "independence": 0.75,
+        "inspection_depth": 0.37,
+        "consistency": 1.0
+      },
+      "confidence_caps": [],
+      "limitations": [],
+      "next_action": "Work on the weakest criterion, workflow improvement: How much does it improve how users work?",
+      "variants": [],
+      "notes": []
+    }
+  ],
+  "sources": [
+    {
+      "id": "S1",
+      "type": "web",
+      "provider": "tavily",
+      "title": "LeafLens - Houseplant disease diagnosis from a photo",
+      "url": "https://leaflens.example/",
+      "retrieved_at": "2026-12-13T06:19:27.615023Z",
+      "query": "Petal Clinic",
+      "metadata": {
+        "providers": [
+          "tavily"
+        ],
+        "components": [
+          "photo leaf diagnosis",
+          "before-and-after photos"
+        ]
+      },
+      "verification": "unchecked",
+      "verification_note": "DEMO DATA: fictional source, not a real website, repository or paper.",
+      "excerpt": "LeafLens is a mobile app that diagnoses houseplant disease from a photo of a leaf and suggests treatments. It covers common pests and fungal problems for houseplant owners.",
+      "relevance": 0.417
+    },
+    {
+      "id": "S2",
+      "type": "web",
+      "provider": "tavily",
+      "title": "Greenhouse Notes | Plant care journal and reminders",
+      "url": "https://greenhousenotes.example/",
+      "retrieved_at": "2026-12-13T06:19:27.615154Z",
+      "query": "Petal Clinic",
+      "metadata": {
+        "providers": [
+          "tavily"
+        ],
+        "components": [
+          "care reminders",
+          "before-and-after photos"
+        ]
+      },
+      "verification": "unchecked",
+      "verification_note": "DEMO DATA: fictional source, not a real website, repository or paper.",
+      "excerpt": "Greenhouse Notes is a plant care journal for houseplant owners with watering reminders, a care log and photo timelines to track plant growth over time.",
+      "relevance": 0.5
+    },
+    {
+      "id": "S3",
+      "type": "web",
+      "provider": "tavily",
+      "title": "SproutCheck: identify plants from a photo",
+      "url": "https://sproutcheck.example/",
+      "retrieved_at": "2026-12-13T06:19:27.615236Z",
+      "query": "Petal Clinic",
+      "metadata": {
+        "providers": [
+          "tavily"
+        ],
+        "components": [
+          "before-and-after photos"
+        ]
+      },
+      "verification": "unchecked",
+      "verification_note": "DEMO DATA: fictional source, not a real website, repository or paper.",
+      "excerpt": "SproutCheck identifies plants from a photo for gardeners and houseplant owners and offers a community forum where members discuss plant problems.",
+      "relevance": 0.25
+    },
+    {
+      "id": "S4",
+      "type": "web",
+      "provider": "tavily",
+      "title": "The Potting Shed Helpline - ask a horticulturist",
+      "url": "https://pottingshed.example/helpline",
+      "retrieved_at": "2026-12-13T06:19:27.615346Z",
+      "query": "Petal Clinic",
+      "metadata": {
+        "providers": [
+          "tavily"
+        ],
+        "components": [
+          "photo leaf diagnosis",
+          "before-and-after photos"
+        ]
+      },
+      "verification": "unchecked",
+      "verification_note": "DEMO DATA: fictional source, not a real website, repository or paper.",
+      "excerpt": "The Potting Shed Helpline is a subscription service where horticulturists answer houseplant care questions by chat and review photos of sick plants. Most plant apps lack a follow-up after the first diagnosis of a sick houseplant.",
+      "relevance": 0.417
+    },
+    {
+      "id": "S5",
+      "type": "web",
+      "provider": "tavily",
+      "title": "10 best plant care apps (2026 review)",
+      "url": "https://blog.example.com/best-plant-apps",
+      "retrieved_at": "2026-12-13T06:19:27.615409Z",
+      "query": "Petal Clinic",
+      "metadata": {
+        "providers": [
+          "tavily"
+        ],
+        "components": [
+          "photo leaf diagnosis",
+          "care reminders",
+          "before-and-after photos"
+        ]
+      },
+      "verification": "unchecked",
+      "verification_note": "DEMO DATA: fictional source, not a real website, repository or paper.",
+      "excerpt": "A roundup of plant care apps, photo diagnosis tools and watering reminder apps for houseplant owners.",
+      "relevance": 0.5
+    },
+    {
+      "id": "S6",
+      "type": "github",
+      "provider": "github",
+      "title": "demo-garden/leaf-disease-classifier",
+      "url": "https://example.com/demo/repos/leaf-disease-classifier",
+      "retrieved_at": "2026-12-13T06:19:27.616800Z",
+      "query": "plant disease classification",
+      "metadata": {
+        "full_name": "demo-garden/leaf-disease-classifier",
+        "owner": "demo-garden",
+        "name": "leaf-disease-classifier",
+        "description": "Leaf disease classification from photos with a small convolutional model, trained on plant leaf images.",
+        "stars": 1840,
+        "language": "Python",
+        "updated_at": "2026-10-02T00:00:00Z",
+        "topics": [
+          "plant",
+          "disease",
+          "photo"
+        ],
+        "word_match": true,
+        "providers": [
+          "github"
+        ],
+        "functions_covered": 5,
+        "overlap": [
+          "photo leaf diagnosis"
+        ],
+        "components": [
+          "photo leaf diagnosis",
+          "before-and-after photos"
+        ]
+      },
+      "verification": "verified",
+      "verification_note": "DEMO DATA: fictional source, not a real website, repository or paper.",
+      "excerpt": "Leaf disease classification from photos with a small convolutional model, trained on plant leaf images.",
+      "relevance": 0.333
+    },
+    {
+      "id": "S7",
+      "type": "github",
+      "provider": "github",
+      "title": "demo-garden/plant-care-journal",
+      "url": "https://example.com/demo/repos/plant-care-journal",
+      "retrieved_at": "2026-12-13T06:19:27.617043Z",
+      "query": "plant disease classification",
+      "metadata": {
+        "full_name": "demo-garden/plant-care-journal",
+        "owner": "demo-garden",
+        "name": "plant-care-journal",
+        "description": "Open-source houseplant care journal with watering reminders and photo log.",
+        "stars": 312,
+        "language": "TypeScript",
+        "updated_at": "2026-08-14T00:00:00Z",
+        "topics": [
+          "houseplant",
+          "journal"
+        ],
+        "word_match": true,
+        "providers": [
+          "github"
+        ],
+        "functions_covered": 5,
+        "overlap": [
+          "recovery journal"
+        ],
+        "components": [
+          "care reminders",
+          "before-and-after photos"
+        ]
+      },
+      "verification": "verified",
+      "verification_note": "DEMO DATA: fictional source, not a real website, repository or paper.",
+      "excerpt": "Open-source houseplant care journal with watering reminders and photo log.",
+      "relevance": 0.5
+    },
+    {
+      "id": "S8",
+      "type": "github",
+      "provider": "github",
+      "title": "fern-lab/plant-symptom-dataset",
+      "url": "https://example.com/demo/repos/plant-symptom-dataset",
+      "retrieved_at": "2026-12-13T06:19:27.617300Z",
+      "query": "plant disease classification",
+      "metadata": {
+        "full_name": "fern-lab/plant-symptom-dataset",
+        "owner": "fern-lab",
+        "name": "plant-symptom-dataset",
+        "description": "Labelled dataset of houseplant leaf symptom photos: overwatering, pests, fungal disease.",
+        "stars": 96,
+        "language": null,
+        "updated_at": "2025-12-01T00:00:00Z",
+        "topics": [
+          "dataset",
+          "plant"
+        ],
+        "word_match": true,
+        "providers": [
+          "github"
+        ],
+        "functions_covered": 3,
+        "overlap": [
+          "photo leaf diagnosis"
+        ],
+        "components": [
+          "photo leaf diagnosis",
+          "before-and-after photos"
+        ]
+      },
+      "verification": "verified",
+      "verification_note": "DEMO DATA: fictional source, not a real website, repository or paper.",
+      "excerpt": "Labelled dataset of houseplant leaf symptom photos: overwatering, pests, fungal disease.",
+      "relevance": 0.417
+    },
+    {
+      "id": "S9",
+      "type": "paper",
+      "provider": "openalex",
+      "title": "Diagnosing houseplant leaf disease from smartphone photos",
+      "url": "https://doi.org/10.5555/demo.0001",
+      "retrieved_at": "2026-12-13T06:19:27.618946Z",
+      "query": "houseplant leaf disease photo diagnosis",
+      "metadata": {
+        "doi": "10.5555/demo.0001",
+        "year": 2024,
+        "authors": [
+          "A. Demo",
+          "B. Example"
+        ],
+        "citation_count": 41,
+        "venue": "Demo Journal of Plant Informatics",
+        "abstract": "We evaluate photo-based diagnosis of houseplant leaf disease and pests from smartphone images taken by owners, and find accuracy drops sharply under home lighting. First-time houseplant owners struggle to tell overwatering from pests using photos alone.",
+        "providers": [
+          "openalex",
+          "semantic_scholar"
+        ],
+        "cross_verified": true,
+        "components": [
+          "photo leaf diagnosis",
+          "before-and-after photos"
+        ]
+      },
+      "verification": "verified",
+      "verification_note": "DEMO DATA: fictional source, not a real website, repository or paper.",
+      "excerpt": "We evaluate photo-based diagnosis of houseplant leaf disease and pests from smartphone images taken by owners, and find accuracy drops sharply under home lighting. First-time houseplant owners struggle to tell overwatering from pests using photos alone.",
+      "relevance": 0.5
+    },
+    {
+      "id": "S10",
+      "type": "paper",
+      "provider": "openalex",
+      "title": "Care journals and novice gardener persistence",
+      "url": "https://doi.org/10.5555/demo.0002",
+      "retrieved_at": "2026-12-13T06:19:27.619126Z",
+      "query": "houseplant leaf disease photo diagnosis",
+      "metadata": {
+        "doi": "10.5555/demo.0002",
+        "year": 2023,
+        "authors": [
+          "C. Sample"
+        ],
+        "citation_count": 12,
+        "venue": "Proceedings of the Demo HCI Conference",
+        "abstract": "A study of how keeping a plant care journal with photos affects whether novice owners keep their plants alive.",
+        "providers": [
+          "openalex"
+        ],
+        "components": [
+          "before-and-after photos"
+        ]
+      },
+      "verification": "verified",
+      "verification_note": "DEMO DATA: fictional source, not a real website, repository or paper.",
+      "excerpt": "A study of how keeping a plant care journal with photos affects whether novice owners keep their plants alive.",
+      "relevance": 0.5
+    }
+  ],
+  "limitations": {
+    "retrieved_at": "2026-12-13T06:19:27.610209Z",
+    "providers": [
+      {
+        "provider": "tavily",
+        "label": "Web search (Tavily)",
+        "available": true,
+        "reason": null,
+        "queries_ok": 4,
+        "queries_failed": 0,
+        "results": 20,
+        "retrieved": 20,
+        "last_error": null
+      },
+      {
+        "provider": "github",
+        "label": "GitHub repositories",
+        "available": true,
+        "reason": null,
+        "queries_ok": 2,
+        "queries_failed": 0,
+        "results": 3,
+        "retrieved": 8,
+        "last_error": null
+      },
+      {
+        "provider": "openalex",
+        "label": "OpenAlex (academic works)",
+        "available": true,
+        "reason": null,
+        "queries_ok": 3,
+        "queries_failed": 0,
+        "results": 6,
+        "retrieved": 6,
+        "last_error": null
+      },
+      {
+        "provider": "semantic_scholar",
+        "label": "Semantic Scholar",
+        "available": true,
+        "reason": null,
+        "queries_ok": 3,
+        "queries_failed": 0,
+        "results": 3,
+        "retrieved": 3,
+        "last_error": null
+      }
+    ],
+    "searches": [
+      {
+        "provider": "tavily",
+        "query": "Petal Clinic",
+        "status": "ok",
+        "result_count": 5,
+        "error": null,
+        "duration_ms": 0,
+        "cached": false
+      },
+      {
+        "provider": "tavily",
+        "query": "houseplant diagnosis app",
+        "status": "ok",
+        "result_count": 5,
+        "error": null,
+        "duration_ms": 0,
+        "cached": false
+      },
+      {
+        "provider": "tavily",
+        "query": "plant care reminder app",
+        "status": "ok",
+        "result_count": 5,
+        "error": null,
+        "duration_ms": 0,
+        "cached": false
+      },
+      {
+        "provider": "tavily",
+        "query": "plant doctor app",
+        "status": "ok",
+        "result_count": 5,
+        "error": null,
+        "duration_ms": 0,
+        "cached": false
+      },
+      {
+        "provider": "github",
+        "query": "plant disease classification",
+        "status": "ok",
+        "result_count": 4,
+        "error": null,
+        "duration_ms": 0,
+        "cached": false
+      },
+      {
+        "provider": "github",
+        "query": "plant care journal",
+        "status": "ok",
+        "result_count": 4,
+        "error": null,
+        "duration_ms": 0,
+        "cached": false
+      },
+      {
+        "provider": "openalex",
+        "query": "houseplant leaf disease photo diagnosis",
+        "status": "ok",
+        "result_count": 2,
+        "error": null,
+        "duration_ms": 0,
+        "cached": false
+      },
+      {
+        "provider": "openalex",
+        "query": "plant care journal novice owners",
+        "status": "ok",
+        "result_count": 2,
+        "error": null,
+        "duration_ms": 0,
+        "cached": false
+      },
+      {
+        "provider": "openalex",
+        "query": "leaf image classification",
+        "status": "ok",
+        "result_count": 2,
+        "error": null,
+        "duration_ms": 0,
+        "cached": false
+      },
+      {
+        "provider": "semantic_scholar",
+        "query": "houseplant leaf disease photo diagnosis",
+        "status": "ok",
+        "result_count": 1,
+        "error": null,
+        "duration_ms": 0,
+        "cached": false
+      },
+      {
+        "provider": "semantic_scholar",
+        "query": "plant care journal novice owners",
+        "status": "ok",
+        "result_count": 1,
+        "error": null,
+        "duration_ms": 0,
+        "cached": false
+      },
+      {
+        "provider": "semantic_scholar",
+        "query": "leaf image classification",
+        "status": "ok",
+        "result_count": 1,
+        "error": null,
+        "duration_ms": 0,
+        "cached": false
+      }
+    ],
+    "notes": [
+      "DEMO DATA: this report was generated from fictional sources to show the format. None of the products, repositories or papers are real.",
+      "1 GitHub repositories were left out because they do not perform a function your idea needs.",
+      "Searches cover a limited number of queries per source and return the top results only; this is not an exhaustive search.",
+      "Scores are rough judgements from written rules, not validated measurements.",
+      "App stores, patents, paywalled databases and private products were not searched.",
+      "'Not found' means nothing relevant appeared in the sources searched, not that it does not exist."
+    ]
+  },
+  "validation": [
+    {
+      "severity": "warning",
+      "message": "Removed a claim that S1 lacks something, because another section of this report mentions it",
+      "claim": "Do not compete on diagnosis alone, because LeafLens already does that."
+    }
+  ],
+  "generation": null,
+  "evaluation": {
+    "engine": "v2",
+    "schema_version": 3,
+    "rubric": "software",
+    "novelty_family": "commercial",
+    "novelty_family_reason": "your category (AI/ML) does not say, and the submission's intended contribution reads as an offering for users or customers (a product, service or programme)",
+    "research_maturity": null,
+    "contributions": [
+      {
+        "id": "C1",
+        "text": "Diagnose houseplant problems from a photo of a leaf",
+        "kind": "capability",
+        "essential": true,
+        "parent": null
+      },
+      {
+        "id": "C2",
+        "text": "A step-by-step care plan with a recovery journal that tracks the plant over time",
+        "kind": "integration",
+        "essential": true,
+        "parent": null
+      },
+      {
+        "id": "C2.1",
+        "text": "Before-and-after photos to show what treatment worked",
+        "kind": "component",
+        "essential": false,
+        "parent": "C2"
+      }
+    ],
+    "comparisons": [
+      {
+        "source_id": "S1",
+        "name": "LeafLens",
+        "type": "product",
+        "overlap": {
+          "problem": 4,
+          "contribution": 2,
+          "methodology": 3,
+          "capability": 3,
+          "outcomes": 2
+        },
+        "covers": [
+          "C1",
+          "C2.1"
+        ],
+        "whole_overlap": 69,
+        "coverage": 1.0,
+        "named_components": [
+          "photo leaf diagnosis",
+          "before-and-after photos"
+        ],
+        "notes": [
+          "capability overlap raised from 2 to 3: the source's own text names 2 of the idea's key components (photo leaf diagnosis, before-and-after photos)",
+          "counted as covering C2.1: they contain components the source names"
+        ]
+      },
+      {
+        "source_id": "S2",
+        "name": "Greenhouse Notes",
+        "type": "product",
+        "overlap": {
+          "problem": 2,
+          "contribution": 2,
+          "methodology": 3,
+          "capability": 3,
+          "outcomes": 2
+        },
+        "covers": [
+          "C1",
+          "C2",
+          "C2.1"
+        ],
+        "whole_overlap": 61,
+        "coverage": 1.0,
+        "named_components": [
+          "care reminders",
+          "before-and-after photos"
+        ],
+        "notes": [
+          "methodology overlap raised from 1 to 3: the source's own text names 2 of the idea's key components (care reminders, before-and-after photos)",
+          "capability overlap raised from 2 to 3: the source's own text names 2 of the idea's key components (care reminders, before-and-after photos)",
+          "counted as covering C1, C2.1: they contain components the source names"
+        ]
+      },
+      {
+        "source_id": "S7",
+        "name": "demo-garden/plant-care-journal",
+        "type": "repository",
+        "overlap": {
+          "problem": 2,
+          "contribution": 2,
+          "methodology": 3,
+          "capability": 3,
+          "outcomes": 1
+        },
+        "covers": [
+          "C1",
+          "C2",
+          "C2.1"
+        ],
+        "whole_overlap": 59,
+        "coverage": 1.0,
+        "named_components": [
+          "care reminders",
+          "before-and-after photos"
+        ],
+        "notes": [
+          "methodology overlap raised from 1 to 3: the source's own text names 2 of the idea's key components (care reminders, before-and-after photos)",
+          "capability overlap raised from 2 to 3: the source's own text names 2 of the idea's key components (care reminders, before-and-after photos)",
+          "counted as covering C1, C2.1: they contain components the source names"
+        ]
+      },
+      {
+        "source_id": "S4",
+        "name": "The Potting Shed Helpline",
+        "type": "product",
+        "overlap": {
+          "problem": 3,
+          "contribution": 1,
+          "methodology": 3,
+          "capability": 3,
+          "outcomes": 2
+        },
+        "covers": [
+          "C1",
+          "C2.1"
+        ],
+        "whole_overlap": 57,
+        "coverage": 1.0,
+        "named_components": [
+          "photo leaf diagnosis",
+          "before-and-after photos"
+        ],
+        "notes": [
+          "methodology overlap raised from 0 to 3: the source's own text names 2 of the idea's key components (photo leaf diagnosis, before-and-after photos)",
+          "capability overlap raised from 1 to 3: the source's own text names 2 of the idea's key components (photo leaf diagnosis, before-and-after photos)",
+          "counted as covering C1, C2.1: they contain components the source names"
+        ]
+      },
+      {
+        "source_id": "S9",
+        "name": "Diagnosing houseplant leaf disease from smartphone photos",
+        "type": "paper",
+        "overlap": {
+          "problem": 3,
+          "contribution": 1,
+          "methodology": 3,
+          "capability": 3,
+          "outcomes": 1
+        },
+        "covers": [
+          "C1",
+          "C2.1"
+        ],
+        "whole_overlap": 55,
+        "coverage": 1.0,
+        "named_components": [
+          "photo leaf diagnosis",
+          "before-and-after photos"
+        ],
+        "notes": [
+          "capability overlap raised from 1 to 3: the source's own text names 2 of the idea's key components (photo leaf diagnosis, before-and-after photos)",
+          "counted as covering C2.1: they contain components the source names"
+        ]
+      },
+      {
+        "source_id": "S6",
+        "name": "demo-garden/leaf-disease-classifier",
+        "type": "repository",
+        "overlap": {
+          "problem": 2,
+          "contribution": 1,
+          "methodology": 3,
+          "capability": 3,
+          "outcomes": 1
+        },
+        "covers": [
+          "C1",
+          "C2.1"
+        ],
+        "whole_overlap": 51,
+        "coverage": 1.0,
+        "named_components": [
+          "photo leaf diagnosis",
+          "before-and-after photos"
+        ],
+        "notes": [
+          "capability overlap raised from 1 to 3: the source's own text names 2 of the idea's key components (photo leaf diagnosis, before-and-after photos)",
+          "counted as covering C2.1: they contain components the source names"
+        ]
+      },
+      {
+        "source_id": "S10",
+        "name": "Care journals and novice gardener persistence",
+        "type": "paper",
+        "overlap": {
+          "problem": 2,
+          "contribution": 1,
+          "methodology": 2,
+          "capability": 2,
+          "outcomes": 2
+        },
+        "covers": [
+          "C1",
+          "C2.1"
+        ],
+        "whole_overlap": 42,
+        "coverage": 1.0,
+        "named_components": [
+          "before-and-after photos"
+        ],
+        "notes": [
+          "methodology overlap raised from 1 to 2: the source's own text names 1 of the idea's key components (before-and-after photos)",
+          "capability overlap raised from 1 to 2: the source's own text names 1 of the idea's key components (before-and-after photos)",
+          "counted as covering C1: they contain components the source names"
+        ]
+      },
+      {
+        "source_id": "S3",
+        "name": "SproutCheck",
+        "type": "product",
+        "overlap": {
+          "problem": 2,
+          "contribution": 1,
+          "methodology": 2,
+          "capability": 2,
+          "outcomes": 1
+        },
+        "covers": [
+          "C1",
+          "C2.1"
+        ],
+        "whole_overlap": 40,
+        "coverage": 1.0,
+        "named_components": [
+          "before-and-after photos"
+        ],
+        "notes": [
+          "capability overlap raised from 1 to 2: the source's own text names 1 of the idea's key components (before-and-after photos)",
+          "counted as covering C1, C2.1: they contain components the source names"
+        ]
+      }
+    ],
+    "distributed": [
+      {
+        "id": "C1",
+        "text": "Diagnose houseplant problems from a photo of a leaf",
+        "essential": true,
+        "parent": null,
+        "covered_by": [
+          "S1",
+          "S2",
+          "S7",
+          "S4",
+          "S9",
+          "S6",
+          "S10",
+          "S3"
+        ]
+      },
+      {
+        "id": "C2",
+        "text": "A step-by-step care plan with a recovery journal that tracks the plant over time",
+        "essential": true,
+        "parent": null,
+        "covered_by": [
+          "S2",
+          "S7"
+        ]
+      },
+      {
+        "id": "C2.1",
+        "text": "Before-and-after photos to show what treatment worked",
+        "essential": false,
+        "parent": "C2",
+        "covered_by": [
+          "S1",
+          "S2",
+          "S7",
+          "S4",
+          "S9",
+          "S6",
+          "S10",
+          "S3"
+        ]
+      }
+    ],
+    "closest_match": "S1",
+    "searches_worked": {
+      "web": 1.0,
+      "papers": 1.0
+    },
+    "literature": {
+      "papers": 2,
+      "papers_compared": 2,
+      "essential_contributions_in_literature": 1
+    },
+    "notes": []
+  }
+}

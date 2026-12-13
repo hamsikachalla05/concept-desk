@@ -1,7 +1,7 @@
 import { ArrowRight, Bookmark, BookmarkCheck, Clock, FolderOpen, LoaderCircle, Search, ShieldCheck, Trash2, X } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api, ApiError, ensureSession, history } from '../lib/api'
+import { api, ApiError, ensureSession, history, isAbort } from '../lib/api'
 import { categoryLabel, type AnalysisSummary } from '../lib/types'
 
 const STATUS: Record<string, { label: string; cls: string }> = {
@@ -29,19 +29,27 @@ export default function Desk() {
     })
   }, [])
 
+  // Only the newest request may update the list: a slow answer to an older search is cancelled.
+  const inflight = useRef<AbortController | null>(null)
   const load = useCallback(async () => {
+    inflight.current?.abort()
+    const ctl = new AbortController()
+    inflight.current = ctl
     try {
-      const rows = await api.list({ q: query || undefined, bookmarked: tab === 'saved' ? true : undefined })
+      const rows = await api.list({ q: query || undefined, bookmarked: tab === 'saved' ? true : undefined }, ctl.signal)
+      if (ctl.signal.aborted) return
       setItems(rows)
       setError(null)
     } catch (e) {
+      if (isAbort(e) || ctl.signal.aborted) return
       setError(e instanceof ApiError ? e.message : 'Could not load your desk.')
-      setItems([])
+      setItems((xs) => xs ?? [])
     }
   }, [query, tab])
 
   useEffect(() => {
     load()
+    return () => inflight.current?.abort()
   }, [load])
 
   // keep polling while something is still researching
