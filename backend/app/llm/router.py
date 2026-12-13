@@ -26,6 +26,7 @@ from .prompts import prompt_version
 from .providers import Image, LLMProvider, ProviderError, Usage
 
 log = logging.getLogger("concept_desk.llm")
+_clock = time.monotonic  # timing of one attempt; a name of its own so tests can move it
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -98,6 +99,7 @@ class FallbackLLM(LLMClient):
         self.expected_output = {k: int(v) for k, v in _pairs(s.llm_expected_output_tokens).items()}
         self.max_rate_retries = s.llm_max_rate_limit_retries
         self.max_wait = s.llm_max_retry_wait_seconds
+        self.quick_retry = s.llm_quick_retry_seconds
         self.spent = 0.0
         self.calls: list[LLMCall] = []
         self._started: float | None = None
@@ -200,6 +202,7 @@ class FallbackLLM(LLMClient):
                 raise ProviderError("unavailable", "time budget used up", usage=usage)
             timeout = min(self.task_timeouts.get(task, self.request_timeout), left)
             max_out = self._max_output(p, model, task, system, turns, schema)
+            started = _clock()
             try:
                 done = await asyncio.wait_for(
                     p.complete(model, system, turns, schema, timeout, images, max_output=max_out) if images
@@ -223,7 +226,7 @@ class FallbackLLM(LLMClient):
                     cache.put_llm_result(key, data, provider=p.name, model=model, task=task, tag=self.cache_tag)
                 return data, usage
 
-            delay = self._retry_delay(p, model, err, rate_retries, outages, repairs)
+            delay = self._retry_delay(p, model, err, rate_retries, outages, repairs, elapsed=_clock() - started)
             log.warning("llm attempt failed provider=%s model=%s task=%s kind=%s status=%s reason=%s retry_in=%s", p.name, model, task,
                         err.kind, err.status, err, "no" if delay is None else f"{delay:.1f}s")
             if delay is None:
@@ -246,8 +249,9 @@ class FallbackLLM(LLMClient):
             cap = max(256, min(cap, room))
         return cap
 
-    def _retry_delay(self, p: LLMProvider, model: str, err: ProviderError, rate_retries: int, outages: int, repairs: int) -> float | None:
-        """Seconds to wait before trying this provider again, or None to move on."""
+    def _retry_delay(self, p: LLMProvider, model: str, err: ProviderError, rate_retries: int, outages: int, repairs: int,
+                     elapsed: float = 0.0) -> float | None:
+        """Seconds to wait before trying this provider again, or None to move on. elapsed: how long the failed attempt took."""
         if err.kind == "quota":
             health.block(p, model, err.retry_after or 3600.0, str(err))
         elif err.kind == "auth":
@@ -258,7 +262,9 @@ class FallbackLLM(LLMClient):
                 return delay
             health.block(p, model, max(delay, 30.0), str(err))  # let it recover before the next step asks again
         elif err.kind == "unavailable" and outages < 1 and not err.timed_out:
-            return 1.0  # a quick 5xx is often momentary; a request that ran out of time would only do so again
+            # a quick 5xx is often momentary; a slow one, or one with too little time left for another try, is not worth waiting for
+            if elapsed <= self.quick_retry and 1.0 + elapsed * 2 < self.remaining():
+                return 1.0
         elif err.kind == "invalid" and repairs < 1:
             return 0.0
         return None

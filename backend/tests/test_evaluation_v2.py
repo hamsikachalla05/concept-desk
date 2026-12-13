@@ -475,7 +475,7 @@ def test_the_method_cross_check_never_lowers_a_rating_and_needs_named_components
     paper = src(5, "paper")
     raw = {"problem": 4, "contribution": 4, "methodology": 4, "capability": 4, "outcomes": 4}
     paper.metadata["components"] = ["Change-point estimation"]
-    [c] = ev.compare([("S5", "x", "paper", raw, [])], CONTRIBS, {"S5": paper})
+    [c] = ev.compare([("S5", "x", "paper", raw, ["C1"])], CONTRIBS, {"S5": paper})
     assert c.overlap == raw and not c.notes
     paper.metadata["components"] = []
     low = {"problem": 3, "contribution": 1, "methodology": 0, "capability": 0, "outcomes": 1}
@@ -491,3 +491,63 @@ def test_compact_answers_derive_their_status():
         {"id": "workflow", "rating": None, "src": ["S2"], "quote": "", "why": "w", "against": [], "benefit": "n/a", "full": None}], c)
     st = {r.key: r.status for r in res}
     assert st["usefulness"] == "submission_only" and st["user_need"] == "supported" and st["workflow"] == "insufficient"
+
+
+# ================================================================== overlap consistency (13 Dec 2026)
+
+
+HIER = [Contribution(id="C1", text="monitoring framework", kind="method", essential=True),
+        Contribution(id="C1.1", text="doubly robust estimation", kind="method", essential=False, parent="C1"),
+        Contribution(id="C2", text="drift benchmark", kind="outcome", essential=True)]
+
+
+def compare_one(contribution, covers, method=4):
+    ov = {"problem": 3, "contribution": contribution, "methodology": method, "capability": 2, "outcomes": 3}
+    return ev.compare([("S1", "S1", "paper", ov, list(covers))], HIER, {"S1": src(1)})[0]
+
+
+def test_sharing_one_established_technique_is_not_overlap_with_the_whole_contribution():
+    """A paper on doubly robust estimation, which the idea uses as one supporting step."""
+    c = compare_one(3, ["C1.1"])
+    assert c.overlap["contribution"] == 1 and c.overlap["methodology"] == 2
+    assert any("only supporting component C1.1" in n for n in c.notes)
+    uncapped = ev.whole_overlap({"problem": 3, "contribution": 3, "methodology": 4, "capability": 2, "outcomes": 3})[0]
+    assert c.whole_overlap < uncapped  # whole-idea similarity is recomputed
+
+
+def test_problem_level_similarity_alone_cannot_deliver_the_contribution():
+    c = compare_one(4, [])
+    assert c.overlap["contribution"] == 1 and c.overlap["methodology"] == 4  # same method on another problem stays possible
+    assert c.overlap["problem"] == 3 and any("problem level" in n for n in c.notes)
+
+
+def test_several_supporting_parts_of_one_core_contribution_count_as_a_significant_part():
+    contribs = [Contribution(id="C1", text="framework", kind="method", essential=True),
+                Contribution(id="C1.1", text="Page-Hinkley detectors", kind="method", essential=False, parent="C1"),
+                Contribution(id="C1.2", text="change-point estimation", kind="method", essential=False, parent="C1"),
+                Contribution(id="C1.3", text="agreement study", kind="method", essential=False, parent="C1")]
+    ov = {"problem": 4, "contribution": 4, "methodology": 4, "capability": 3, "outcomes": 3}
+    c = ev.compare([("S1", "S1", "paper", ov, ["C1.1", "C1.2"])], contribs, {"S1": src(1)})[0]
+    assert c.overlap["contribution"] == 2 and c.overlap["methodology"] == 4
+
+
+def test_a_genuine_core_match_is_unaffected():
+    for covers in (["C1"], ["C2"], ["C1", "C1.1"]):
+        c = compare_one(4, covers)
+        assert c.overlap["contribution"] == 4 and c.overlap["methodology"] == 4 and not c.notes
+
+
+def test_the_consistency_check_never_raises_a_rating():
+    for rating in range(5):
+        for covers in ([], ["C1.1"], ["C1"], ["C1.1", "C2"]):
+            c = compare_one(rating, covers, method=rating)
+            assert c.overlap["contribution"] <= rating and c.overlap["methodology"] <= rating
+
+
+def test_a_capped_source_no_longer_caps_the_advance_rating():
+    comps = [ev.compare([(f"S{i}", f"S{i}", "paper", {"problem": 3, "contribution": 4, "methodology": 4, "capability": 2, "outcomes": 3},
+                          ["C1.1"])], HIER, {f"S{i}": src(i)})[0] for i in (1, 2)]
+    a = {"novelty_claim": CLAIM, "novelty": dim(crit("advance", 4), crit("product", 4))}
+    nov = score(ev.evaluate(a, ctx(comparisons=comps, contributions=HIER))[0], "novelty")
+    adv = next(r for r in nov.criteria_detail if r.key == "advance")
+    assert not any("already overlaps the core contribution" in x for x in adv.adjustments)

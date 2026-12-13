@@ -51,6 +51,9 @@ class Settings(BaseSettings):
     llm_run_budget_seconds: float = 240.0
     llm_max_rate_limit_retries: int = 2
     llm_max_retry_wait_seconds: float = 10.0
+    # A transient error (5xx) is retried once only if it came back within this many seconds; a slow
+    # failure moves straight to the next provider.
+    llm_quick_retry_seconds: float = 10.0
 
     # Limits on one report
     report_max_seconds: float = 420.0

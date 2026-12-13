@@ -208,6 +208,37 @@ async def test_an_outage_gets_one_retry_but_a_timeout_moves_on(keys, naps):
 
 
 @respx.mock
+async def test_a_slow_503_moves_on_without_retry(keys, naps, monkeypatch):
+    """A 503 that took 41 s to arrive is not retried: another try would likely cost as long again."""
+    clock = [1000.0]
+    monkeypatch.setattr(router_mod, "_clock", lambda: clock[0])
+
+    def slow(request):
+        clock[0] += 41.0
+        return httpx.Response(503)
+
+    g = respx.post(GEMINI_FAST).mock(side_effect=slow)
+    respx.post(prov.GROQ_URL).mock(return_value=openai_ok({"word": "groq"}))
+    assert (await ask(get_llm())).word == "groq"
+    assert g.call_count == 1
+
+
+def test_retry_rule_for_transient_errors():
+    llm = FallbackLLM([])
+    llm._started, llm.budget, llm.spent, llm.deadline = time.monotonic(), 120.0, 0.0, None
+    err = prov.ProviderError("unavailable", "503", status=503)
+    p = type("P", (), {"name": "x"})()
+    assert llm._retry_delay(p, "m", err, 0, 0, 0, elapsed=0.4) == 1.0   # quick: one retry
+    assert llm._retry_delay(p, "m", err, 0, 0, 0, elapsed=12.0) is None  # slow: move on
+    assert llm._retry_delay(p, "m", err, 0, 1, 0, elapsed=0.4) is None   # already retried once
+    llm.budget = 1.5
+    assert llm._retry_delay(p, "m", err, 0, 0, 0, elapsed=0.4) is None   # not enough time left for another try
+    timed = prov.ProviderError("unavailable", "timed out", timed_out=True)
+    llm.budget = 120.0
+    assert llm._retry_delay(p, "m", timed, 0, 0, 0, elapsed=0.1) is None
+
+
+@respx.mock
 async def test_too_large_for_one_provider_moves_on_without_retry(use, naps):
     use(GROQ_API_KEY=KEYS["GROQ_API_KEY"], OPENROUTER_API_KEY=KEYS["OPENROUTER_API_KEY"])
     q = respx.post(prov.GROQ_URL).mock(return_value=httpx.Response(413, json={"error": {"message": "Request too large"}}))

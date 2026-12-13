@@ -171,6 +171,31 @@ def _floor(ov: dict[str, int | None], key: str, to: int, why: str, notes: list[s
         notes.append(f"{key} overlap raised from {'unrated' if before is None else before} to {to}: {why}")
 
 
+def _consistent(ov: dict[str, int | None], covers: set[str], contributions: list[Contribution], notes: list[str]) -> None:
+    """Overlap a source cannot have when it matches no core contribution. Three levels:
+    - problem-level similarity (no contribution matched): it cannot deliver part of the contribution (at most 1);
+    - one shared supporting technique (e.g. a statistical method the idea uses): at most 1 for the core contribution
+      and 2 for methodology, since the idea's main method is more than that one technique;
+    - several supporting components of a core contribution, at least half of its parts: at most 2 (a significant part).
+    A source matching a core contribution is not touched. Only lowers, and each change is noted."""
+    parts_of: dict[str, list[str]] = {}
+    for c in contributions:
+        if c.parent:
+            parts_of.setdefault(c.parent, []).append(c.id)
+    matched = sorted(covers)
+    share = max((len([p for p in ps if p in covers]) / len(ps) for ps in parts_of.values() if ps), default=0.0)
+    if not matched:
+        caps, why = {"contribution": 1}, "it matches none of the idea's contributions (similarity at the problem level)"
+    elif len(matched) == 1 or share < 0.5:
+        caps, why = {"contribution": 1, "methodology": 2}, f"it shares only supporting component {', '.join(matched)}, not a core contribution"
+    else:
+        caps, why = {"contribution": 2}, f"it matches supporting components {', '.join(matched)} but no core contribution"
+    for key, cap in caps.items():
+        if (ov.get(key) or 0) > cap:
+            notes.append(f"{key} overlap lowered from {ov[key]} to {cap}: {why}")
+            ov[key] = cap
+
+
 def compare(items: list[tuple[str, str, str, Any, list[str]]], contributions: list[Contribution],
             sources: dict[str, Source]) -> list[SolutionComparison]:
     """items: (source_id, name, type, overlap, covers). Unknown sources and contribution ids are dropped.
@@ -178,8 +203,13 @@ def compare(items: list[tuple[str, str, str, Any, list[str]]], contributions: li
     Cross-check: when a source's own retrieved text names the idea's key components (found by plain
     matching in the pipeline), its methodology and capability overlap cannot be rated below what that
     shows, and the contributions those components belong to count as covered. This can only raise
-    overlap, and every change is recorded in the comparison's notes."""
+    overlap, and every change is recorded in the comparison's notes.
+
+    Consistency check: a source that matches none of the core contributions (only supporting
+    components, or nothing) cannot be rated above 2 for core-contribution overlap ("delivers a
+    significant part of it"). This can only lower that one rating; it is recorded in the notes."""
     ids = {c.id for c in contributions}
+    cores = {c.id for c in contributions if c.essential} or {c.id for c in contributions if c.parent is None}
     out: dict[str, SolutionComparison] = {}
     for sid, name, typ, raw, cov in items:
         if sid not in sources or raw is None:
@@ -197,6 +227,8 @@ def compare(items: list[tuple[str, str, str, Any, list[str]]], contributions: li
             if hit - covers:
                 notes.append(f"counted as covering {', '.join(sorted(hit - covers))}: they contain components the source names")
             covers |= hit
+        if cores and not (covers & cores):
+            _consistent(ov, covers, contributions, notes)
         value, share = whole_overlap(ov)
         prev = out.get(sid)
         if prev and (prev.whole_overlap or -1) >= (value if value is not None else -1):
