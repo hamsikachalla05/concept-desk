@@ -98,7 +98,8 @@ def test_rate_limit(client, monkeypatch):
     from app.ratelimit import RateLimiter
     from app.routers import analyses
     analyses._limiter = RateLimiter(2, 3600)
-    codes = [client.post("/api/analyses", json=IDEA, headers=DESK).status_code for _ in range(3)]
+    # three different ideas: the same idea while it is still running is answered with that run, not counted again
+    codes = [client.post("/api/analyses", json={**IDEA, "title": f"{IDEA['title']} {i}"}, headers=DESK).status_code for i in range(3)]
     assert codes == [202, 202, 429]
 
 

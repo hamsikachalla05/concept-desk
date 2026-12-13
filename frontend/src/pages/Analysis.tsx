@@ -1,8 +1,8 @@
 import { Bookmark, BookmarkCheck, Circle, CircleAlert, CircleCheck, FileDown, LoaderCircle, RotateCcw, Trash2 } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ReportView } from '../components/ReportView'
-import { api, ApiError } from '../lib/api'
+import { api, ApiError, isAbort } from '../lib/api'
 import { categoryLabel, type AnalysisOut, type ProgressEvent } from '../lib/types'
 
 const STAGES: [string, string][] = [
@@ -20,47 +20,62 @@ export default function Analysis() {
   const nav = useNavigate()
   const [data, setData] = useState<AnalysisOut | null>(null)
   const [error, setError] = useState<{ status: number; message: string } | null>(null)
-  const [busy, setBusy] = useState<string | null>(null)
+  // One action of each kind at a time. Exporting never blocks saving, re-running or deleting.
+  const [busy, setBusy] = useState<Record<string, boolean>>({})
   const [actionErr, setActionErr] = useState<string | null>(null)
-  const timer = useRef<number | undefined>(undefined)
+  const [attempt, setAttempt] = useState(0)
 
-  const load = useCallback(async () => {
-    try {
-      const a = await api.get(id)
-      setData(a)
-      setError(null)
-      if (a.status === 'queued' || a.status === 'running') timer.current = window.setTimeout(load, 1200)
-    } catch (e) {
-      const err = e instanceof ApiError ? e : new ApiError(0, 'Something went wrong.')
-      setError({ status: err.status, message: err.message })
-      if (err.status === 0) timer.current = window.setTimeout(load, 4000)
-    }
-  }, [id])
-
+  // Load the report, and poll while it is being researched. Everything belongs to this id: leaving the page
+  // or opening another report cancels the request in flight and stops the polling, so a late answer for an
+  // old report can never replace the one on screen.
   useEffect(() => {
+    const ctl = new AbortController()
+    let timer: number | undefined
     setData(null)
+    setError(null)
+    const load = async () => {
+      try {
+        const a = await api.get(id, ctl.signal)
+        if (ctl.signal.aborted) return
+        setData(a)
+        setError(null)
+        if (a.status === 'queued' || a.status === 'running') timer = window.setTimeout(load, 1500)
+      } catch (e) {
+        if (isAbort(e) || ctl.signal.aborted) return
+        const err = e instanceof ApiError ? e : new ApiError(0, 'Something went wrong.')
+        setError({ status: err.status, message: err.message })
+        // A timeout or a busy server is retried on its own; a missing report is not.
+        if (err.status === 0 || err.status === 503 || err.status === 429) timer = window.setTimeout(load, Math.max(4000, (err.retryAfter ?? 0) * 1000))
+      }
+    }
     load()
-    return () => window.clearTimeout(timer.current)
-  }, [load])
+    return () => {
+      ctl.abort()
+      window.clearTimeout(timer)
+    }
+  }, [id, attempt])
 
   async function act(kind: string, fn: () => Promise<void>) {
-    setBusy(kind)
+    if (busy[kind]) return // a second click on the same button does nothing while the first runs
+    setBusy((b) => ({ ...b, [kind]: true }))
     setActionErr(null)
     try {
       await fn()
     } catch (e) {
-      setActionErr(e instanceof ApiError ? e.message : 'That did not work. Please try again.')
+      if (!isAbort(e)) setActionErr(e instanceof ApiError ? e.message : 'That did not work. Please try again.')
     } finally {
-      setBusy(null)
+      setBusy((b) => ({ ...b, [kind]: false }))
     }
   }
+  const changing = !!(busy.rerun || busy.del)
 
   if (error && !data) {
     return (
       <StateCard
-        title={error.status === 404 ? 'We could not find that report.' : 'The server is out of reach.'}
-        body={error.status === 404 ? 'It may have been deleted (reports are removed automatically after a while), or it belongs to another browser. Reports are linked to the browser that ran them.' : error.message}
+        title={error.status === 404 ? 'We could not find that report.' : error.status === 503 || error.status === 429 ? 'Concept Desk is busy right now.' : 'The server is out of reach.'}
+        body={error.status === 404 ? 'It may have been deleted (reports are removed automatically after a while), or it belongs to another browser. Reports are linked to the browser that ran them.' : `${error.message} We'll keep trying in the background.`}
       >
+        {error.status !== 404 && <button className="btn-primary" onClick={() => setAttempt((n) => n + 1)}><RotateCcw className="h-4 w-4" aria-hidden="true" /> Try again now</button>}
         <Link to="/desk" className="btn-secondary">Go to My Desk</Link>
       </StateCard>
     )
@@ -72,7 +87,7 @@ export default function Analysis() {
   if (data.status === 'failed' || !data.report) {
     return (
       <StateCard title="This research run didn't finish." body={data.error ?? 'Something went wrong while researching. No partial report was produced.'}>
-        <button className="btn-primary" disabled={!!busy} onClick={() => act('rerun', async () => { const a = await api.rerun(data.id); nav(`/analysis/${a.id}`) })}>
+        <button className="btn-primary" disabled={changing} onClick={() => act('rerun', async () => { const a = await api.rerun(data.id); nav(`/analysis/${a.id}`) })}>
           <RotateCcw className="h-4 w-4" aria-hidden="true" /> Try again
         </button>
         <Link to="/desk" className="btn-secondary">Back to My Desk</Link>
@@ -87,21 +102,21 @@ export default function Analysis() {
       <ReportView
         report={data.report}
         back={{ to: '/desk', label: 'My Desk' }}
-        onRerun={busy ? undefined : () => act('rerun', async () => { const a = await api.rerun(data.id); nav(`/analysis/${a.id}`) })}
+        onRerun={changing ? undefined : () => act('rerun', async () => { const a = await api.rerun(data.id); nav(`/analysis/${a.id}`) })}
         actions={
           <>
-            <button className="btn-secondary btn-sm" disabled={!!busy} onClick={() => act('pdf', () => api.downloadPdf(data.id, `concept-desk-${slug}.pdf`))}>
-              {busy === 'pdf' ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <FileDown className="h-[18px] w-[18px] text-primary" aria-hidden="true" />} Export PDF
+            <button className="btn-secondary btn-sm" disabled={busy.pdf || changing} aria-busy={busy.pdf} onClick={() => act('pdf', () => api.downloadPdf(data.id, `concept-desk-${slug}.pdf`))}>
+              {busy.pdf ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <FileDown className="h-[18px] w-[18px] text-primary" aria-hidden="true" />} {busy.pdf ? 'Preparing PDF…' : 'Export PDF'}
             </button>
-            <button className="btn-secondary btn-sm" aria-pressed={data.bookmarked} disabled={!!busy}
+            <button className="btn-secondary btn-sm" aria-pressed={data.bookmarked} disabled={busy.bm || changing}
               onClick={() => act('bm', async () => { await api.bookmark(data.idea_id, !data.bookmarked); setData({ ...data, bookmarked: !data.bookmarked }) })}>
               {data.bookmarked ? <BookmarkCheck className="h-4 w-4" aria-hidden="true" /> : <Bookmark className="h-4 w-4" aria-hidden="true" />}
               {data.bookmarked ? 'Saved' : 'Save idea'}
             </button>
-            <button className="btn-ghost btn-sm" disabled={!!busy} onClick={() => act('rerun', async () => { const a = await api.rerun(data.id); nav(`/analysis/${a.id}`) })}>
+            <button className="btn-ghost btn-sm" disabled={changing} onClick={() => act('rerun', async () => { const a = await api.rerun(data.id); nav(`/analysis/${a.id}`) })}>
               <RotateCcw className="h-4 w-4" aria-hidden="true" /> Research again
             </button>
-            <button className="btn-ghost btn-sm hover:text-secondary-ink" disabled={!!busy}
+            <button className="btn-ghost btn-sm hover:text-secondary-ink" disabled={changing}
               onClick={() => { if (window.confirm('Delete this report from your desk?')) act('del', async () => { await api.remove(data.id); nav('/desk') }) }}>
               <Trash2 className="h-4 w-4" aria-hidden="true" /> Delete
             </button>

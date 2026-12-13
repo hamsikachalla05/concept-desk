@@ -54,6 +54,10 @@ class Settings(BaseSettings):
     # A transient error (5xx) is retried once only if it came back within this many seconds; a slow
     # failure moves straight to the next provider.
     llm_quick_retry_seconds: float = 10.0
+    # PDF export: renders at once (CPU-bound), how long a request waits for a slot, and the in-memory cache size
+    pdf_render_slots: int = 1
+    pdf_render_wait_seconds: float = 20.0
+    pdf_cache_mb: int = 16
 
     # Limits on one report
     report_max_seconds: float = 420.0

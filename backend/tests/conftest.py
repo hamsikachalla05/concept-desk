@@ -28,7 +28,9 @@ for k in ("CONCEPT_DESK_GITHUB_TOKEN", "SEMANTIC_SCHOLAR_API_KEY", "OPENALEX_API
 def _fresh_settings(monkeypatch):
     from app.config import get_settings
     from app.llm.router import health
+    from app.report.exports import exports
     get_settings.cache_clear()
     health.reset()
+    exports.clear()
     yield
     get_settings.cache_clear()

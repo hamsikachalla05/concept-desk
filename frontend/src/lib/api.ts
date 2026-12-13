@@ -25,11 +25,11 @@ export function ensureSession(): Promise<SessionInfo | null> {
         /* storage blocked */
       }
       try {
-        const res = await fetch(`${BASE}/api/session`, {
+        const out = await fetchWithin(`${BASE}/api/session`, {
           method: 'POST',
-          credentials: 'include',
+          timeout: TIMEOUTS.write,
           headers: legacy ? { 'X-Desk-Id': legacy } : {},
-        })
+        }, async (res) => (res.ok ? ((await res.json()) as SessionInfo) : null))
         if (legacy) {
           try {
             localStorage.removeItem(LEGACY_DESK_KEY)
@@ -37,7 +37,7 @@ export function ensureSession(): Promise<SessionInfo | null> {
             /* storage blocked */
           }
         }
-        return res.ok ? ((await res.json()) as SessionInfo) : null
+        return out
       } catch {
         session = null // the server was not reachable: try again with the next request
         return null
@@ -49,10 +49,62 @@ export function ensureSession(): Promise<SessionInfo | null> {
 
 export class ApiError extends Error {
   status: number
-  constructor(status: number, message: string) {
+  /** Seconds the server asked us to wait (429/503 with Retry-After). */
+  retryAfter: number | null
+  constructor(status: number, message: string, retryAfter: number | null = null) {
     super(message)
     this.status = status
+    this.retryAfter = retryAfter
   }
+}
+
+/** True when the request was cancelled by the page itself (navigation, a newer request). Not an error to show. */
+export const isAbort = (e: unknown) => e instanceof DOMException && e.name === 'AbortError'
+
+/** How long to wait for an answer before giving up. A stalled request must never leave a spinner forever. */
+export const TIMEOUTS = { read: 15_000, write: 30_000, long: 120_000 }
+
+type Opts = RequestInit & { timeout?: number; retries?: number }
+
+const BUSY_MESSAGE = 'Concept Desk is busy right now. Please try again in a minute. Your existing reports are still available.'
+
+/**
+ * fetch with a time limit that also covers reading the body (a response can stall half-way), linked to the
+ * caller's own signal. `read` turns the response into the result inside that time limit. Throws ApiError(0)
+ * on time-out or no connection, and an AbortError when the caller cancelled.
+ */
+async function fetchWithin<T>(url: string, init: Opts, read: (res: Response) => Promise<T>): Promise<T> {
+  const { timeout = TIMEOUTS.read, retries = 0, signal, ...rest } = init
+  for (let attempt = 0; ; attempt++) {
+    const ctl = new AbortController()
+    let timedOut = false
+    const timer = setTimeout(() => { timedOut = true; ctl.abort() }, timeout)
+    const relay = () => ctl.abort()
+    signal?.addEventListener('abort', relay)
+    try {
+      if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
+      const res = await fetch(url, { ...rest, signal: ctl.signal, credentials: 'include' })
+      return await read(res)
+    } catch (e) {
+      if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
+      if (e instanceof ApiError) throw e
+      if (attempt < retries) {
+        await new Promise((r) => setTimeout(r, 800))
+        continue
+      }
+      throw new ApiError(0, timedOut
+        ? 'The server took too long to answer. It may be starting up; please try again.'
+        : 'Could not reach the Concept Desk server. Check your connection and try again.')
+    } finally {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', relay)
+    }
+  }
+}
+
+function retryAfter(res: Response): number | null {
+  const v = Number(res.headers.get('Retry-After'))
+  return Number.isFinite(v) && v > 0 ? v : null
 }
 
 function describe(detail: unknown): string {
@@ -65,41 +117,41 @@ function describe(detail: unknown): string {
   return 'Something went wrong.'
 }
 
-async function req<T>(path: string, init: RequestInit = {}, needsSession = true): Promise<T> {
+async function req<T>(path: string, init: Opts = {}, needsSession = true): Promise<T> {
   if (needsSession) await ensureSession()
-  let res: Response
-  try {
-    res = await fetch(`${BASE}${path}`, {
-      ...init,
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json', ...(init.headers ?? {}) },
-    })
-  } catch {
-    throw new ApiError(0, 'Could not reach the Concept Desk server. Is the API running?')
-  }
-  if (!res.ok) {
-    let msg = `Request failed (${res.status})`
-    try {
-      msg = describe((await res.json()).detail)
-    } catch {
-      /* not JSON */
+  const method = (init.method ?? 'GET').toUpperCase()
+  return fetchWithin(`${BASE}${path}`, {
+    retries: method === 'GET' ? 1 : 0, // reading twice is harmless; writing twice is not
+    timeout: method === 'GET' ? TIMEOUTS.read : TIMEOUTS.write,
+    ...init,
+    headers: { 'Content-Type': 'application/json', ...(init.headers ?? {}) },
+  }, async (res) => {
+    if (!res.ok) {
+      let msg = `Request failed (${res.status})`
+      try {
+        const detail = (await res.json()).detail
+        if (detail !== undefined) msg = describe(detail)
+      } catch {
+        /* not JSON */
+      }
+      if ((res.status === 503 || res.status === 429) && msg.startsWith('Request failed')) msg = BUSY_MESSAGE
+      throw new ApiError(res.status, msg, retryAfter(res))
     }
-    throw new ApiError(res.status, msg)
-  }
-  if (res.status === 204) return undefined as T
-  return res.json() as Promise<T>
+    if (res.status === 204) return undefined as T
+    return (await res.json()) as T
+  })
 }
 
 export const api = {
   health: () => req<Health>('/api/health', {}, false),
   create: (idea: IdeaIn) => req<AnalysisOut>('/api/analyses', { method: 'POST', body: JSON.stringify(idea) }),
-  list: (params: { q?: string; bookmarked?: boolean } = {}) => {
+  list: (params: { q?: string; bookmarked?: boolean } = {}, signal?: AbortSignal) => {
     const qs = new URLSearchParams()
     if (params.q) qs.set('q', params.q)
     if (params.bookmarked !== undefined) qs.set('bookmarked', String(params.bookmarked))
-    return req<AnalysisSummary[]>(`/api/analyses${qs.size ? `?${qs}` : ''}`)
+    return req<AnalysisSummary[]>(`/api/analyses${qs.size ? `?${qs}` : ''}`, { signal })
   },
-  get: (id: string) => req<AnalysisOut>(`/api/analyses/${id}`),
+  get: (id: string, signal?: AbortSignal) => req<AnalysisOut>(`/api/analyses/${id}`, { signal }),
   rerun: (id: string) => req<AnalysisOut>(`/api/analyses/${id}/rerun`, { method: 'POST' }),
   remove: (id: string) => req<void>(`/api/analyses/${id}`, { method: 'DELETE' }),
   /** Delete every idea and report of this browser and end its session. */
@@ -115,20 +167,26 @@ export const api = {
       method: 'POST',
       body: file,
       headers: { 'Content-Type': 'application/pdf', 'X-Filename': encodeURIComponent(file.name) },
+      timeout: TIMEOUTS.long,
     }),
   /** Only after the person agreed: sends the extracted text and the chosen pictures to an AI model. */
   draftPdf: (body: {
     ticket: string; consent: boolean; consent_version: string; pages: { page: number; text: string }[]
     visuals: { id: string; page: number; kind: string; ocr_text: string; preview: string | null }[]; include_visuals: string[]
-  }) => req<PdfDraftResult>('/api/uploads/draft', { method: 'POST', body: JSON.stringify(body) }),
+  }) => req<PdfDraftResult>('/api/uploads/draft', { method: 'POST', body: JSON.stringify(body), timeout: TIMEOUTS.long }),
   bookmark: (ideaId: string, bookmarked: boolean) =>
     req<AnalysisSummary | null>(`/api/ideas/${ideaId}/bookmark`, { method: 'PATCH', body: JSON.stringify({ bookmarked }) }),
-  async downloadPdf(id: string | 'demo', filename: string) {
+  /** Download a report's PDF. Made on the server from the saved report: no AI is involved. */
+  async downloadPdf(id: string | 'demo', filename: string, signal?: AbortSignal) {
     const path = id === 'demo' ? '/api/demo/report/pdf' : `/api/analyses/${id}/pdf`
     if (id !== 'demo') await ensureSession()
-    const res = await fetch(`${BASE}${path}`, { credentials: 'include' }).catch(() => null)
-    if (!res || !res.ok) throw new ApiError(res?.status ?? 0, 'The PDF could not be generated. Is the API running?')
-    const blob = await res.blob()
+    const blob = await fetchWithin(`${BASE}${path}`, { timeout: 60_000, retries: 1, signal }, async (res) => {
+      if (!res.ok) {
+        const busy = res.status === 503 || res.status === 429
+        throw new ApiError(res.status, busy ? 'Many PDFs are being prepared right now. Please try again in a moment.' : 'The PDF could not be made. Please try again.', retryAfter(res))
+      }
+      return res.blob()
+    })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
     a.download = filename

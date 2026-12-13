@@ -18,6 +18,7 @@ from ..http import log_safely
 from ..llm.client import LLMClient
 from ..ratelimit import RateLimiter
 from ..report.notices import EVIDENCE_ONLY, OUTDATED, is_outdated, with_notices
+from ..report.exports import Busy, exports
 from ..report.pdf import render_pdf
 from ..research.pipeline import ResearchPipeline, research_failure
 from ..schemas import (AnalysisIn, AnalysisOut, AnalysisSummary, BookmarkIn, DeskDeletedOut, IdeaIn, ProgressEvent, Report,
@@ -129,6 +130,15 @@ def _get_owned(db: Session, analysis_id: str, desk: str) -> Analysis:
 # ------------------------------------------------------------------ background run
 
 
+async def _commit(db: Session) -> None:
+    """Commit a run's progress. A remote database (Postgres) is written from a worker thread, so a slow network
+    round trip never holds up other requests; local SQLite is fast and is written in place (it allows one writer)."""
+    if db.get_bind().dialect.name == "sqlite":
+        db.commit()
+    else:
+        await asyncio.to_thread(db.commit)
+
+
 async def _run_analysis(analysis_id: str, force_refresh: bool = False) -> None:
     db = session_scope()
     pipe = None
@@ -147,7 +157,7 @@ async def _run_analysis(analysis_id: str, force_refresh: bool = False) -> None:
             ev = {"stage": stage, "status": st, "message": message, "at": datetime.now(timezone.utc).isoformat()}
             a.progress = [*(a.progress or []), ev]
             a.stage = stage
-            db.commit()
+            await _commit(db)
 
         pipe = pipeline_factory(progress=progress)
         pipe.force_refresh = force_refresh
@@ -183,7 +193,7 @@ async def _run_analysis(analysis_id: str, force_refresh: bool = False) -> None:
         for r in report.limitations.searches:
             db.add(SearchLog(analysis_id=a.id, provider=r.provider, query=r.query, status=r.status,
                              result_count=r.result_count, error=r.error, duration_ms=r.duration_ms))
-        db.commit()
+        await _commit(db)
         log.info("analysis completed id=%s mode=%s sources=%d", a.id, report.mode, len(report.sources))
     except Exception as exc:  # report the failure; never fabricate a report
         db.rollback()
@@ -238,6 +248,7 @@ def _delete_ideas(db: Session, ideas: list[Idea]) -> tuple[int, int]:
         fingerprints.add(cache.idea_fingerprint(idea))
         for a in idea.analyses:
             _stop(a.id)
+            exports.forget(a.id)
             n += 1
         db.delete(idea)
     db.commit()
@@ -342,6 +353,7 @@ def delete_analysis(analysis_id: str, desk: str = Depends(desk_id), db: Session 
     idea = a.idea
     fingerprint = cache.idea_fingerprint(idea)
     _stop(a.id)
+    exports.forget(a.id)
     db.delete(a)
     db.flush()
     if not idea.analyses:
@@ -371,7 +383,13 @@ def pdf(analysis_id: str, request: Request, desk: str = Depends(desk_id), db: Se
     if not ok:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, f"Too many downloads. Try again in {retry // 60 + 1} minutes.",
                             headers={"Retry-After": str(retry)})
-    data = render_pdf(with_notices(Report.model_validate(a.report)))
+    report = a.report
+    version = a.completed_at.isoformat() if a.completed_at else "none"
+    try:
+        data = exports.get(a.id, version, lambda: render_pdf(with_notices(Report.model_validate(report))))
+    except Busy:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Many PDFs are being prepared right now. Please try again in a moment.",
+                            headers={"Retry-After": "10"}) from None
     slug = re.sub(r"[^a-z0-9]+", "-", a.idea.title.lower()).strip("-")[:40] or "report"
     return Response(data, media_type="application/pdf",
                     headers={"Content-Disposition": f'attachment; filename="concept-desk-{slug}.pdf"'})
