@@ -266,7 +266,8 @@ def _result(out: worker.Outcome, filename: str, desk: str, seconds: float) -> Up
                            "can only be described by an image-capable AI model. Until then they are not interpreted.")
 
     first_lines = next((p.get("lines") or [] for p in out.pages if p["page"] == 1), [])
-    draft = drafting.local_draft([p.model_dump() for p in pages], raw_visuals, first_lines)
+    shape = {p["page"]: p.get("landscape") for p in out.pages}
+    draft = drafting.local_draft([{**p.model_dump(), "landscape": bool(shape.get(p.page))} for p in pages], raw_visuals, first_lines)
     ticket = secrets.token_urlsafe(24)
     now = time.time()
     _prune(now)

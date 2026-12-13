@@ -471,7 +471,7 @@ def _page(page, page_no: int, s: dict, seen: dict[str, set[int]], budget: Budget
             text = ""
         if scanned:  # the OCR text is the page's text
             text, has_text = visuals[0]["ocr_text"], bool(visuals[0]["ocr_text"])
-        return {"page": page_no, "kind": kind, "text": text if has_text else "", "chars": len(text) if has_text else 0,
+        return {"page": page_no, "kind": kind, "landscape": w > h * 1.1, "text": text if has_text else "", "chars": len(text) if has_text else 0,
                 "visuals": visuals, "notes": notes, "columns": columns,
                 "lines": _sized_lines(tp) if page_no == 1 else []}
     finally:
