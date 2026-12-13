@@ -28,6 +28,7 @@ import httpx
 
 from ..config import get_settings
 from .. import cache
+from . import quality
 from ..http import UpstreamError, log_safely, make_client
 from ..llm.client import LLMClient, LLMError, get_llm
 from ..llm.prompts import (
@@ -183,6 +184,11 @@ class ResearchPipeline:
         self.repo_notes: dict[str, tuple[str, list[str]]] | None = None  # what the model made of each repository
         self.dropped_web = 0
         self.judged = False  # did a language model compare the sources with the idea?
+        self.candidates: set[str] = set()
+        self.interpreted: set[str] = set()
+        self.batches: list[list[str]] = []
+        self.missing: list[str] = []
+        self.repaired: list[str] = []
         self.v2 = get_settings().evaluation_engine in ("v2", "qualitative")
         self.qual = get_settings().evaluation_engine == "qualitative"  # written sections instead of scores
         self.raw_sections: Any = None
@@ -268,6 +274,7 @@ class ResearchPipeline:
 
         # 4 interpret ---------------------------------------------------------------------
         await self.progress("interpret", "running", "Identifying competitors and related research")
+        self.candidates.update(s.id for s in self.registry.all())
         competitors, paper_notes = await self._interpret(idea, profile)
         competitors = await self._official_sites(client, competitors)
         competitors = self._check_identity(competitors)
@@ -312,8 +319,9 @@ class ResearchPipeline:
         if self.qual:
             evaluation = self._record(idea, profile, providers)
             parts["sections"] = self._sections(idea, profile, competitors, papers, evaluation, providers, parts)
-            if parts.get("_llm_ok") or self.business:
-                parts["feasibility"].complexity = self._complexity(feas.technical(parts["feasibility"].factors))
+            # Individual constraints support the written assessment. A rule count cannot
+            # establish the difficulty of the whole proposal.
+            parts["feasibility"].complexity = None
         elif self.v2:
             scores, evaluation = self._evaluate_v2(idea, profile, providers)
             if parts.get("_llm_ok") or self.business:
@@ -336,6 +344,22 @@ class ResearchPipeline:
             notice = evidence_only_notice("; ".join(dict.fromkeys(self.notices)) or "no language model was available", self.judged)
         elif self.notices:
             notice = partial_notice("; ".join(dict.fromkeys(self.notices)))
+        coverage = None
+        if self.qual:
+            self.candidates.update(s.id for s in self.registry.all())
+            self.missing.extend(s.key for s in parts["sections"] if s.written_by != "model")
+            if warn:
+                self.missing.append("idea understanding")
+            if any(p.queries_failed and not p.queries_ok for p in providers):
+                self.missing.append("search provider coverage")
+            if any(f.severity == "error" for f in self.registry.flags):
+                self.missing.append("evidence validation")
+            coverage, summary = quality.describe(mode, self.candidates, self.interpreted, self.batches,
+                                                 self.missing, self.repaired)
+            if mode == "live" and coverage.status != "fully_ai":
+                notice = summary
+            else:
+                self.notes.append(summary)
         if notice:  # added last, so it is neither edited nor missed
             parts["executive_summary"].insert(0, Claim(text=notice, label="UNVERIFIED"))
             self.notes.insert(0, notice)
@@ -347,6 +371,7 @@ class ResearchPipeline:
             notes=self.notes + self._standard_notes(providers),
         )
         return Report(
+            quality=coverage,
             mode=mode,  # type: ignore[arg-type]
             methodology=current_methodology(),
             generated_at=datetime.now(timezone.utc),
@@ -570,8 +595,12 @@ class ResearchPipeline:
                     ), profile),
                     LLMInterpretationV2 if self.v2 else LLMInterpretation, task="interpret", evidence=self._evidence([*web, *papers, *repos]),
                 )
+                verdicts = quality.verdicts(out)
+                sent = [*web, *papers, *repos]
+                self.batches.append([s.id for s in sent])
+                self.interpreted.update(s.id for s in sent if s.id in verdicts[s.type])
                 competitors = self._competitors_from_llm(out, profile)
-                self.judged = True
+                self.judged = bool(self.interpreted)
                 if self.v2:
                     self._keep_overlaps(out, competitors)
                 for n in out.papers:
@@ -1031,12 +1060,27 @@ class ResearchPipeline:
             digest.pop("RUBRICS", None)
             digest["potential_lens"] = sec.potential_lens(idea.category, self.kind)
             ask, model = sec.sections_ask_for(digest["potential_lens"]), LLMSynthesisQ
+            ask += (" Give a concrete pilot or experiment for the MVP, including boundaries and implementation. "
+                    "Use the same specific constraints for feasibility_factors and the written feasibility assessment. "
+                    "Distinguish prototype work from deployment or scientific validation.")
         else:
             ask, model = (ASSESSMENT_ASK, LLMSynthesisV2) if self.v2 else ("", LLMSynthesis)
         self.digest_ids = self._digest_ids(digest)
         try:
             out = await self.llm.generate(GROUND_RULES, synthesis_prompt(digest, self._guide(idea)) + ask, model,
                                           task="synthesise", evidence=self._evidence(self.registry.all()))
+            if self.qual:
+                self.repaired, self.missing = await quality.repair(
+                    self.llm, out, digest, self._guide(idea), self._evidence(self.registry.all()))
+                for key in self.missing:
+                    if key in sec.ORDER and out.sections:
+                        setattr(out.sections, key, None)
+                    elif key.startswith("mvp_"):
+                        field = key[4:]
+                        unavailable = "Unavailable from this evidence."
+                        setattr(out, key, unavailable if field == "summary" else [unavailable])
+                    elif isinstance(getattr(out, key, None), list):
+                        setattr(out, key, [])
             self.raw_sections = getattr(out, "sections", None)
             self.assessment = getattr(out, "assessment", None)
             if self.v2 and not self.qual and self.assessment is None:
@@ -1607,8 +1651,10 @@ class ResearchPipeline:
                          "vocabulary with your idea or were judged to be about a different subject.")
         notes += [
             "Searches cover a limited number of queries per source and return the top results only; this is not an exhaustive search.",
-            "Scores are rough judgements from written rules, not validated measurements.",
-            "App stores, patents, paywalled databases and private products were not searched.",
+            ("A reachable URL means the page opened. A verified publication record confirms bibliographic details. "
+             "Neither establishes claim support. A checked quotation matches source text, but may be promotional."
+             if self.qual else "Scores are rough judgements from written rules, not validated measurements."),
+            "Web searches can surface store listings. Private products and paywalled databases were not searched directly.",
             "'Not found' means nothing relevant appeared in the sources searched, not that it does not exist.",
         ]
         for p in providers:

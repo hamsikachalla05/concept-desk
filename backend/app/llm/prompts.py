@@ -19,7 +19,7 @@ PROMPT_VERSION = f"2026-12-12.1/{METHODOLOGY}"
 
 def prompt_version() -> str:
     """The cache-key version for the engine in use, so a v1 answer is never read as a v2 one."""
-    return f"2026-12-12.1/{current_methodology()}"
+    return f"integrity-1/{current_methodology()}"
 
 GROUND_RULES = """You are the research analyst inside Concept Desk, an evidence-first idea research tool.
 Non-negotiable rules:
@@ -414,17 +414,27 @@ class LLMOriginality(LLMSection):
 class LLMSections(BaseModel):
     model_config = ConfigDict(json_schema_extra=_all_required)
 
-    originality: LLMOriginality
-    existing_work: LLMSection
-    differentiation: LLMSection
-    feasibility: LLMSection
-    potential: LLMSection
+    originality: LLMOriginality | None = None
+    existing_work: LLMSection | None = None
+    differentiation: LLMSection | None = None
+    feasibility: LLMSection | None = None
+    potential: LLMSection | None = None
 
 
 class LLMSynthesisQ(LLMSynthesis):
     model_config = ConfigDict(json_schema_extra=_all_required)  # a model may skip optional fields
+    executive_summary: list[LLMClaim] = Field(default_factory=list)
+    problem_audience: list[LLMClaim] = Field(default_factory=list)
+    final_assessment: list[LLMClaim] = Field(default_factory=list)
+    roadmap: list[LLMPhase] = Field(default_factory=list)
+    risks: list[LLMRisk] = Field(default_factory=list)
+    mvp_summary: str = ""
+    mvp_features: list[str] = Field(default_factory=list)
+    mvp_architecture: list[str] = Field(default_factory=list)
+    mvp_out_of_scope: list[str] = Field(default_factory=list)
+    feasibility_factors: list[LLMFactor] = Field(default_factory=list)
 
-    sections: LLMSections | None = Field(description="the five qualitative sections; null only if you cannot write them at all")
+    sections: LLMSections | None = Field(None, description="the five qualitative sections; null only if you cannot write them at all")
 
 
 POTENTIAL_LENS = {

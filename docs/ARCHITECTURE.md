@@ -1,5 +1,21 @@
 # Architecture
 
+## Reading a qualitative report
+
+The optional `quality` field records candidate source IDs before interpretation filtering,
+the subset with explicit model decisions, successful request groups and missing or repaired
+sections. Historical reports have unknown coverage. A candidate can be rejected after
+classification, so coverage and final bibliography size differ. A URL check establishes
+accessibility, a bibliographic match establishes publication identity and a quotation match
+establishes text attribution. None alone establishes that the conclusion follows.
+
+The report distinguishes full AI coverage, partial coverage, degraded interpretation and
+evidence-only writing. These describe processing, not the truth or novelty of the submission.
+One targeted repair may supply missing fields. Existing valid fields are never replaced by
+that repair. Unresolved omissions remain visible. New qualitative reports use the written
+feasibility assessment and its individual constraints without a separate overall difficulty
+rating. Saved reports retain their original rating.
+
 ## Overview
 
 ```

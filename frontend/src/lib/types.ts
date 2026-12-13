@@ -108,7 +108,7 @@ export interface Score {
 }
 
 export interface Feasibility {
-  complexity: Level
+  complexity: Level | null
   factors: { name: string; level: Level; note: string }[]
   external_apis: string[]; data_dependencies: string[]; bottlenecks: string[]; security: string[]
   effort_estimate: Claim

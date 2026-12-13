@@ -174,6 +174,8 @@ class FallbackLLM(LLMClient):
             except ProviderError as exc:
                 usage.add(exc.usage)
                 self._record(p, name, task, "failed", t0, usage, str(exc))
+                if task == "repair":
+                    raise LLMError("targeted section repair unavailable") from None
                 reason = f"{p.name}: {exc}"
                 tried.append(reason)
         if not tried:
@@ -227,6 +229,8 @@ class FallbackLLM(LLMClient):
                 return data, usage
 
             delay = self._retry_delay(p, model, err, rate_retries, outages, repairs, elapsed=_clock() - started)
+            if task == "repair":
+                delay = None
             log.warning("llm attempt failed provider=%s model=%s task=%s kind=%s status=%s reason=%s retry_in=%s", p.name, model, task,
                         err.kind, err.status, err, "no" if delay is None else f"{delay:.1f}s")
             if delay is None:

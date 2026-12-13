@@ -285,7 +285,7 @@ class FeasibilityFactor(BaseModel):
 
 
 class Feasibility(BaseModel):
-    complexity: Literal["low", "moderate", "high"]
+    complexity: Literal["low", "moderate", "high"] | None
     factors: list[FeasibilityFactor] = Field(default_factory=list)
     external_apis: list[str] = Field(default_factory=list)
     data_dependencies: list[str] = Field(default_factory=list)
@@ -426,7 +426,18 @@ class QualitativeSection(BaseModel):
     written_by: Literal["model", "evidence"] = "model"  # evidence: no language model answered; written from the retrieved data
 
 
+class ResearchQuality(BaseModel):
+    status: Literal["fully_ai", "partial", "degraded", "evidence_only"]
+    candidates: list[str]
+    interpreted: list[str]
+    missing: list[str]
+    repaired: list[str]
+    # The source set sent on each successful interpretation request, before filtering.
+    batches: list[list[str]]
+
+
 class Report(BaseModel):
+    quality: ResearchQuality | None = None  # historical coverage is unknown
     version: int = 1
     methodology: str | None = None  # None: made before this was recorded
     is_demo: bool = False

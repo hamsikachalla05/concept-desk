@@ -643,7 +643,7 @@ export function ReportView({ report, actions, back, onRerun }: { report: Report;
               <p className="mt-3 text-xs text-ink-muted">We never call an idea original. We can only report what the sources searched did and did not show.</p>
             </Section>
 
-            <Section id="feasibility" n={num('feasibility')} title="Technical feasibility" aside={<Pill tone={levelTone(report.feasibility.complexity)}>{report.feasibility.complexity} complexity</Pill>}>
+            <Section id="feasibility" n={num('feasibility')} title="Technical feasibility" aside={report.feasibility.complexity && <Pill tone={levelTone(report.feasibility.complexity)}>{report.feasibility.complexity} complexity</Pill>}>
               <ul className="grid gap-3 sm:grid-cols-2">
                 {report.feasibility.factors.map((f) => (
                   <li key={f.name} className="card p-4">

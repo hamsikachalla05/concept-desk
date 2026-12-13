@@ -213,7 +213,8 @@ def render_pdf(report: Report) -> bytes:
 
     section(9, "Technical feasibility")
     f = report.feasibility
-    story.append(Paragraph(f"Overall complexity: <b>{f.complexity}</b>", st["body"]))
+    if f.complexity:
+        story.append(Paragraph(f"Overall complexity: <b>{f.complexity}</b>", st["body"]))
     story.append(table([["Factor", "Level", "Why"]] + [[escape(x.name), x.level, escape(x.note)] for x in f.factors],
                        [40 * mm, 18 * mm, W - 58 * mm]))
     for title, items in (("External APIs", f.external_apis), ("Data dependencies", f.data_dependencies),
