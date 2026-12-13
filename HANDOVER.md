@@ -41,6 +41,10 @@ original plan is in `docs/BETA_PLAN.md`, and the audit is in `docs/STABILITY_AUD
 | 4c8f776 | HTTPS certificate checks no longer depend on TLS key logging; analysis and upload failures name the stage that failed |
 | 7c2b3a0 | Optional `Report.quality` field (`app/research/quality.py`): candidate sources, sources the model actually classified, request groups that succeeded, missing or repaired sections. One targeted `repair` call (25 s limit) may fill missing section fields without replacing valid ones. New reports drop the overall difficulty rating from feasibility. See `docs/ARCHITECTURE.md` |
 | 5038533 | Model capacity catalogue (`app/llm/budgets.py`: context, completion and per-minute allowances per `provider:model`, overridable with `LLM_CAPABILITIES`). Interpretation first tries one request for all sources; only omitted or failed groups are retried in smaller web, paper or repository batches (`app/research/batching.py`, at most `LLM_MAX_EVIDENCE_BATCHES=8`). `LLM_STRONG_INTERPRETATION` allows a stronger free model as a second attempt |
+| bf7f4d2 | Handover updated |
+| 4de9f14, 0da6e90 | The demo report (Petal Clinic, fictional) shows the five sections; the old scored demo stays as a frontend test fixture. Fix: the batched interpretation dropped stated needs quoted from papers |
+| ca75bad | Interpretation output limit 4,096 → 8,192 tokens: large evidence sets were cut off and then retried on every fallback model (GCACE 141 s) |
+| a1880a0 | `scripts/bench_memory.py` |
 
 ## Architectural decisions and reasons
 
@@ -70,24 +74,27 @@ original plan is in `docs/BETA_PLAN.md`, and the audit is in `docs/STABILITY_AUD
 
 ## Remaining tasks, in priority order
 
-1. **Live "after" runs.** Run one live run for each of the five ideas, then build the side-by-side table against the saved "before" runs.
-   This is an explicit exception to the no-live-calls rule. Report the token cost.
-   - Command, from `backend/`: `python scripts/quality_live_run.py <OUTDIR> concept gcace peak velnora foodwaste`.
-   - Before running, set `OUTDIR` to a new folder; the script makes a fresh SQLite database there, so no cache is reused.
-   - Metrics: `python scripts/quality_metrics.py before.json after.json`.
-2. **Demo report.** `frontend/src/data/demo-report.json` still has scores and no sections. The UI shows it as "predates the written
-   assessment". Rebuild it with sections (`backend/scripts/build_demo.py`, offline fakes) so the public example shows the new format.
-3. **512 MB benchmark.** Measure peak RSS with two reports running, one PDF ingestion (the OCR worker) and one export at the same time.
-   psutil is not installed; use `app.uploads.extract.peak_memory_mb` and the worker's reported peak. Then estimate reports per day and
-   storage per report. Keep 180-day retention unless the numbers show a real constraint.
-4. **Regression and end-to-end tests.**
-   - Run the full backend and frontend suites and the type check.
-   - Run a browser end-to-end test with the headless-Chrome CDP harness from the audit: the scripts are in the session scratchpad and
-     not guaranteed to survive, and their method is described in `docs/STABILITY_AUDIT.md`. If they are gone, rewrite a minimal one.
-   - Check that navigation stays responsive during a run, that busy (503) messages appear, and that old reports open.
-5. **Final report to the owner.** Keep measured figures and estimates apart, and list any quality regressions and the production blockers below.
+1. **Re-measure latency under normal provider conditions.** This is the only open quality item, and it is the owner's call when.
+   - The 13 Dec after runs took 66–130 s, against the 30–60 s target. Gemini was returning HTTP 503s and slow answers during them.
+     See `docs/quality/LIVE_COMPARISON_20261213.md`.
+   - Run, from `backend/`: `python scripts/quality_live_run.py <NEW_OUTDIR> concept gcace peak velnora foodwaste`. It costs about 110k tokens.
+   - Check the 60 s synthesis timeout. When Gemini fails slowly it costs up to 60 s before the OpenRouter fallback, which answered in 17–26 s.
+     The setting is `LLM_TASK_TIMEOUTS` `synthesise=60`. Lowering it is a trade-off: a slow but successful Gemini answer took 42 s.
+     Ask the owner before changing it.
+2. **Watch item: coverage varies between live runs.** The understand call words the searches differently each run.
+   - In the after runs, Concept Desk had 1 paper against 6 before, and Velnora 4 against 8.
+   - On the same evidence, the current code gives identical retrieval, so this is not attributed to the change.
+   - If the re-measurement shows the same drop, look at the academic queries (`profile.search_queries`).
+3. **Production steps for the owner** (see "Free-tier deployment" below), then the final go/no-go.
 
-## Pending live quality comparison: acceptance criteria
+Done since the plan:
+- the live after runs (see the comparison doc);
+- the demo report with sections (4de9f14);
+- the 512 MB benchmark (a1880a0; results below);
+- the browser end-to-end test (results below);
+- the full regression run.
+
+## Live quality comparison: acceptance criteria (after runs done 13 Dec 2026; results in `docs/quality/LIVE_COMPARISON_20261213.md`)
 
 - **Ideas:** Concept Desk (`concept`), GCACE (`gcace`), PEAKWATCH (`peak`), Velnora (`velnora`), food waste (`foodwaste`).
 - **"Before" runs (done, do not repeat):**
@@ -109,17 +116,36 @@ original plan is in `docs/BETA_PLAN.md`, and the audit is in `docs/STABILITY_AUD
   call restored) before the beta is called ready. Run-to-run variation can be judged against `fixed.velnora_before2` and
   `fixed.peak_before2`, which are the old prompt re-run on the same evidence.
 - **Velnora length check:** on fixed evidence, the new synthesis text was 803 words, against 881 and 917 in two old-prompt runs.
-  Strategy and risk counts are back to the old level after a prompt fix. Confirm in the live run that it is not shorter beyond that range.
+  Strategy and risk counts are back to the old level after a prompt fix.
+  - **Live result:** 1,169 words, against 917 before. Passed.
+- **After runs (done; do not repeat unless re-measuring latency):** stored in `docs/quality/runs_after_20261213.json.gz`.
+  - Depth and citation accuracy improved for all five ideas.
+  - Latency was over the target; see task 1 above.
 
 ## Tests: commands and latest results
 
 - **Backend** (from `backend/`): `.venv/Scripts/python -m pytest -q -p no:cacheprovider`.
-  - Latest result (at 5038533, 13 Dec 2026): **724 passed**, about 2 min 16 s.
+  - Latest result (at ca75bad, 13 Dec 2026): **725 passed**, about 2 min 16 s.
   - The default test engine is `v1` (`tests/conftest.py`). Qualitative tests set it themselves.
 - **Offline replays:**
   - `tests/test_qualitative.py`: five ideas, recorded evidence and answers, sections checked, retrieval unchanged;
   - `tests/test_evaluation_v2_replay.py`: the old engine.
-- **Frontend** (from `frontend/`): `npx vitest run` gives **28 passed**; `npx tsc -b` is clean (at 5038533).
+- **Frontend** (from `frontend/`): `npx vitest run` gives **28 passed**; `npx tsc -b` is clean (at ca75bad).
+- **Memory** (from `backend/`): `python -m scripts.bench_memory [report|reports|upload|export]`. It runs offline.
+  - 13 Dec, measured on Windows, with two reports, a 30-page scanned upload with OCR, and an export all at once:
+    - server process peak **128 MB** (103 MB just after import);
+    - PDF worker peak **94 MB**;
+    - sum **222 MB**.
+  - Stored report JSON is 107–145 KB.
+  - Linux RSS on Render was not measured.
+- **Browser end-to-end:** headless Chrome over CDP against the real API, with replayed research (no API calls). The harness is in the
+  session scratchpad (`audit/cdp.mjs`, `s_e2e_beta.mjs`, `e2e_server.py`), so it may not survive. Results on 13 Dec:
+  - two reports started (202); the third got 503 with Retry-After 60 and the friendly message;
+  - in-app navigation took 15–130 ms while two reports ran, with no errors;
+  - the report shows the Assessment with five parts, proposed versus demonstrated, no "/100" and no earlier-scores section;
+  - the PDF took 678 ms, then 77 ms from the cache;
+  - `/example` shows the five sections;
+  - statistics counted started, completed, exports and capacity rejections.
 - **Same-evidence comparison script:** `backend/scripts/quality_replay.py`.
   - `record` builds the fixture.
   - `compare KEYS` runs one live synthesis call each.
@@ -133,9 +159,9 @@ original plan is in `docs/BETA_PLAN.md`, and the audit is in `docs/STABILITY_AUD
 - **Render free tier (512 MB):**
   - start with `uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1 --no-proxy-headers`;
   - set `MAX_CONCURRENT_REPORTS=2`, `PDF_MAX_WORKERS=1` and `PDF_RENDER_SLOTS=1`;
-  - the memory benchmark is still pending;
+  - the memory benchmark was run locally (222 MB summed peak, see Tests); Render itself is unmeasured;
   - cold starts of about 30–60 s after idle need a "waking up" message or an accepted delay.
-- **OCR memory:** the Tesseract worker peaked at about 115 MB per PDF in local runs. Confirm that it fits next to two running reports within 512 MB,
+- **OCR memory:** measured locally at 128 MB (server) + 94 MB (OCR worker) with everything at once; earlier single PDFs peaked at up to about 115 MB. It should fit in 512 MB, but confirm on Render,
   and confirm Tesseract is available on Render; without it, scanned pages are flagged rather than read.
 - **Vercel:** `vercel.json` must point `/api` at the real Render URL.
 - **Supabase:** apply migration 0004. Set `DATABASE_URL` to Postgres, because SQLite would lose limits and stats on each restart.
@@ -143,11 +169,16 @@ original plan is in `docs/BETA_PLAN.md`, and the audit is in `docs/STABILITY_AUD
 - **Key rotation:** rotate every provider key before launch. Use Gemini and Groq keys from accounts **without billing enabled** and
   OpenRouter `:free` models only, so that a used-up quota is an error, never a charge.
 - **Budgets:** review `LIMIT_LLM_TOKENS_PER_DAY` (250k), `LIMIT_PDF_TOKENS_PER_DAY` (100k) and `LIMIT_LLM_TOKENS_PER_MONTH` (5M) against
-  the providers' free quotas. A report uses about 15–19k tokens.
+  the providers' free quotas. A live report used 17.8k–25.8k tokens on 13 Dec, when fallbacks happened.
+  - **Estimate:** the token budgets, not memory, limit capacity.
+  - 250k a day allows about 10–14 reports a day.
+  - 5M a month allows about 200–280 reports a month, which is about 7–9 a day on average.
+  - Storage at about 0.15 MB per report with 180-day retention: about 2,500 reports, roughly 400 MB with sources and caches.
+    This is close to Supabase's free 500 MB, so watch it.
 - **Analytics:** set `ADMIN_TOKEN` (24+ random characters). Without it, `/api/admin/stats` does not exist. Read it with curl only.
 
 ## Known loose ends
 
-- The demo report still has scores (task 2 above).
 - `docs/BETA_PLAN.md` still describes two calls. The decision above supersedes it.
-- Local servers the owner may have running: the API on 8000 and Vite dev on 5173. The Vite dev server reloads its config by itself.
+- Local servers the owner may have running: the API on 8000 and Vite dev on 5173. The API on 8000 was started before these changes, so it
+  runs older code until it is restarted. The Vite dev server reloads its config by itself.

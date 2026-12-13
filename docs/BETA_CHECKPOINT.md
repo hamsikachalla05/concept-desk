@@ -52,3 +52,20 @@ Done in 0070675. Next: live "after" runs (see HANDOVER.md, task 1).
 2. Five "after" live runs (`quality_live_run.py`, outdir `after`), side-by-side table against `before_live`.
 3. 512 MB memory benchmark (research + PDF ingestion + export at once), storage check, capacity estimate.
 4. Full regression, browser end-to-end (CDP harness in the scratchpad `audit/` folder), final report with measured and estimated figures kept apart, plus blockers.
+
+
+## Checkpoint 13 Dec 2026, about 16:45
+
+- Done:
+  - demo with sections (4de9f14);
+  - needs-from-papers fix (0da6e90);
+  - interpretation output limit (ca75bad);
+  - memory benchmark (a1880a0): 128 MB server + 94 MB worker;
+  - browser end-to-end test (passed);
+  - live after runs: results in `docs/quality/LIVE_COMPARISON_20261213.md`, data in `docs/quality/runs_after_20261213.json.gz`.
+- Tests: backend 725 passed, frontend 28 passed, types clean.
+- Open:
+  - latency re-measurement under normal provider conditions (all after runs were over 60 s while Gemini returned 503s);
+  - the coverage watch item;
+  - production steps for the owner.
+- HANDOVER.md has the full detail.
