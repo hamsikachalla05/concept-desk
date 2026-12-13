@@ -11,7 +11,7 @@ Branch `stability` (local only; nothing pushed, merged or deployed). Update this
 | Stability F1–F5, F8: request timeouts incl. stalled bodies, polling abort, per-button busy, keep-alive dev proxy, cached and bounded PDF export, stemming cache | 8f624d7 |
 | Capacity (MAX_CONCURRENT_REPORTS), monthly token budget, free models only, aggregate stats at /api/admin/stats | 7341147 |
 | Slide decks read as slides (titles, diagrams, charts, tables; agenda, team, branding left out) | 932049e |
-| Qualitative sections replace scores in the synthesis call (engine `qualitative`, methodology 2026-12-13.q1), with citation, role and wording checks; fixed-evidence fixture and tests | see git log ("Qualitative sections") |
+| Qualitative sections replace scores in the synthesis call (engine `qualitative`, methodology 2026-12-13.q1), with citation, role and wording checks; fixed-evidence fixture and tests | 13c54bb |
 
 Archive of the scoring work: branch `archive/numerical-scoring`, tag `scoring-v2-final` (5606880).
 
