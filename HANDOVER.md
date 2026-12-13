@@ -82,7 +82,8 @@ original plan is in `docs/BETA_PLAN.md`, and the audit is in `docs/STABILITY_AUD
 
 ## Report readability: Quick Brief and Deep Research (13 Dec 2026, branch `report-readability`)
 
-- **Quick Brief** is the default view of a finished report. It is built by fixed rules in `backend/app/report/brief.py`
+- **Deep Research** is the default view when a report opens (owner's change, 13 Dec 2026); **Quick Brief** is the other tab.
+- **Quick Brief** It is built by fixed rules in `backend/app/report/brief.py`
   (`build_brief`), only from the saved report. It is added when the report is read (`with_brief`, in the analysis GET and
   `/api/demo/report`) and never stored. It makes no AI call and no search.
 - **Contents of the brief:** key finding, whether something similar exists, the 3 closest matches, the strongest
@@ -112,7 +113,7 @@ original plan is in `docs/BETA_PLAN.md`, and the audit is in `docs/STABILITY_AUD
 - **Tests:**
   - `backend/tests/test_quick_brief.py` checks determinism, labels, category lenses, older reports, both PDFs and the cache.
     It also checks that GET and both exports work with the LLM, outgoing HTTP and the pipeline all patched to fail.
-  - `frontend/src/brief.test.tsx` checks the default view, the switch without fetching, and that an old report opens Deep.
+  - `frontend/src/brief.test.tsx` checks that Deep Research opens first, the switch without fetching, and that an old report opens Deep.
 - **Results:** backend 787 passed, frontend 33 passed, `tsc -b` clean, build OK. A browser check of both views at 1280 px and
   375 px wide found no sideways scrolling. Both demo PDFs exported from a fresh local API.
 

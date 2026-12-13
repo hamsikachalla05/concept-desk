@@ -340,7 +340,7 @@ export function ReportView({ report, actions, back, onRerun, view: controlled, o
   view?: ReportViewMode
   onView?: (v: ReportViewMode) => void
 }) {
-  const [own, setOwn] = useState<ReportViewMode>('brief')
+  const [own, setOwn] = useState<ReportViewMode>('deep')  // Deep Research opens first; the brief is one tab away
   const hasBrief = !!report.brief
   const view: ReportViewMode = hasBrief ? (controlled ?? own) : 'deep'
   const setView = (v: ReportViewMode) => {
@@ -419,7 +419,7 @@ export function ReportView({ report, actions, back, onRerun, view: controlled, o
 
         {hasBrief && (
           <div role="tablist" aria-label="Report view" className="no-print mt-6 inline-flex rounded-lg border border-line bg-surface-low p-1">
-            {([['brief', 'Quick Brief'], ['deep', 'Deep Research']] as const).map(([v, label]) => (
+            {([['deep', 'Deep Research'], ['brief', 'Quick Brief']] as const).map(([v, label]) => (
               <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => setView(v)}
                 className={`rounded-md px-4 py-1.5 text-label-md font-medium transition-colors ${view === v ? 'bg-surface text-primary shadow-sm' : 'text-ink-muted hover:text-ink'}`}>
                 {label}

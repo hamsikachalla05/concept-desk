@@ -11,8 +11,16 @@ const withBrief = { ...(demo as unknown as Report), brief: brief as Brief }
 afterEach(() => vi.restoreAllMocks())
 
 describe('Quick Brief and Deep Research', () => {
-  it('opens on the Quick Brief, with no scores and every line marked by how sure it is', () => {
+  it('opens on Deep Research, with the Quick Brief one tab away', () => {
     render(<MemoryRouter><ReportView report={withBrief} /></MemoryRouter>)
+    expect(screen.getByRole('tab', { name: 'Deep Research' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('navigation', { name: 'Table of contents' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Quick Brief')).toBeNull()
+  })
+
+  it('shows the Quick Brief with no scores and every line marked by how sure it is', () => {
+    render(<MemoryRouter><ReportView report={withBrief} /></MemoryRouter>)
+    fireEvent.click(screen.getByRole('tab', { name: 'Quick Brief' }))
     expect(screen.getByRole('tab', { name: 'Quick Brief' })).toHaveAttribute('aria-selected', 'true')
     const view = screen.getByLabelText('Quick Brief')
     for (const h of ['Key finding', 'Does something similar exist?', 'Closest existing work', 'Strongest potential differentiation',
@@ -29,6 +37,8 @@ describe('Quick Brief and Deep Research', () => {
   it('switches to Deep Research and back without fetching anything', () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
     render(<MemoryRouter><ReportView report={withBrief} /></MemoryRouter>)
+    fireEvent.click(screen.getByRole('tab', { name: 'Quick Brief' }))
+    expect(screen.getByLabelText('Quick Brief')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('tab', { name: 'Deep Research' }))
     expect(screen.getByRole('navigation', { name: 'Table of contents' }).querySelectorAll('a')).toHaveLength(7)
     expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(7)
