@@ -10,13 +10,16 @@ import asyncio
 
 import httpx
 
-from ...http import USER_AGENT
+from ...http import USER_AGENT, scholar_blocked
 
 
 async def check_url(client: httpx.AsyncClient, url: str) -> tuple[str, str]:
     """Return (verification, note) for one URL."""
     if not url.startswith(("http://", "https://")):
         return "failed", "Not an http(s) URL."
+    if scholar_blocked(url):
+        # Not a failure of the page: this deployment makes no requests to Semantic Scholar without a key.
+        return "unchecked", "Not checked: Semantic Scholar is switched off in this deployment."
     try:
         resp = await client.head(url, headers={"User-Agent": USER_AGENT}, follow_redirects=True)
         if resp.status_code in (403, 405, 501) or resp.status_code >= 500:

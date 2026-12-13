@@ -63,6 +63,22 @@ def page_role(source, stores, directory):
     return "unresolved"
 
 
+def lead_name(name, src):
+    """Only preserve printed labels, with their list ordinal removed when repeated."""
+    if not re.fullmatch(r"[\w][\w .&'()+-]{1,64}", name) or re.search(
+            r"\b(inc|corp|ltd|llc)\.?$", name, re.I):
+        return None
+    lines = [s for s in src.excerpt.splitlines() if name.casefold() in s.casefold()]
+    if not lines:
+        return None
+    for line in lines:
+        if re.match(r"^\s*(\d+)[.)]\s+\1[A-Z]", line) and re.match(r"^\d+[A-Z]", name):
+            return re.sub(r"^\d+", "", name)
+        if "|" in line or re.match(r"^\s*\d+[.)]", line) or identifies_product(src, name):
+            return name
+    return None
+
+
 def listed_product(title):
     first = re.split(r"\s+[–—|-]\s+|:\s+|\s+by\s+", title, maxsplit=1, flags=re.I)[0]
     return re.sub(r"\s+App$", "", first, flags=re.I).strip("\u200e\u200f \t")
@@ -112,12 +128,30 @@ def paper_role(relationship, components, methods, same_domain, overlap):
 def witnesses(src, full=""):
     # Do not combine facts about different products in a comparison article.
     text = "\n".join([src.excerpt or "", src.metadata.get("abstract") or "", full])
-    return list(dict.fromkeys(s.strip() for s in re.split(r"\n+|(?<=[.!?])\s+", text) if s.strip()))
+    statements = list(dict.fromkeys(s.strip() for s in re.split(r"\n+|(?<=[.!?])\s+", text) if s.strip()))
+    if getattr(src, "type", None) == "github":
+        # A short repository description can introduce the package in one
+        # sentence and describe its implementation in the next.
+        for match in re.finditer(r"(?im)^((?:an? |this )(?:package|library|toolkit) [^.!?\n]{1,160})\.\s+(implements [^.!?\n]+)", src.excerpt or ""):
+            statements.append(match[1] + " " + match[2])
+    return statements
+
+
+def _fact_text(text):
+    # A sentence-start verb and the following initialism are not a company name.
+    text = re.sub(r"^(Combines|Applies|Uses|Implements|Evaluates|Integrates|Supports) (?=[A-Z])",
+                  lambda m: m[0].lower(), text)
+    text = re.sub(r"\b([A-Z])-([A-Z][a-z]{2,})\b", r"\1\2", text)
+    # Separate software and architecture names while still checking each name.
+    return re.sub(r"(?<=\w) (?=[A-Z]{2,}[a-z])", ", ", text) if re.match(r"[A-Z][a-z]+[A-Z]\w+ ", text) else text
 
 
 def support(claim, passages):
     """Require a local witness for each assertion. Word overlap alone cannot establish entailment."""
     def terms(t):
+        t = re.sub(r"\b([a-z])-([a-z]{3,})\b", r"\1\2", t.lower())
+        t = re.sub(r"\bsegmentation\b", "segment", t)
+        t = re.sub(r"\b(forecast|predict)(s|ing|ed)?\b", "predict", t)
         t = re.sub(r"\b(integrating|integrates|integrated)\b", "integrate", t.lower())
         t = re.sub(r"\b(architectures?|models?)\b", "architecture", t) if "neural" in t else t
         t = re.sub(r"\b(owned|own|your)\b", "own", t.lower())
@@ -135,15 +169,24 @@ def support(claim, passages):
         for passage in passages:
             if not passage or bool(neg.search(part)) != bool(neg.search(passage)):
                 continue
+            # Shared nouns must not override a reversed effect or stronger certainty.
+            directions = (r"\b(increas\w*|rais\w*|higher|grew|growth|improv\w*)\b",
+                          r"\b(reduc\w*|decreas\w*|lower\w*|declin\w*|cut|fell)\b")
+            if any(re.search(pattern, part, re.I) and not re.search(pattern, passage, re.I)
+                   for pattern in directions):
+                continue
+            if re.search(r"\b(?:might|may|could|aims? to|proposes? to)\b", passage, re.I) and not re.search(
+                    r"\b(?:might|may|could|aims? to|proposes? to)\b", part, re.I):
+                continue
             if not words.intersection(terms(passage)):
                 continue
             if (re.search(r"(?<!\w)" + re.escape(part.strip(" .")) + r"(?!\w)", passage, re.I)
-                    and not any(facts.problems(part, [passage]))):
+                    and not any(facts.problems(_fact_text(part), [_fact_text(passage)]))):
                 break
             overlap = terms(passage) & words
             if len(overlap) < 2 or len(words - overlap) > len(words) // 4:
                 continue
-            if any(facts.problems(part, [passage])) or re.search(
+            if any(facts.problems(_fact_text(part), [_fact_text(passage)])) or re.search(
                     r"\b(free|unlimited|automatic|offline|certified|clinically|guaranteed|proven|independent|budget|real.time)\b",
                     " ".join(words - overlap)):
                 continue

@@ -87,7 +87,18 @@ class Settings(BaseSettings):
     # Research integrations
     tavily_api_key: str | None = None
     github_token: str | None = Field(None, alias="CONCEPT_DESK_GITHUB_TOKEN")
-    semantic_scholar_api_key: str | None = None
+    semantic_scholar_enabled: bool = False
+    semantic_scholar_api_key: str | None = Field(None, repr=False)
+
+    def scholar_key(self) -> str | None:
+        """Opt-in only. The service checks credential validity on the first real query."""
+        key = (self.semantic_scholar_api_key or "").strip()
+        if not self.semantic_scholar_enabled or not key or not key.isascii() or not key.isprintable():
+            return None
+        if " " in key or key.lower() in {"none", "null", "changeme", "your_api_key", "placeholder"} or key.startswith("<"):
+            return None
+        return key
+
     openalex_mailto: str | None = None
     openalex_api_key: str | None = None
 

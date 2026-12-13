@@ -1,5 +1,4 @@
-"""Academic search via the Semantic Scholar Graph API. Works without a key (shared,
-heavily rate-limited pool); SEMANTIC_SCHOLAR_API_KEY gives a dedicated limit."""
+"""Optional keyed academic search. Never use the anonymous request pool."""
 
 from __future__ import annotations
 
@@ -18,13 +17,22 @@ class SemanticScholarAdapter(Adapter):
     cacheable = True
     label = "Semantic Scholar"
     source_type = "paper"
-    required_env = None
+    required_env = "SEMANTIC_SCHOLAR_API_KEY"
+    cache_version = 2  # never reuse results from the anonymous adapter
+
+    def availability(self) -> tuple[bool, str | None]:
+        settings = get_settings()
+        if not settings.semantic_scholar_enabled:
+            return False, "Disabled by configuration. OpenAlex is the primary academic index."
+        if not settings.scholar_key():
+            return False, "A usable Semantic Scholar API key is required. No requests were made."
+        return True, None
 
     async def search(self, client: httpx.AsyncClient, query: str, limit: int) -> list[RawResult]:
-        headers = {}
-        key = get_settings().semantic_scholar_api_key
-        if key:
-            headers["x-api-key"] = key
+        key = get_settings().scholar_key()
+        if not key:
+            return []
+        headers = {"x-api-key": key}
         data = await request_json(
             client,
             self.provider,
@@ -32,6 +40,7 @@ class SemanticScholarAdapter(Adapter):
             API,
             params={"query": query, "limit": limit, "fields": FIELDS},
             headers=headers,
+            follow_redirects=False,
         )
         out: list[RawResult] = []
         for p in (data or {}).get("data", []) or []:

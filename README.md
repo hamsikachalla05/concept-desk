@@ -3,7 +3,7 @@
 *A little desk for big ideas.* **Before the idea becomes a thing.**
 
 Concept Desk is an evidence-first idea research tool. You describe an idea; it searches the
-web, GitHub, OpenAlex and Semantic Scholar, keeps every result in an evidence registry, and
+web, GitHub and OpenAlex, keeps every result in an evidence registry, and
 writes a 16-section report in which every factual claim cites a retrieved source and carries a
 label: **VERIFIED**, **INFERRED**, **UNVERIFIED** or **NOT FOUND**.
 
@@ -11,7 +11,7 @@ Status: ready for a small public beta, not yet deployed.
 
 ## What it does
 
-- **Searches** the web (through Tavily), GitHub, OpenAlex and Semantic Scholar, with searches planned for the type of idea: software,
+- **Searches** the web (through Tavily), GitHub and OpenAlex, with optional Semantic Scholar coverage and searches planned for the type of idea: software,
   hardware, research, consumer product or service.
 - **Sorts what it finds** into direct and indirect competitors, alternatives, research papers and useful code, and drops duplicates and
   off-topic results.
@@ -87,7 +87,7 @@ npm run dev                   # http://localhost:5173  (proxies /api to :8000)
 ```
 
 Open http://localhost:5173, click **Explore an idea**, and submit. With no keys at all the app
-still runs: GitHub, OpenAlex and Semantic Scholar need no key, and reports are written in
+still runs: GitHub and OpenAlex can run without keys, and reports are written in
 *evidence-only* mode. The report's **Search coverage** section always lists what was and was
 not searched.
 
@@ -100,7 +100,7 @@ not searched.
 | `GROQ_API_KEY` | First fallback language model | Skipped |
 | `OPENROUTER_API_KEY` | Second fallback language model | Skipped. With none of the three: keyword extraction + evidence-only templates (still cited and validated) |
 | `CONCEPT_DESK_GITHUB_TOKEN` | Higher GitHub rate limit | Works unauthenticated at ~10 searches/min |
-| `SEMANTIC_SCHOLAR_API_KEY` | Dedicated Semantic Scholar rate limit | Shared public pool; may hit HTTP 429, recorded as a failure |
+| `SEMANTIC_SCHOLAR_ENABLED` and `SEMANTIC_SCHOLAR_API_KEY` | Optional secondary index. Set the flag to `true` and provide a valid key, then restart. | Off by default. No anonymous queries, retries or coverage penalty. |
 | `OPENALEX_API_KEY` | Larger OpenAlex daily budget | Works without a key for light use |
 | `DATABASE_URL` | Supabase/Postgres persistence | Local SQLite file |
 
@@ -168,7 +168,7 @@ Older results: [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md) (9 December 2026).
   show as INFERRED.
 - **Searches are limited.** App stores, patents and paywalled sources aren't searched, and unusual ideas and physical services get thinner
   results. Two runs of one idea can differ.
-- **Free quotas run out.** Reports then use another model or become evidence-only. Semantic Scholar often refuses searches without a key.
+- **Free quotas run out.** Reports then use another model or become evidence-only. OpenAlex is the primary paper index. Semantic Scholar never falls back to anonymous search.
 - **One server process only.** A restart interrupts reports that are running.
 - **Not yet tested:** a live Postgres database, or any hosting service.
 

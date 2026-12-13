@@ -1,7 +1,7 @@
 """The multi-stage research pipeline.
 
     1 understand  -> idea profile + search plan (LLM or keyword heuristics)
-    2 search      -> web, GitHub, OpenAlex, Semantic Scholar, in parallel; every result
+    2 search      -> web, GitHub, OpenAlex and optionally Semantic Scholar, in parallel; every result
                      enters the evidence registry with an id
     3 verify      -> URL reachability for web sources; API-backed metadata for repos/papers
     4 interpret   -> competitors and paper relationships, grounded in registry sources
@@ -16,6 +16,7 @@ recorded and disclosed in the report's limitations.
 from __future__ import annotations
 
 import asyncio
+from urllib.parse import urlsplit
 import json
 import logging
 import re
@@ -173,6 +174,7 @@ class ResearchPipeline:
         self.notes: list[str] = []
         self.force_refresh = False  # True: ignore saved search results and model answers
         self.terms: set[str] = set()
+        self.possible_products: dict[str, set[str]] = {}
         self.leads: list[Competitor] = []  # products named on somebody else's page
         self.needs: list[Claim] = []  # needs quoted from independent sources
         self.raw_needs: list = []  # needs the model quoted, before checking
@@ -288,6 +290,8 @@ class ResearchPipeline:
         if self.qual:
             await self._new_sites(competitors, idea, profile)
         competitors = self._check_identity(competitors)
+        if self.qual:
+            self._lead_notes(competitors)
         self.registry.product_domains = {registrable_domain(c.url) for c in competitors if own_site(c.name, c.url, self.terms)}
         for src in self.registry.all():
             src.metadata["origin"] = self.registry.origin(src.id)
@@ -430,6 +434,10 @@ class ResearchPipeline:
             statuses.append(st)
             queries, limit = plan.get(adapter.source_type, ([], 5))
             if not ok:
+                if adapter.provider == "semantic_scholar":
+                    # The status carries the reason. No search records or retries
+                    # for queries that were never scheduled.
+                    continue
                 for q in queries:
                     self.searches.append(SearchRecord(provider=adapter.provider, query=q, status="skipped", error=reason))
                 continue
@@ -780,6 +788,12 @@ class ResearchPipeline:
                 src.metadata["page_role"] = source_role
                 if source_role == "implementation":
                     continue
+                # Keep a separate trail for named offerings even when a directory
+                # or article cannot establish who built them or how they work.
+                if source_role in ("directory", "informational", "unresolved", "product site"):
+                    label = fit.lead_name(c.name, src)
+                    if label:
+                        self.possible_products.setdefault(label, set()).add(src.id)
                 if source_role == "marketplace" and not self._same_name(c.name, fit.listed_product(src.title)):
                     continue
                 if (source_role in {"directory", "informational", "retailer"}
@@ -811,6 +825,31 @@ class ResearchPipeline:
             else:
                 comps.append(comp)
         return self._merge_competitors(comps)[:10]
+
+    def _lead_notes(self, competitors):
+        seen = {product_key(c.name) for c in competitors}
+        leads = []
+        for name, ids in self.possible_products.items():
+            key = product_key(name)
+            found = sorted(i for i in ids if self.registry.get(i))
+            if key and key not in seen and found:
+                leads.append(f"{name} ({', '.join(found)})")
+                seen.add(key)
+        examples = []
+        for src in self.registry.of_type("web"):
+            if src.metadata.get("page_role") != "implementation":
+                continue
+            path = urlsplit(src.url).path.strip("/").split("/")
+            if (len(path) == 2 and re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", "/".join(path))
+                    and (len(matched_terms(self.terms - REPO_GENERIC_STEMS, src.excerpt)) >= 2
+                         or any(ig.covers(f, src.excerpt) for f in self.functions if len(stem_set(f)) >= 2))):
+                examples.append(f"{'/'.join(path)} ({src.id})")
+        if examples:
+            self.notes.append("Possible implementation references from web search. Check the code and its "
+                              "licence before reuse. " + "; ".join(dict.fromkeys(examples)))
+        if leads:
+            self.notes.append("Unconfirmed leads for follow-up only. Check each product and its capabilities "
+                              "with the developer before using it as a benchmark. " + "; ".join(leads))
 
     def _check_identity(self, comps: list[Competitor]) -> list[Competitor]:
         """Each product must be shown with a source whose URL is the product's own link; otherwise it is dropped."""
@@ -1239,11 +1278,12 @@ class ResearchPipeline:
             digest["source_origin"] = {sid: self.registry.origin(sid) for sid in snippets}
             digest["potential_lens"] = sec.potential_lens(idea.category, self.kind)
             ask, model = sec.sections_ask_for(digest["potential_lens"]), LLMSynthesisQ
-            ask += (" Give a concrete pilot or experiment for the MVP, including boundaries and implementation. "
-                    "Use the same specific constraints for feasibility_factors and the written feasibility assessment. "
-                    "Distinguish prototype work from deployment or scientific validation. "
-                    "Cite each detail only against that ID's excerpt. Descriptions and overlap are interpretations. "
-                    "Attribute vendor claims. Do not transfer features across IDs or products.")
+            # Keep submitted fields intact, omit exact duplicates elsewhere.
+            if digest["idea_as_submitted"].get("audience") == digest["target_audience"]:
+                del digest["target_audience"]
+            for row in digest["competitors"]:
+                if row["does"] == snippets.get(row["source_id"]):
+                    row.pop("does")
         else:
             ask, model = (ASSESSMENT_ASK, LLMSynthesisV2) if self.v2 else ("", LLMSynthesis)
         self.digest_ids = self._digest_ids(digest)
@@ -1306,7 +1346,7 @@ class ResearchPipeline:
                   providers: list[ProviderStatus], parts: dict) -> list[QualitativeSection]:
         sources = {x.id: x for x in self.registry.all()}
         product_ids = {i for c in competitors for i in c.source_ids}
-        failed = [f"{st.provider}: {st.query[:60]}" for st in self.searches if st.status != "ok"]
+        failed = [f"{st.provider}: {st.query[:60]}" for st in self.searches if st.status == "failed"]
         ck = sec.Checks(
             sources=sources, allowed=(getattr(self, "digest_ids", None) or set(sources)) & set(sources), comparisons=record.comparisons,
             full_text=self.registry.full_text,
@@ -1325,6 +1365,9 @@ class ResearchPipeline:
                                          competitors=competitors, papers=papers, factors=parts["feasibility"].factors, why=why)
             out = [q for q in out] + [q for q in fallback if q.key not in have]
             out.sort(key=lambda q: sec.ORDER.index(q.key))
+        for section in out:
+            if section.written_by == "model" and not any(map(quality.actionable, section.recommendations)):
+                self.missing.append(section.key + " recommendations")
         for msg in ck.removed:
             self.registry.flag("warning", msg)
         return out

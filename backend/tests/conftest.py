@@ -10,6 +10,7 @@ os.environ.update({
     "DATABASE_URL": f"sqlite:///{_tmp}/test.db",
     "GEMINI_API_KEY": "",
     "TAVILY_API_KEY": "",
+    "SEMANTIC_SCHOLAR_ENABLED": "false",
     "GROQ_API_KEY": "",
     "OPENROUTER_API_KEY": "",
     "LLM_PROVIDER": "gemini",

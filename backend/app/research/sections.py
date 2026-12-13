@@ -154,7 +154,8 @@ def _clean_text(text: str, ck: Checks, where: str, lack: bool = True) -> str:
         for i in bad:
             sent = re.sub(rf"\s*\(?\b{i}\b\)?", "", sent)
         keep.append(sent.strip())
-    return " ".join(s for s in keep if s)
+    # Only collapse identical sentences, including identical citation IDs.
+    return " ".join(dict.fromkeys(s for s in keep if s))
 
 
 def _list(items: Any, ck: Checks, where: str, limit: int, lack: bool = True) -> list[str]:
@@ -191,8 +192,13 @@ def _evidence(items: Any, ck: Checks, where: str) -> list[SectionEvidence]:
             shows = "Provider claim (not independently verified): " + shows
         elif src.type == "web" and origin == "unclear":
             shows = "Reported by this page (independence unclear): " + shows
+        # A real quotation can still be about a different finding. A supported
+        # paraphrase stands on its source ID without an unrelated quotation.
+        if checked and supported and not relevance.support(shows_original, [quote]):
+            quote = ""
+            checked = False
         out.append(SectionEvidence(source_id=sid, role=role, shows=shows, quote=quote if checked else "",  # type: ignore[arg-type]
-                                   provenance=origin, support=("excerpt" if checked and relevance.support(shows_original, [quote]) else "paraphrase") if supported else "uncertain",
+                                   provenance=origin, support=("excerpt" if checked else "paraphrase") if supported else "uncertain",
                                    quote_checked=checked, role_note=note))
     return out[:5]
 
@@ -214,6 +220,7 @@ def _search_limits(ck: Checks, key: str) -> list[str]:
 
 def from_model(raw: Any, ck: Checks, demonstrated_hint: str = "") -> list[QualitativeSection]:
     out = []
+    previous_actions = set()
     for key in ORDER:
         sec = _get(raw, key)
         if sec is None:
@@ -231,6 +238,11 @@ def from_model(raw: Any, ck: Checks, demonstrated_hint: str = "") -> list[Qualit
         qs = QualitativeSection(key=key, title=where, assessment=assessment,  # type: ignore[arg-type]
                                 evidence=_evidence(_get(sec, "evidence"), ck, where),
                                 limitations=limits, recommendations=_list(_get(sec, "recommendations"), ck, where, 3))
+        # Retain a repeated step when it is the only actionable guidance here.
+        distinct = [a for a in qs.recommendations if a not in previous_actions]
+        if distinct:
+            qs.recommendations = distinct
+        previous_actions.update(qs.recommendations)
         uncertain = [e.source_id for e in qs.evidence if e.support == "uncertain"]
         if uncertain:
             qs.limitations.insert(0, "Treat details attributed to " + ", ".join(uncertain) +

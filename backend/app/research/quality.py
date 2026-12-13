@@ -5,13 +5,21 @@ import re
 from pydantic import create_model
 
 from ..llm.client import LLMError
-from ..llm.prompts import GROUND_RULES, LLMSections, LLMSynthesisQ, LLMOriginality, LLMSection
+from ..llm.prompts import ACTION_GUIDE, GROUND_RULES, LLMSections, LLMSynthesisQ, LLMOriginality, LLMSection
 from ..schemas import ResearchQuality
 
 
 def meaningful(text):
     return bool(text and len(re.findall(r"\w+", text)) >= 2 and
                 text.strip(" .").casefold() not in {"not applicable", "not available", "n/a", "to be determined"})
+
+
+def actionable(step):
+    """Reject bare instructions without rejecting short, specific experimental steps."""
+    return meaningful(step) and not re.fullmatch(
+        r"(?:(?:conduct|do|perform) (?:more |further )?(?:market |user )?research|"
+        r"validate (?:the |your )?idea|build (?:an? |the )?mvp|talk to (?:potential )?(?:users|customers)|"
+        r"run (?:more )?tests|gather feedback|test (?:the )?prototype)[.! ]*", step.strip(), re.I)
 
 
 def missing_fields(out):
@@ -35,7 +43,7 @@ def missing_fields(out):
     for key in LLMSections.model_fields:
         s = getattr(out.sections, key, None)
         if not (s and len(s.assessment.split()) >= 12 and any(map(meaningful, s.limitations))
-                and any(map(meaningful, s.recommendations))
+                and any(map(actionable, s.recommendations))
                 and (key != "originality" or (meaningful(s.proposed) and meaningful(s.demonstrated)))):
             missing[key] = LLMOriginality if key == "originality" else LLMSection
     return missing
@@ -50,7 +58,7 @@ async def repair(llm, out, digest, guide, evidence):
     prompt = ("Supply only these missing sections: " + ", ".join(fields) +
               ". Preserve source IDs. Distinguish proposals from demonstrated facts. Never invent findings. "
               "Give a concrete pilot, experiment or MVP, its scope and implementation as appropriate. "
-              "Separate prototype from deployment constraints. " + guide + "\n" +
+              "Separate prototype from deployment constraints. " + ACTION_GUIDE + " " + guide + "\n" +
               json.dumps({"digest": digest, "existing_feasibility": getattr(out.sections, "feasibility", None),
                           "existing_factors": out.feasibility_factors}, default=lambda v: v.model_dump()
                          if hasattr(v, "model_dump") else str(v), separators=(",", ":")))
@@ -93,6 +101,8 @@ def describe(mode, candidates, interpreted, batches, missing, repaired):
     detail = ResearchQuality(status=status, candidates=sorted(candidates), interpreted=sorted(done),
                              batches=batches, missing=sorted(set(missing)), repaired=repaired)
     note = f"{label}. AI returned classifications for {len(done)} of {len(candidates)} candidate sources before filtering."
+    if status == "fully_ai":
+        note += " This describes AI processing of available candidates only. Search coverage may be incomplete and claims are not independently certified."
     if missing:
         note += " Incomplete or fallback content: " + ", ".join(k.replace("_", " ") for k in detail.missing) + "."
     return detail, note

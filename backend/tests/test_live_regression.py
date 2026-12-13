@@ -76,6 +76,8 @@ def real_adapters():
 
 @pytest.fixture
 def keys(monkeypatch):
+    monkeypatch.setenv("SEMANTIC_SCHOLAR_ENABLED", "true")
+    monkeypatch.setenv("SEMANTIC_SCHOLAR_API_KEY", "fixture-only")
     monkeypatch.setenv("TAVILY_API_KEY", "tvly-test-secret-0123456789")
     monkeypatch.setenv("HTTP_MAX_RETRIES", "1")
     from app.config import get_settings

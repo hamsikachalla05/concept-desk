@@ -122,6 +122,24 @@ def ssl_context() -> ssl.SSLContext:
     return ctx
 
 
+SCHOLAR_BLOCKED = "Semantic Scholar access is disabled for this request"
+
+
+def scholar_blocked(url: str) -> bool:
+    """True for any semanticscholar.org address while Semantic Scholar is off (no anonymous requests at all)."""
+    host = (httpx.URL(url).host or "").lower().rstrip(".")
+    return (host == "semanticscholar.org" or host.endswith(".semanticscholar.org")) and not get_settings().scholar_key()
+
+
+async def _scholar_policy(request: httpx.Request) -> None:
+    # Also cover redirects and links found by unrelated web searches.
+    host = request.url.host.lower().rstrip(".")
+    if host == "semanticscholar.org" or host.endswith(".semanticscholar.org"):
+        key = get_settings().scholar_key()
+        if not key or (host == "api.semanticscholar.org" and request.headers.get("x-api-key") != key):
+            raise httpx.UnsupportedProtocol(SCHOLAR_BLOCKED, request=request)
+
+
 def make_client(timeout: float | None = None) -> httpx.AsyncClient:
     s = get_settings()
     read = timeout or s.http_timeout_seconds
@@ -130,6 +148,7 @@ def make_client(timeout: float | None = None) -> httpx.AsyncClient:
             timeout=httpx.Timeout(read, connect=min(s.http_connect_timeout_seconds, read)),
             headers={"User-Agent": USER_AGENT},
             follow_redirects=True,
+            event_hooks={"request": [_scholar_policy]},
             verify=ssl_context(),
         )
     except (OSError, ValueError, RuntimeError, ImportError) as exc:

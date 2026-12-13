@@ -47,6 +47,7 @@ Hosting requirements:
 | `TAVILY_API_KEY` | **In practice** | none | Without it no competitors are found. Secret |
 | `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY` | **At least one** | none | With none, every report is evidence-only. Secret |
 | `CONCEPT_DESK_GITHUB_TOKEN` | Recommended | none | No permissions needed. Secret |
+| `SEMANTIC_SCHOLAR_ENABLED` | Optional | false | Requires a server-side key as well |
 | `OPENALEX_API_KEY`, `SEMANTIC_SCHOLAR_API_KEY` | Optional | none | Secret |
 | `OPENALEX_MAILTO` | Optional | none | Sent to OpenAlex as your contact address |
 | `LIMIT_REPORTS_PER_DESK_PER_DAY` | Optional | `3` | 0 switches a limit off |
@@ -104,7 +105,7 @@ cookies are not visible to the older version, which used a browser-made id.
 
 **Capacity**
 - Free model quotas run out. Reports then use a slower model, or become evidence-only and say so.
-- Semantic Scholar often refuses searches without a key; OpenAlex still covers papers.
+- OpenAlex handles papers by default. Verify that Semantic Scholar shows as not searched unless explicitly enabled with a key.
 - One instance only. A restart interrupts reports that are running.
 
 **Privacy**

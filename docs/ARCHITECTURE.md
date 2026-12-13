@@ -46,7 +46,7 @@ Browser (React SPA)                         FastAPI service                     
                                                                    ▼
                                             ResearchPipeline.run(idea)
                                               1 understand ─────────────────────────────▶ Language model (optional)
-                                              2 search (parallel per provider) ─────────▶ Tavily · GitHub · OpenAlex · Semantic Scholar
+                                              2 search (parallel per provider) ─────────▶ Tavily · GitHub · OpenAlex · optional Semantic Scholar
                                                  └─ every result → EvidenceRegistry (S1, S2…)
                                               3 verify web URLs (HEAD/GET) ─────────────▶ source sites
                                               4 interpret (competitors, paper roles) ───▶ Language model (optional)
@@ -91,7 +91,7 @@ Browser (React SPA)                         FastAPI service                     
    that are not in a source, and never call an idea original.
 2. **Evidence registry.** Each result becomes a `Source` with id, type, provider, URL,
    retrieval timestamp, metadata, verification status and excerpt. Duplicates merge; a paper
-   returned by both OpenAlex and Semantic Scholar is marked *cross-verified*.
+   returned by both OpenAlex and the opt-in Semantic Scholar adapter is marked *cross-verified*.
    Results with no URL or title, or below a relevance threshold, never enter the registry.
    Relevance ignores generic vocabulary (web, technology, project, analysis, AI…). Papers face a
    stricter bar: relevance ≥ 0.30 (≥ 0.20 when the title alone has 3 idea terms), at least 3

@@ -130,7 +130,7 @@ export default function Analysis() {
 
 const STAGE_NOTES: Record<string, string> = {
   understand: 'Turning your description into search terms and a structured profile.',
-  search: 'Querying the web, GitHub, OpenAlex and Semantic Scholar.',
+  search: 'Searching available web, repository and academic sources.',
   verify: 'Checking that every link still resolves.',
   interpret: 'Sorting results into competitors, repositories and papers.',
   assess: 'Comparing your idea with each product, paper and repository found.',

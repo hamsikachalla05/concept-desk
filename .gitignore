@@ -25,3 +25,6 @@ __pycache__/
 .claude/
 .DS_Store
 changed-files-*.txt
+
+# Private benchmark reports, PDFs and submissions: kept on this machine only
+private/

@@ -14,12 +14,12 @@ from pydantic import BaseModel, ConfigDict, Field
 from ..schemas import METHODOLOGY, current_methodology
 
 # Part of every cache key: change it whenever a prompt or output model below changes.
-PROMPT_VERSION = f"relevance-1/{METHODOLOGY}"
+PROMPT_VERSION = f"writing-1/{METHODOLOGY}"
 
 
 def prompt_version() -> str:
     """The cache-key version for the engine in use, so a v1 answer is never read as a v2 one."""
-    return f"relevance-1/{current_methodology()}"
+    return f"writing-1/{current_methodology()}"
 
 GROUND_RULES = """You are the research analyst inside Concept Desk, an evidence-first idea research tool.
 Non-negotiable rules:
@@ -451,23 +451,28 @@ POTENTIAL_LENS = {
 }
 
 
+ACTION_GUIDE = (
+    "Propose a different test for each uncertainty. Name the assumption, target population or data, "
+    "a cited comparator or current practice, what to measure and which result would change the decision. "
+    "Use only applicable details. Label tests as proposed, never completed. Do not invent thresholds."
+)
+
+
 def sections_ask(lens: str) -> str:
     return (
-        "\nFinally fill sections: five qualitative sections, each from the digest only. They are in addition to the fields above: "
-        "do not shorten those (keep the asked number of differentiation strategies, gaps, risks and roadmap items).\n"
-        "- originality: what is new about the idea compared with the closest sources in comparisons. Fill proposed (what the "
-        "submission plans or claims) and demonstrated (what it has shown already) separately. A combination of known parts, a new "
-        "audience or ambition alone is not originality; say what is actually different. Failed or thin searches are a limitation, "
-        "never evidence of originality.\n"
-        "- existing_work: the closest existing products, research and code, and how close each is: does the same job (direct "
-        "competitor), shares part (partial overlap), offers a reusable method (transferable research) or is context (background). "
-        "Sharing words, a domain or one technique is not doing the same thing.\n"
-        "- differentiation: how the idea differs from the closest existing work in what it does, for whom and how, and whether that "
-        "difference matters to its users; plus what would make it hard to copy.\n"
-        "- feasibility: what is hard to build or validate first, with the specific technical risks, data and dependencies.\n"
-        f"- potential, as {lens}.\n"
-        "Rules: no scores, ratings, grades or words like high/medium/low. Cite source ids in the assessment for every factual "
-        "statement about existing work. evidence lists only ids from the digest, with a role from the comparisons and the "
-        "source's own text, never from its name alone. Separate insufficient evidence (not found, a search failed, abstract only) "
-        "from contradiction by a source. Never call the idea novel, first, unique or publishable. Recommendations must be "
-        "concrete steps for this idea (an experiment, a comparison, a user test), not general advice.")
+        "\nKeep all required fields. Give each a distinct job. Reuse citations where needed, not whole sentences.\n"
+        "- executive_summary: lead with the decision, strongest evidence and pivotal uncertainty.\n"
+        "- problem_audience: distinguish observed need and audience evidence from the submitter’s assumptions.\n"
+        "- existing_work: what each closest source actually delivers, for whom. Same domain alone is not functional overlap.\n"
+        "- originality: compare the proposed contribution with the closest cited baseline. Separate proposed from demonstrated. "
+        "A combination, audience change or thin search does not establish originality.\n"
+        "- differentiation: identify a possible advantage, why it matters, and a test against current practice.\n"
+        "- feasibility: align with feasibility_factors. Separate prototype constraints from deployment and validation. "
+        "Address technical, data, scientific, operational and regulatory dependencies where relevant.\n"
+        f"- potential: {lens}.\n"
+        "- MVP: smallest credible pilot or experiment, inputs, steps and exclusions.\n"
+        "- final_assessment: unresolved questions and the next proceed, revise or stop decision.\n"
+        "No scores, grades, high/medium/low labels or claims of publishability. Cite IDs in assessments for existing work. "
+        "Use each ID’s own text for evidence, never transfer capabilities or treat model descriptions as proof. "
+        "Attribute vendor statements. Distinguish limited access and insufficient evidence from contradiction. "
+        + ACTION_GUIDE)

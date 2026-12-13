@@ -22,8 +22,9 @@ tables; only the API's database role can.
 3. Fill the secret env vars in the Render dashboard: `DATABASE_URL`, `CORS_ORIGINS`
    (your Vercel URL, e.g. `https://concept-desk.vercel.app`), `GEMINI_API_KEY`, `GEMINI_MODEL`,
    `GROQ_API_KEY` and `OPENROUTER_API_KEY` (optional fallbacks),
-   `TAVILY_API_KEY`, optionally `CONCEPT_DESK_GITHUB_TOKEN`, `SEMANTIC_SCHOLAR_API_KEY`,
-   `OPENALEX_API_KEY`.
+   `TAVILY_API_KEY`, optionally `CONCEPT_DESK_GITHUB_TOKEN` and `OPENALEX_API_KEY`.
+   OpenAlex is primary. For optional Semantic Scholar set `SEMANTIC_SCHOLAR_ENABLED=true`
+   and supply `SEMANTIC_SCHOLAR_API_KEY` as a server secret. Restart the backend.
 4. Check `https://<service>.onrender.com/api/health`: `capabilities` shows which sources are live.
 
 Notes: the free Render plan sleeps when idle (first request is slow) and runs one instance,
