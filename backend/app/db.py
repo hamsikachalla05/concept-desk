@@ -6,6 +6,8 @@ mirror it; `init_db()` creates the tables on SQLite or an empty Postgres for loc
 
 from __future__ import annotations
 
+import logging
+import time
 import uuid
 from collections.abc import Iterator
 from datetime import datetime, timezone
@@ -21,9 +23,12 @@ from sqlalchemy import (
     create_engine,
 )
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
 
 from .config import get_settings
+
+log = logging.getLogger("concept_desk.db")
 
 JSONType = JSON().with_variant(JSONB(), "postgresql")
 
@@ -172,8 +177,38 @@ def reset_engine() -> None:
     _SessionLocal = None
 
 
+# How long startup keeps trying to reach a database server that is briefly unavailable.
+CONNECT_RETRY_SECONDS = 60.0
+CONNECT_RETRY_MAX_DELAY = 10.0
+
+
+def _wait_for_database(engine) -> None:
+    """Connect once, retrying with growing pauses, so a short outage does not fail a deploy.
+
+    No new attempt starts after CONNECT_RETRY_SECONDS; the last error is then raised.
+    """
+    if engine.dialect.name == "sqlite":
+        return  # a local file: waiting will not fix it
+    deadline = time.monotonic() + CONNECT_RETRY_SECONDS
+    delay = 1.0
+    attempt = 1
+    while True:
+        try:
+            with engine.connect():
+                return
+        except OperationalError:
+            if time.monotonic() + delay > deadline:
+                log.error("database still unreachable after %d attempts; giving up", attempt)
+                raise
+            log.warning("database unreachable (attempt %d); trying again in %.0fs", attempt, delay)
+        time.sleep(delay)
+        attempt += 1
+        delay = min(delay * 2, CONNECT_RETRY_MAX_DELAY)
+
+
 def init_db() -> None:
     engine = get_engine()
+    _wait_for_database(engine)
     Base.metadata.create_all(engine)
     _add_missing_columns(engine)
 
